@@ -16,6 +16,7 @@ EXPECTED_TABLES = {
     "actions",
     "audit_logs",
     "notifications",
+    "commands",
 }
 
 

@@ -7,3 +7,17 @@ extra_disk_mounts: [/data]
 services:
   - {name: httpd, type: process, process: httpd}
   - {name: files-port, type: tcp, host: 127.0.0.1, port: 8080}
+
+# --- Command channel (ADR 0005): diagnostics + service restart only ------------------------
+command_poll_seconds: 5
+actions:
+  diagnostics.collect: {}
+  service.restart:
+    services:
+      httpd:
+        method: exec
+        process: httpd
+        start: [httpd, -f, -p, "8080", -h, /srv/files]
+        stop_grace_seconds: 10
+        verify: [httpd, files-port]
+        verify_timeout_seconds: 15

@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import Settings
+from app.services.commands import expire_commands
 from app.services.partitions import drop_old_partitions, ensure_partitions
 
 log = logging.getLogger("aegisnexus.maintenance")
@@ -59,6 +60,12 @@ async def mark_stale_servers_offline(
         return [r[0] for r in rows]
 
 
+async def run_expire_commands(engine: AsyncEngine) -> dict[str, int] | None:
+    async with engine.begin() as conn:
+        counts = await expire_commands(conn)
+    return {k: v for k, v in counts.items() if v} or None
+
+
 @dataclass
 class _Job:
     name: str
@@ -91,6 +98,11 @@ async def run_maintenance(
             "offline",
             settings.offline_check_interval_seconds,
             lambda: mark_stale_servers_offline(engine, settings.offline_after_seconds),
+        ),
+        _Job(
+            "commands",
+            settings.command_check_interval_seconds,
+            lambda: run_expire_commands(engine),
         ),
     ]
     # Startup grace: agents need time to reconnect after a backend restart (last_seen_at is
