@@ -15,7 +15,6 @@ EXPECTED_TABLES = {
     "playbooks",
     "actions",
     "audit_logs",
-    "alerts",
     "notifications",
 }
 

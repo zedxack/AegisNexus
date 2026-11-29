@@ -71,7 +71,7 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     and cannot be truncated, so tests must not depend on its row count)."""
     eng = create_async_engine(get_settings().database_url, poolclass=NullPool)
     async with eng.begin() as conn:
-        await conn.execute(text("TRUNCATE servers, users, playbooks CASCADE"))
+        await conn.execute(text("TRUNCATE servers, users, playbooks, notifications CASCADE"))
     yield eng
     await eng.dispose()
 

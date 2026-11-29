@@ -1,5 +1,6 @@
 import hashlib
 from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx
 import pytest
@@ -8,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app import cli
 from app.db.session import dispose_engine
+
+RULES_FILE = Path(__file__).resolve().parents[2] / "deploy" / "rules" / "static.yml"
 
 
 async def run_cli(*argv: str) -> int:
@@ -108,3 +111,42 @@ async def test_deactivate_and_list(
             text("SELECT count(*) FROM audit_logs WHERE action='server.deactivated'")
         )
     assert n >= 1
+
+
+async def test_alerts_and_incidents_cli(
+    engine: AsyncEngine, capsys: pytest.CaptureFixture[str]
+) -> None:
+
+    from app.analyzer.engine import run_cycle
+    from app.analyzer.rules import load_rules
+    from app.core.config import Settings
+    from tests.helpers import add_samples, make_server
+
+    rules = load_rules(RULES_FILE)
+    now = datetime.now(UTC).replace(microsecond=0)
+    async with engine.begin() as conn:
+        sid = await make_server(conn, "web-01")
+        await add_samples(conn, sid, "service.up", [0, 0, 0], end=now, label="nginx")
+    settings = Settings(telegram_bot_token=None, telegram_chat_id=None)  # type: ignore[call-arg]
+    await run_cycle(engine, rules, settings, now)
+
+    assert await run_cli("alerts", "list", "--state", "firing") == 0
+    out = capsys.readouterr().out
+    assert "service_down" in out and "nginx" in out and "critical" in out
+    assert await run_cli("alerts", "list", "--state", "resolved") == 0
+    assert "service_down" not in capsys.readouterr().out
+
+    assert await run_cli("incidents", "list", "--status", "open") == 0
+    out = capsys.readouterr().out
+    assert "web-01" in out and "nginx xizmati ishlamayapti" in out
+    short = out.splitlines()[1].split()[0]
+    assert len(short) == 8
+
+    assert await run_cli("incidents", "show", short) == 0
+    out = capsys.readouterr().out
+    assert "web-01" in out and "alert.firing" in out and "incident.opened" in out
+    assert "first_breach=" in out
+
+    assert await run_cli("incidents", "show", "ffffffffffff") == 3
+    assert await run_cli("incidents", "list", "--status", "resolved") == 0
+    assert "web-01" not in capsys.readouterr().out

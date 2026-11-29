@@ -1,3 +1,4 @@
+from datetime import datetime  # noqa: F401
 from uuid import UUID
 
 from sqlalchemy import text
@@ -37,3 +38,55 @@ async def enroll(conn: AsyncConnection, hostname: str = "web-01", **cols: object
         },
     )
     return token
+
+
+async def add_samples(
+    conn: AsyncConnection,
+    server_id: UUID,
+    metric: str,
+    values: list[float],
+    *,
+    end: datetime,
+    step: float = 15,
+    label: str = "",
+) -> None:
+    """Insert len(values) samples `step` seconds apart; the LAST one is at `end`."""
+    from datetime import timedelta
+
+    n = len(values)
+    for i, v in enumerate(values):
+        await conn.execute(
+            text(
+                "INSERT INTO metric_samples (server_id, ts, metric, label, value) "
+                "VALUES (:s, :ts, :m, :l, :v)"
+            ),
+            {"s": server_id, "ts": end - timedelta(seconds=step * (n - 1 - i)), "m": metric,
+             "l": label, "v": v},
+        )  # fmt: skip
+
+
+async def put_samples(
+    conn: AsyncConnection,
+    server_id: UUID,
+    metric: str,
+    points: list[tuple[float, float]],
+    base: datetime,
+    label: str = "",
+) -> None:
+    """Insert (offset_seconds_from_base, value) points."""
+    from datetime import timedelta
+
+    for offset, v in points:
+        await conn.execute(
+            text(
+                "INSERT INTO metric_samples (server_id, ts, metric, label, value) "
+                "VALUES (:s, :ts, :m, :l, :v)"
+            ),
+            {
+                "s": server_id,
+                "ts": base + timedelta(seconds=offset),
+                "m": metric,
+                "l": label,
+                "v": v,
+            },
+        )

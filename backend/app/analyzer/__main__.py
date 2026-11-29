@@ -45,6 +45,11 @@ async def run_evaluator(rules: list[StaticRule], settings: Settings, lock_conn) 
 
 
 async def amain() -> int:
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
+
     settings = get_settings()
     try:
         rules = load_rules(settings.rules_file)
@@ -60,11 +65,6 @@ async def amain() -> int:
         await dispose_engine()
         return EXIT_ALREADY_RUNNING
     log.info(describe_startup(settings))
-
-    stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, stop.set)
 
     tasks = [
         asyncio.create_task(run_evaluator(rules, settings, lock_conn), name="evaluator"),

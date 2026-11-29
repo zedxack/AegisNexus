@@ -21,8 +21,8 @@ import sys
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.api.v1.ingest import hash_token
 from app.analyzer.messages import fmt_duration, short_id
+from app.api.v1.ingest import hash_token
 from app.db.session import dispose_engine, get_engine
 from app.models.alert import ALERT_STATES
 from app.models.incident import INCIDENT_STATUSES
@@ -230,11 +230,11 @@ async def cmd_incidents_show(args: argparse.Namespace) -> int:
         trail = await conn.execute(
             text(
                 "SELECT ts, action, details FROM audit_logs WHERE "
-                "(entity_type = 'incident' AND entity_id = :id) OR "
+                "(entity_type = 'incident' AND entity_id = :ids) OR "
                 "(entity_type = 'alert' AND entity_id IN "
                 "(SELECT id::text FROM alerts WHERE incident_id = :id)) ORDER BY id"
             ),
-            {"id": str(iid)},
+            {"id": iid, "ids": str(iid)},
         )
         print("\naudit trail:")
         for t in trail:
