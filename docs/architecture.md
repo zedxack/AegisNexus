@@ -1,14 +1,18 @@
 # Arxitektura
 
-Tizim beshta asosiy komponentdan iborat (Stage 0 da faqat backend skeleti va baza mavjud).
+Tizim beshta asosiy komponentdan iborat. Hozirgi holat (Stage 2): backend + baza, agent (`agent/`), testbed (`testbed/`) mavjud; analyzer, response engine va bot hali yo'q.
 
 ## 1. Agent
 Har bir serverda ishlaydigan Python (psutil) agenti. Har 15 soniyada CPU, RAM, disk, tarmoq va
-xizmatlar holatini yig'ib, HTTPS + token orqali backendga yuboradi.
+xizmatlar holatini yig'ib, HTTPS + token orqali backendga yuboradi (push). Konteynerda CPU/RAM
+cgroup v2 dan olinadi. Backend yetib bo'lmasa xotirada (≤ 1 soat) buferlaydi. Qarang:
+`agent/README.md`, ADR 0003.
 
 ## 2. Backend + PostgreSQL
-FastAPI backend va PostgreSQL. Asosiy jadvallar: `servers`, `metrics` (vaqt bo'yicha
-partitsiyalangan), `alerts`, `incidents`, `playbooks`, `actions`, `audit_logs`.
+FastAPI backend va PostgreSQL. Asosiy jadvallar: `servers`, `metric_samples` (kunlik
+partitsiyalangan), `alerts`, `incidents`, `playbooks`, `actions`, `audit_logs` (qarang
+`docs/database.md`). Backend ichida bitta asyncio "maintenance loop": partitsiyalar, retention,
+offline aniqlash. Serverlar CLI orqali ro'yxatga olinadi (`python -m app.cli servers ...`).
 
 ## 3. Analyzer
 Python (scikit-learn) moduli. Bosqichma-bosqich: statik chegaralar → adaptiv chegaralar
@@ -27,7 +31,9 @@ Dry-run rejimi, bajarilgandan keyingi tekshiruv (post-check) va audit log mavjud
 Keyingi bosqichlarda.
 
 ## 6. Testbed
-3 ta Docker konteyner (web, db, file) + nosozlik kiritish (fault injection); MTTD/MTTR o'lchanadi.
+3 ta Docker konteyner (web-01 nginx, db-01 postgres, file-01 httpd); har birida xizmat + agent
+(tini bilan), 0.5 CPU / 256 MB limit. `make testbed-enroll && make testbed-up`.
+Nosozlik kiritish (fault injection) va MTTD/MTTR o'lchovlari Stage 6 da.
 
 ## 7. modules/security (ixtiyoriy)
 Suricata va shunga o'xshash vositalar. Ixtiyoriy modul, sukut bo'yicha o'chirilgan, hozirgi

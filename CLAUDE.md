@@ -12,7 +12,7 @@ incident response for enterprise IT infrastructure.
 6. Testbed: 3 Docker containers (web, db, file) + fault injection; measure MTTD/MTTR.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
-Roadmap: docs/roadmap.md (Stages 0–6). Current: Stage 1 (database core).
+Roadmap: docs/roadmap.md (Stages 0–6). Current: Stage 2 (agent, ingestion, maintenance loop, testbed).
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)
@@ -25,15 +25,19 @@ Roadmap: docs/roadmap.md (Stages 0–6). Current: Stage 1 (database core).
 ## Layout
 ```
 backend/   app/{api,core,db,models,schemas,services}, alembic/, tests/, Dockerfile, pyproject.toml
-deploy/    docker-compose.yml
+agent/     aegis_agent/ (psutil + httpx), tests/, own pyproject.toml/uv.lock
+testbed/   Dockerfile (nodes: web/db/file), entrypoint.sh, nodes/*/agent.yml, .env (tokens, gitignored)
+deploy/    docker-compose.yml, docker-compose.testbed.yml
 docs/      architecture.md, roadmap.md, decisions/ (ADRs)
 scripts/
 ```
-Do not create agent/analyzer/testbed/modules folders before their stage.
+Do not create analyzer/modules folders before their stage.
 
 ## Commands
-- `make up` / `down` / `logs` — compose stack (postgres + backend)
-- `make test` — pytest against the REAL compose Postgres, but a separate `aegisnexus_test` DB (needs `make up` first; no mocks)
+- `make up` / `down` / `logs` — compose stack (postgres + migrate + backend)
+- `make testbed-enroll` / `testbed-up` / `testbed-down` — 3 testbed nodes (needs `make up`; tokens in testbed/.env)
+- Operator CLI: `docker compose ... exec backend python -m app.cli servers add|list|rotate-token|deactivate`
+- `make test` — backend pytest (REAL compose Postgres, separate `aegisnexus_test` DB) + agent pytest (its integration test uses the running compose backend). Needs `make up` first; no mocks
 - `make lint` / `make fmt` — ruff
 - `make migrate` — alembic upgrade head (in container); `make up` also runs it via the one-shot `migrate` service
 - Host-side: `cd backend && uv run <cmd>`; host reads repo-root `.env` (POSTGRES_HOST=localhost)
