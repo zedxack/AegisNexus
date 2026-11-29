@@ -1,5 +1,45 @@
 # AegisNexus
 
-Korxona IT-infratuzilmasida serverlar holatini intellektual monitoring qilish va nosozliklarga avtomatlashtirilgan javob berish tizimi (BMI loyihasi).
+Korxona IT-infratuzilmasida serverlar holatini intellektual monitoring qilish va nosozliklarga
+avtomatlashtirilgan javob berish tizimi (bitiruv malakaviy ishi).
 
-To'liq hujjat Stage 0 branchida.
+Tizim serverlardan metrikalarni yig'adi, anomaliyalarni aniqlaydi (statik va adaptiv
+chegaralar, Isolation Forest, diskning to'lish prognozi) va xavf darajasiga qarab (L1/L2/L3)
+playbook asosida avtomatik javob choralarini ko'radi.
+
+> Joriy holat: **Stage 0** — loyiha poydevori (backend skeleti, PostgreSQL, Docker Compose).
+> Jadvallar va biznes-mantiq keyingi bosqichlarda. Qarang: [docs/roadmap.md](docs/roadmap.md).
+
+## Talablar
+
+- Docker + Docker Compose
+- [uv](https://docs.astral.sh/uv/) (Python 3.12 ni o'zi o'rnatadi)
+- make, git
+
+## Ishga tushirish
+
+```bash
+cp .env.example .env        # va POSTGRES_PASSWORD ni o'zgartiring
+make up                     # postgres + backend (deploy/.env -> ../.env symlink yaratiladi)
+curl -s localhost:8000/api/v1/health
+make test                   # haqiqiy compose bazasiga qarshi testlar
+make lint                   # ruff tekshiruvi
+make down
+```
+
+Barcha buyruqlar: `up`, `down`, `logs`, `test`, `lint`, `fmt`, `migrate`.
+
+## Tuzilma
+
+```
+backend/   FastAPI ilovasi (app/api, core, db, models, schemas, services) + Alembic + testlar
+deploy/    docker-compose.yml
+docs/      arxitektura, yo'l xaritasi, qarorlar (ADR)
+scripts/   yordamchi skriptlar
+```
+
+## Hujjatlar
+
+- [docs/architecture.md](docs/architecture.md)
+- [docs/roadmap.md](docs/roadmap.md)
+- [docs/decisions/0001-tech-stack.md](docs/decisions/0001-tech-stack.md)
