@@ -120,6 +120,13 @@ class Sender:
             data = resp.json()
             if data.get("skew_warning"):
                 log.warning("clock skew vs backend: %.1fs", data["skew_seconds"])
+            if data.get("rejected"):
+                log.warning(
+                    "backend skipped %d of %d samples: %s",
+                    data["rejected"],
+                    len(samples),
+                    data.get("rejected_reasons"),
+                )
             log.debug(
                 "sent %d samples (accepted=%s dup=%s)",
                 len(samples),
@@ -128,7 +135,7 @@ class Sender:
             )
             self.buffer.drop(n)
             return True
-        if resp.status_code in (400, 422):
+        if resp.status_code in (400, 413, 422):
             # The backend will never accept this payload; retrying would block the queue forever.
             log.error(
                 "backend rejected batch (HTTP %d), dropping %d samples: %s",

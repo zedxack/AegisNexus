@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
@@ -62,23 +63,20 @@ async def ingest_metrics(
         if row.hostname != body.hostname:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "hostname does not match token")
 
-        bad = [
-            i for i, s in enumerate(body.samples) if s.ts > now + MAX_FUTURE or s.ts < now - MAX_AGE
-        ]
-        if bad:
-            raise HTTPException(
-                422,
-                {
-                    "error": "timestamp_out_of_range",
-                    "message": "sample ts must be within [now-24h, now+120s]; batch rejected",
-                    "rejected_samples": len(bad),
-                    "first_index": bad[0],
-                    "skew_seconds": skew,
-                },
-            )
+        # Partial accept: valid samples are stored, out-of-range ones are skipped and counted.
+        # Auth/hostname problems and invalid payloads still reject the whole batch (above).
+        valid = []
+        reasons: Counter[str] = Counter()
+        for s in body.samples:
+            if s.ts > now + MAX_FUTURE:
+                reasons["timestamp_too_far_in_future"] += 1
+            elif s.ts < now - MAX_AGE:
+                reasons["timestamp_too_old"] += 1
+            else:
+                valid.append(s)
 
         accepted = 0
-        if body.samples:
+        if valid:
             stmt = (
                 insert(MetricSample)
                 .values(
@@ -90,7 +88,7 @@ async def ingest_metrics(
                             "label": s.label,
                             "value": s.value,
                         }
-                        for s in body.samples
+                        for s in valid
                     ]
                 )
                 .on_conflict_do_nothing()
@@ -119,7 +117,9 @@ async def ingest_metrics(
 
     return IngestResponse(
         accepted=accepted,
-        duplicates=len(body.samples) - accepted,
+        duplicates=len(valid) - accepted,
+        rejected=len(body.samples) - len(valid),
+        rejected_reasons=dict(reasons),
         skew_seconds=skew,
         skew_warning=abs(skew) > SKEW_WARNING_SECONDS,
     )

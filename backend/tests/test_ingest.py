@@ -118,17 +118,87 @@ async def test_unknown_metric_is_422(engine: AsyncEngine, client: httpx.AsyncCli
     assert await count_samples(engine) == 0
 
 
-async def test_future_and_too_old_timestamps_are_rejected(
+async def test_out_of_range_timestamps_are_skipped_valid_ones_stored(
     engine: AsyncEngine, client: httpx.AsyncClient
 ) -> None:
     async with engine.begin() as conn:
         token = await enroll(conn)
     now = datetime.now(UTC)
-    for ts in (now + timedelta(seconds=300), now - timedelta(hours=25)):
-        s = [{"ts": iso(ts), "metric": "cpu.percent", "label": "", "value": 1}]
-        resp = await client.post(URL, json=payload(s), headers=auth(token))
-        assert resp.status_code == 422
-        assert resp.json()["detail"]["error"] == "timestamp_out_of_range"
+
+    def s(ts: datetime) -> dict:
+        return {"ts": iso(ts), "metric": "cpu.percent", "label": "", "value": 1}
+
+    batch = [
+        s(now),
+        s(now - timedelta(seconds=15)),
+        s(now + timedelta(seconds=300)),
+        s(now - timedelta(hours=25)),
+        s(now - timedelta(hours=26)),
+    ]
+    resp = await client.post(URL, json=payload(batch), headers=auth(token))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["accepted"] == 2
+    assert body["duplicates"] == 0
+    assert body["rejected"] == 3
+    assert body["rejected_reasons"] == {"timestamp_too_far_in_future": 1, "timestamp_too_old": 2}
+    assert await count_samples(engine) == 2
+
+
+async def test_batch_with_only_bad_timestamps_is_200_with_nothing_stored(
+    engine: AsyncEngine, client: httpx.AsyncClient
+) -> None:
+    async with engine.begin() as conn:
+        token = await enroll(conn)
+    bad = [
+        {
+            "ts": iso(datetime.now(UTC) + timedelta(hours=1)),
+            "metric": "cpu.percent",
+            "label": "",
+            "value": 1,
+        }
+    ]
+    resp = await client.post(URL, json=payload(bad), headers=auth(token))
+    assert resp.status_code == 200
+    assert resp.json()["rejected"] == 1
+    assert await count_samples(engine) == 0
+
+
+async def test_oversized_content_length_is_413_before_parsing(
+    engine: AsyncEngine, client: httpx.AsyncClient
+) -> None:
+    async with engine.begin() as conn:
+        token = await enroll(conn)
+    # Not even valid JSON: a 413 (not 422) proves the body was never parsed.
+    resp = await client.post(
+        URL,
+        content=b"x" * (1024 * 1024 + 1),
+        headers=auth(token) | {"Content-Type": "application/json"},
+    )
+    assert resp.status_code == 413
+    # exactly at the limit is not rejected by the size check (fails later as invalid JSON)
+    resp = await client.post(
+        URL,
+        content=b"x" * (1024 * 1024),
+        headers=auth(token) | {"Content-Type": "application/json"},
+    )
+    assert resp.status_code == 422
+
+
+async def test_oversized_streaming_body_without_content_length_is_413(
+    engine: AsyncEngine, client: httpx.AsyncClient
+) -> None:
+    async with engine.begin() as conn:
+        token = await enroll(conn)
+
+    async def chunks():
+        for _ in range(20):  # 20 x 64 KiB = 1.25 MiB, sent chunked (no Content-Length)
+            yield b"x" * 65536
+
+    resp = await client.post(
+        URL, content=chunks(), headers=auth(token) | {"Content-Type": "application/json"}
+    )
+    assert resp.status_code == 413
     assert await count_samples(engine) == 0
 
 

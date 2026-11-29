@@ -15,6 +15,7 @@ start_service() {
       mkdir -p "$PGDATA" /run/postgresql
       chown -R postgres:postgres /var/lib/postgresql /run/postgresql
       chmod 700 "$PGDATA"
+      # WARNING: trust auth (no password) - acceptable ONLY because the testbed network is isolated.
       if [ ! -s "$PGDATA/PG_VERSION" ]; then
         su-exec postgres initdb -D "$PGDATA" --auth=trust >/dev/null
       fi

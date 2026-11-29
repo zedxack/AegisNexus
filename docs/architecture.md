@@ -33,6 +33,12 @@ Keyingi bosqichlarda.
 ## 6. Testbed
 3 ta Docker konteyner (web-01 nginx, db-01 postgres, file-01 httpd); har birida xizmat + agent
 (tini bilan), 0.5 CPU / 256 MB limit. `make testbed-enroll && make testbed-up`.
+
+> ⚠️ **Xavfsizlik ogohlantirishi:** testbed'dagi `db-01` PostgreSQL'i `trust` autentifikatsiyasi
+> bilan ishga tushiriladi (`initdb --auth=trust`, `testbed/entrypoint.sh`) — ya'ni parolsiz kirish
+> mumkin. Bu faqat izolyatsiyalangan testbed tarmog'i uchun mo'ljallangan (portlar hostga
+> chiqarilmaydi). Bunday sozlamani hech qachon real/ishlab chiqarish serverida ishlatmang.
+
 Nosozlik kiritish (fault injection) va MTTD/MTTR o'lchovlari Stage 6 da.
 
 ## 7. modules/security (ixtiyoriy)

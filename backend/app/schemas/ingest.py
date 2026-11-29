@@ -33,6 +33,9 @@ class IngestRequest(BaseModel):
 class IngestResponse(BaseModel):
     accepted: int
     duplicates: int
+    # Samples skipped because their ts is outside [now-24h, now+120s]; reason -> count.
+    rejected: int = 0
+    rejected_reasons: dict[str, int] = {}
     # now - sent_at on the backend; positive = agent clock is behind. Timestamps are NOT shifted.
     skew_seconds: float
     skew_warning: bool
