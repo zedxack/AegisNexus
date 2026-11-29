@@ -103,6 +103,7 @@ def test_web_policy_details() -> None:
             "undeclared",
         ),
         ("{disk.cleanup: {allowed_cleanup_paths: [/]}}", "non-root"),
+        ("{disk.cleanup: {allowed_cleanup_paths: [/data/../..]}}", "non-root"),
         ("{disk.cleanup: {allowed_cleanup_paths: [relative]}}", "absolute"),
         ("{process.kill_top: {grace_seconds: -1}}", ">= 0"),
         ("{diagnostics.collect: 5}", "mapping"),

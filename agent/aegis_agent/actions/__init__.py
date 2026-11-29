@@ -23,6 +23,7 @@ from aegis_agent.config import Config
 log = logging.getLogger("aegis_agent.actions")
 
 MAX_OUTPUT_BYTES = 8192
+MAX_TIMEOUT_SECONDS = 3600.0
 Handler = Callable[[ActionContext, dict[str, Any], bool], Awaitable[dict[str, Any]]]
 
 HANDLERS: dict[str, Handler] = {
@@ -79,8 +80,12 @@ class Executor:
         self.ctx = ActionContext(cfg)
 
     def effective_timeout(self, cmd: Command) -> float:
+        t = cmd.timeout_seconds
+        if not (t == t) or t <= 0:  # NaN / non-positive from a misbehaving backend
+            t = 30.0
+        t = min(t, MAX_TIMEOUT_SECONDS)
         cap = self.cfg.actions.timeout_seconds.get(cmd.type)
-        return min(cmd.timeout_seconds, cap) if cap else cmd.timeout_seconds
+        return min(t, cap) if cap else t
 
     async def execute(self, cmd: Command) -> Result:
         started = datetime.now(UTC)

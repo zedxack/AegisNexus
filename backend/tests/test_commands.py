@@ -409,3 +409,12 @@ async def test_cli_rejects_invalid_input(
     assert await run_cli("commands", "show", "deadbeef") == cli.EXIT_NOT_FOUND
     async with engine.connect() as conn:
         assert await conn.scalar(text("SELECT count(*) FROM commands")) == 0
+
+
+async def test_exit_code_out_of_range_is_422_not_500(
+    engine: AsyncEngine, client: httpx.AsyncClient
+) -> None:
+    token, _ = await setup_two(engine)
+    cid = await queue(engine)
+    await client.post(POLL, headers=auth(token))
+    assert (await result(client, token, cid, exit_code=2**40)).status_code == 422

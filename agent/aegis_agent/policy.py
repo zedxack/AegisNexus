@@ -4,6 +4,7 @@ Default-deny: an action type is allowed only if it has an entry under `actions:`
 can ask for anything in its registry; the agent still refuses whatever this policy omits.
 """
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -125,7 +126,7 @@ def parse_actions(raw: Any, check_names: set[str]) -> ActionsPolicy:
         sec = raw["disk.cleanup"] or {}
         paths = _str_list(sec.get("allowed_cleanup_paths", []), "allowed_cleanup_paths")
         for p in paths:
-            if not p.startswith("/") or p.rstrip("/") == "":
+            if not p.startswith("/") or os.path.realpath(p) == "/":
                 raise PolicyError(
                     f"allowed_cleanup_paths: {p!r} must be an absolute, non-root path"
                 )

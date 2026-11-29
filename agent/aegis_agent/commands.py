@@ -73,7 +73,10 @@ class CommandWorker:
             )
             return False
         if resp.status_code == 200:
-            body = resp.json()
+            try:
+                body = resp.json()
+            except ValueError:
+                body = {}
             log.info(
                 "result of %s delivered: recorded=%s status=%s late=%s",
                 item.command_id, body.get("recorded"), body.get("status"), body.get("late"),
@@ -117,7 +120,7 @@ class CommandWorker:
             return False
         try:
             cmd = await self.poll()
-        except (httpx.HTTPError, KeyError, ValueError) as e:
+        except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError) as e:
             self.failures += 1
             log.warning("command poll failed (%s: %s)", type(e).__name__, e)
             return False
@@ -137,7 +140,14 @@ class CommandWorker:
 
     async def run(self) -> None:
         while True:
-            handled = await self.run_once()
+            try:
+                handled = await self.run_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # never let the command channel die silently
+                log.exception("command worker iteration crashed; continuing")
+                self.failures += 1
+                handled = False
             if self.failures:
                 await self._sleep(backoff_delay(self.failures, base=self.cfg.command_poll_seconds))
             elif not handled:  # busy agents poll again immediately

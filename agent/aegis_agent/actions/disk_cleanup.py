@@ -42,12 +42,27 @@ def resolve_allowed(path: str, allowed: tuple[str, ...]) -> str:
 
 
 def _work(
-    real: str, minutes: int, pattern: str, max_files: int, dry_run: bool, cancel: threading.Event
+    real: str,
+    minutes: int,
+    pattern: str,
+    max_files: int,
+    dry_run: bool,
+    cancel: threading.Event,
+    allowed: tuple[str, ...],
 ) -> dict[str, Any]:
     try:
         fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError as e:
         raise ActionFailed(f"cannot open directory {real!r}: {e.strerror}") from e
+    # O_NOFOLLOW only guards the last component: re-check where the fd REALLY points, so a
+    # parent directory swapped for a symlink after resolve_allowed() cannot escape the allowlist.
+    try:
+        opened = os.path.realpath(f"/proc/self/fd/{fd}")
+        if not any(_inside(opened, os.path.realpath(a)) for a in allowed):
+            raise Rejected(f"directory {real!r} now resolves to {opened!r}, outside the allowlist")
+    except BaseException:
+        os.close(fd)
+        raise
     skipped = {"symlink": 0, "directory": 0, "other": 0, "too_recent": 0}
     candidates: list[tuple[float, str, int]] = []  # (mtime, name, size)
     now = time.time()
@@ -132,7 +147,8 @@ async def run(ctx: ActionContext, params: dict[str, Any], dry_run: bool) -> dict
     cancel = threading.Event()
     try:
         result: dict[str, Any] = await asyncio.to_thread(
-            _work, real, minutes, pattern, ctx.policy.cleanup_max_files, dry_run, cancel
+            _work, real, minutes, pattern, ctx.policy.cleanup_max_files, dry_run, cancel,
+            ctx.policy.cleanup_paths,
         )
     except asyncio.CancelledError:
         cancel.set()  # the worker thread stops before its next unlink

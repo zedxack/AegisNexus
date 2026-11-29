@@ -501,3 +501,21 @@ async def test_kill_top_idle_system_kills_nothing(spawned: list[subprocess.Popen
     with pytest.raises(ActionFailed, match="min_cpu_percent"):
         await kill_top_run(kill_ctx(kill_policy(), {idle.pid}), {"by": "cpu"}, False)
     assert idle.poll() is None
+
+
+async def test_kill_top_builtin_protected_names_cannot_be_removed(
+    spawned: list[subprocess.Popen[bytes]],
+) -> None:
+    from aegis_agent.actions import kill_top
+    from aegis_agent.actions.common import Rejected
+
+    b = burner(spawned)
+    name = psutil.Process(b.pid).name()
+    orig = kill_top.BUILTIN_PROTECTED
+    kill_top.BUILTIN_PROTECTED = orig | {name}
+    try:
+        with pytest.raises(Rejected, match="protected_names"):
+            await kill_top_run(kill_ctx(kill_policy(), {b.pid}), {"by": "cpu"}, False)
+    finally:
+        kill_top.BUILTIN_PROTECTED = orig
+    assert b.poll() is None

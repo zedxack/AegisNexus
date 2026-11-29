@@ -20,6 +20,10 @@ from aegis_agent.actions.common import (
 )
 
 CPU_SAMPLE_SECONDS = 1.0
+# Always protected, whatever agent.yml says (it can only add to this set).
+BUILTIN_PROTECTED = frozenset(
+    {"systemd", "init", "sshd", "dockerd", "containerd", "tini", "kthreadd", "dbus-daemon"}
+)
 
 
 def _ancestors() -> set[int]:
@@ -117,7 +121,7 @@ async def run(ctx: ActionContext, params: dict[str, Any], dry_run: bool) -> dict
         raise Rejected(
             f"top process pid {top['pid']} ({top['name']}) is PID 1 or an ancestor of the agent"
         )
-    if top["name"] in pol.protected_names:
+    if top["name"] in pol.protected_names | BUILTIN_PROTECTED:
         raise Rejected(f"top process {top['name']!r} (pid {top['pid']}) is in protected_names")
     if by == "cpu" and top["cpu_percent"] < pol.kill_min_cpu_percent:
         raise ActionFailed(
