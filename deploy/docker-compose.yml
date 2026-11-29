@@ -2,7 +2,7 @@ name: aegisnexus
 
 services:
   db:
-    image: postgres:18
+    image: postgres:19
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set in .env}
