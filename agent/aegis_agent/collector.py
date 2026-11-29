@@ -152,6 +152,10 @@ class Collector:
                 continue
             seen.add(mp)
             yield "disk.used_percent", mp, psutil.disk_usage(mp).percent
+        for mp in self.cfg.extra_disk_mounts:
+            if mp not in seen and os.path.isdir(mp):
+                seen.add(mp)
+                yield "disk.used_percent", mp, psutil.disk_usage(mp).percent
 
     def _disk_io(self, mono: float):
         if self.cgroup is not None:

@@ -17,6 +17,7 @@ qo'lda yozilgan). Umumiy qoidalar:
 | `servers` | Kuzatilayotgan serverlar; `status` = unknown / online / offline / maintenance |
 | `metric_samples` | Tor vaqt-qatori jadvali, **kunlik RANGE partitsiyalar** (ADR 0002) |
 | `alerts` | Detektor signallari; `fingerprint` bo'yicha qisman UNIQUE indeks (faqat `state='firing'`) — deduplikatsiya |
+| `notifications` | Chiquvchi xabarlar outbox'i (pending/sent/failed/disabled), qayta urinishlar bilan |
 | `incidents` | Hodisalar hayot sikli: open → acknowledged → mitigating → resolved → closed |
 | `playbooks` | YAML playbook'lar reestri (keyin sinxronlanadi): `risk_level` L1/L2/L3, `definition` jsonb, `source_sha256` |
 | `actions` | Playbook bajarilishi: status, `dry_run`, tasdiqlovchi (`approved_by`), post-check natijasi |

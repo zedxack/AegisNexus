@@ -25,8 +25,9 @@ Noma'lum metrika — 422. Agent o'z nomlar ro'yxatiga ega; backend testi ikkalas
 bir xilligini tekshiradi. Qiymat chekli bo'lishi shart (NaN/Inf — 422), bir paketda ≤ 1000 namuna.
 
 ### 4. Vaqtni normallashtirish
-- `ts > now + 120 s` yoki `24 soatdan eski` namuna — butun paket 422 (xato tafsiloti bilan).
-  Butun paketni rad etish oddiyroq va aniq; agent 422 olsa paketni tashlaydi.
+- `ts > now + 120 s` yoki `24 soatdan eski` namuna rad etiladi. **Stage 3 da o'zgardi (ADR 0004 §7):**
+  endi butun paket emas, faqat shu namunalar tashlanadi, to'g'rilari saqlanadi, javobda
+  `rejected` / `rejected_reasons`. (Dastlab butun paket 422 edi.)
 - `skew = now − sent_at` javobda qaytariladi; `|skew| > 30 s` bo'lsa `skew_warning: true`.
   Vaqt tamg'alari **jimgina siljitilmaydi** (agent soati noto'g'ri bo'lsa, buni ko'rish kerak,
   yashirish emas). `sent_at` har bir yuborish urinishida yangidan qo'yiladi.

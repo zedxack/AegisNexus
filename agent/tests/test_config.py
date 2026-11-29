@@ -41,3 +41,18 @@ def test_bad_service_type(tmp_path: Path) -> None:
     bad = "backend_url: http://x\nservices:\n  - {name: a, type: systemd}\n"
     with pytest.raises(ConfigError, match="unknown type"):
         load_config(write(tmp_path, bad), {"AGENT_TOKEN": "t"})
+
+
+def test_extra_disk_mounts_are_reported_even_on_tmpfs(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from aegis_agent.collector import Collector
+
+    cfg = load_config(
+        write(tmp_path, YAML + f"extra_disk_mounts: [{tmp_path}]\n"), {"AGENT_TOKEN": "t"}
+    )
+    assert cfg.extra_disk_mounts == (str(tmp_path),)
+    samples = Collector(replace(cfg, metric_source="psutil")).collect()
+    labels = [s.label for s in samples if s.metric == "disk.used_percent"]
+    assert str(tmp_path) in labels
+    assert load_config(write(tmp_path, YAML), {"AGENT_TOKEN": "t"}).extra_disk_mounts == ()

@@ -12,7 +12,7 @@ incident response for enterprise IT infrastructure.
 6. Testbed: 3 Docker containers (web, db, file) + fault injection; measure MTTD/MTTR.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
-Roadmap: docs/roadmap.md (Stages 0–6). Current: Stage 2 (agent, ingestion, maintenance loop, testbed).
+Roadmap: docs/roadmap.md (Stages 0–6). Current: Stage 3 (static detection, alerts, incidents, Telegram notifier, fault.sh).
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)
@@ -24,20 +24,23 @@ Roadmap: docs/roadmap.md (Stages 0–6). Current: Stage 2 (agent, ingestion, mai
 
 ## Layout
 ```
-backend/   app/{api,core,db,models,schemas,services}, alembic/, tests/, Dockerfile, pyproject.toml
+backend/   app/{analyzer,api,core,db,models,schemas,services}, alembic/, tests/, Dockerfile, pyproject.toml
 agent/     aegis_agent/ (psutil + httpx), tests/, own pyproject.toml/uv.lock
 testbed/   Dockerfile (nodes: web/db/file), entrypoint.sh, nodes/*/agent.yml, .env (tokens, gitignored)
-deploy/    docker-compose.yml, docker-compose.testbed.yml
+deploy/    docker-compose.yml (db, migrate, backend, analyzer), docker-compose.testbed.yml, rules/static.yml
 docs/      architecture.md, roadmap.md, decisions/ (ADRs)
-scripts/
+scripts/   testbed-enroll.sh, fault.sh
 ```
-Do not create analyzer/modules folders before their stage.
+Do not create modules/ (security) or other future-stage folders before their stage.
 
 ## Commands
 - `make up` / `down` / `logs` — compose stack (postgres + migrate + backend)
 - `make testbed-enroll` / `testbed-up` / `testbed-down` — 3 testbed nodes (needs `make up`; tokens in testbed/.env)
 - Operator CLI: `docker compose ... exec backend python -m app.cli servers add|list|rotate-token|deactivate`
 - `make test` — backend pytest (REAL compose Postgres, separate `aegisnexus_test` DB) + agent pytest (its integration test uses the running compose backend). Needs `make up` first; no mocks
+- `scripts/fault.sh <web-01|db-01|file-01> cpu|mem|disk|stop-service <seconds>` — fault injection inside the testbed container (self-cleaning, prints UTC start/end)
+- Analyzer: compose service `analyzer` (`python -m app.analyzer`, one instance via pg advisory lock); rules in `deploy/rules/static.yml` (restart analyzer after editing); Telegram via `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` in root `.env` (empty => outbox rows `disabled`). Never print the token.
+- Operator CLI also: `python -m app.cli alerts list [--state firing]`, `incidents list [--status open]`, `incidents show <id>`
 - `make lint` / `make fmt` — ruff
 - `make migrate` — alembic upgrade head (in container); `make up` also runs it via the one-shot `migrate` service
 - Host-side: `cd backend && uv run <cmd>`; host reads repo-root `.env` (POSTGRES_HOST=localhost)

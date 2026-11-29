@@ -14,6 +14,7 @@ hostname: web-01                          # ixtiyoriy; sukut: socket.gethostname
 interval_seconds: 15
 tls_ca_path: /etc/aegis-agent/ca.pem      # ixtiyoriy: o'z CA'ingiz bilan imzolangan https uchun
 metric_source: auto                       # auto | psutil | cgroup
+extra_disk_mounts: []                       # ixtiyoriy: doim hisobot qilinadigan qo'shimcha mount'lar (masalan tmpfs /data)
 services:
   - {name: nginx, type: process, process: nginx}          # jarayon nomi mavjudmi
   - {name: http,  type: tcp, host: 127.0.0.1, port: 80}   # host:port ulanadimi

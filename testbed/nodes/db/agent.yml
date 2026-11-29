@@ -2,6 +2,8 @@
 backend_url: http://backend:8000
 hostname: db-01
 interval_seconds: 15
+# Small tmpfs used by scripts/fault.sh disk (never fill the real disk).
+extra_disk_mounts: [/data]
 services:
   - {name: postgres, type: process, process: postgres}
   - {name: postgres-port, type: tcp, host: 127.0.0.1, port: 5432}

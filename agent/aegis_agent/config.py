@@ -22,6 +22,9 @@ class Config:
     tls_ca_path: str | None = None
     metric_source: str = "auto"  # auto | psutil | cgroup
     buffer_max_age_seconds: float = 3600.0
+    # Mount points always reported as disk.used_percent, whatever their filesystem type
+    # (the default scan only knows disk-backed filesystems, not e.g. a small tmpfs).
+    extra_disk_mounts: tuple[str, ...] = ()
 
 
 def load_config(path: Path, env: dict[str, str] | None = None) -> Config:
@@ -76,4 +79,5 @@ def load_config(path: Path, env: dict[str, str] | None = None) -> Config:
         tls_ca_path=raw.get("tls_ca_path"),
         metric_source=source,
         buffer_max_age_seconds=float(raw.get("buffer_max_age_seconds", 3600)),
+        extra_disk_mounts=tuple(str(m) for m in raw.get("extra_disk_mounts") or []),
     )

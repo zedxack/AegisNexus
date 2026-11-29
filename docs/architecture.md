@@ -1,6 +1,6 @@
 # Arxitektura
 
-Tizim beshta asosiy komponentdan iborat. Hozirgi holat (Stage 2): backend + baza, agent (`agent/`), testbed (`testbed/`) mavjud; analyzer, response engine va bot hali yo'q.
+Tizim beshta asosiy komponentdan iborat. Hozirgi holat (Stage 3): backend + baza, agent (`agent/`), testbed (`testbed/`), analyzer (statik qoidalar) va Telegram bildirishnomalar mavjud; response engine va interaktiv bot hali yo'q.
 
 ## 1. Agent
 Har bir serverda ishlaydigan Python (psutil) agenti. Har 15 soniyada CPU, RAM, disk, tarmoq va
@@ -15,8 +15,10 @@ partitsiyalangan), `alerts`, `incidents`, `playbooks`, `actions`, `audit_logs` (
 offline aniqlash. Serverlar CLI orqali ro'yxatga olinadi (`python -m app.cli servers ...`).
 
 ## 3. Analyzer
-Python (scikit-learn) moduli. Bosqichma-bosqich: statik chegaralar → adaptiv chegaralar
-(EWMA, 3-sigma) → Isolation Forest + diskning to'lishini prognozlash.
+Alohida jarayon (`python -m app.analyzer`, compose'da `analyzer`; bitta nusxa — advisory lock).
+Har 15 s `deploy/rules/static.yml` qoidalarini baholaydi (`docs/rules.md`) → alert → insident →
+`notifications` outbox → Telegram (Bot API, httpx; token bo'lmasa `disabled`). Qarang ADR 0004.
+Keyingi bosqichlar: adaptiv chegaralar (EWMA, 3-sigma) → Isolation Forest + disk prognozi (scikit-learn).
 
 ## 4. Response engine
 YAML playbook'lar va xavf darajalari:
@@ -39,7 +41,9 @@ Keyingi bosqichlarda.
 > mumkin. Bu faqat izolyatsiyalangan testbed tarmog'i uchun mo'ljallangan (portlar hostga
 > chiqarilmaydi). Bunday sozlamani hech qachon real/ishlab chiqarish serverida ishlatmang.
 
-Nosozlik kiritish (fault injection) va MTTD/MTTR o'lchovlari Stage 6 da.
+Nosozlik kiritish: `scripts/fault.sh <node> cpu|mem|disk|stop-service <soniya>` (konteyner ichida
+ishlaydi, o'zini tozalaydi, UTC vaqtlarni chop etadi). `disk` 32 MB tmpfs `/data` ni to'ldiradi
+(haqiqiy diskka tegmaydi). MTTD/MTTR o'lchovlari Stage 6 da.
 
 ## 7. modules/security (ixtiyoriy)
 Suricata va shunga o'xshash vositalar. Ixtiyoriy modul, sukut bo'yicha o'chirilgan, hozirgi
