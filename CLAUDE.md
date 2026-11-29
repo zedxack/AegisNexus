@@ -12,7 +12,7 @@ incident response for enterprise IT infrastructure.
 6. Testbed: 3 Docker containers (web, db, file) + fault injection; measure MTTD/MTTR.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
-Roadmap: docs/roadmap.md (Stages 0–6). Current: Stage 0 (foundation) only.
+Roadmap: docs/roadmap.md (Stages 0–6). Current: Stage 1 (database core).
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)
@@ -33,9 +33,9 @@ Do not create agent/analyzer/testbed/modules folders before their stage.
 
 ## Commands
 - `make up` / `down` / `logs` — compose stack (postgres + backend)
-- `make test` — pytest against the REAL compose DB (needs `make up` first; no mocks)
+- `make test` — pytest against the REAL compose Postgres, but a separate `aegisnexus_test` DB (needs `make up` first; no mocks)
 - `make lint` / `make fmt` — ruff
-- `make migrate` — alembic upgrade head (in container)
+- `make migrate` — alembic upgrade head (in container); `make up` also runs it via the one-shot `migrate` service
 - Host-side: `cd backend && uv run <cmd>`; host reads repo-root `.env` (POSTGRES_HOST=localhost)
 
 ## WORKING RULES
@@ -44,5 +44,5 @@ Do not create agent/analyzer/testbed/modules folders before their stage.
 - Stay in scope of the current stage. Useful out-of-scope ideas go under "Suggestions", not into code.
 - If a download/install fails, stop and report the exact error. No workarounds that change the architecture.
 - Never commit secrets. `.env` stays untracked.
-- Git: `main` holds only the first commit (.gitignore + README stub). Stage work on `stage-N/<name>` branches, small conventional commits (feat:, chore:, docs:, test:). Push main and the branch to origin. Never merge into main — the user merges after review.
+- Git: Stage work on `stage-N/<name>` branches, small conventional commits (feat:, chore:, docs:, test:). Push main and the branch to origin. Never merge into main yourself; the user merges after review.
 - Final stage reports are in Uzbek: done list, tree, real command outputs, problems/open questions, suggestions. Then STOP and wait for review; do not start the next stage.
