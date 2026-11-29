@@ -17,8 +17,16 @@ logs:
 # Tests use the real compose Postgres (separate aegisnexus_test DB); the agent integration
 # test also needs the running backend. Both require `make up` first.
 test:
-	$(UV) pytest -v
-	$(UV_AGENT) pytest -v
+	$(UV) pytest -v --cov=app --cov-report=term --cov-report=xml
+	$(UV_AGENT) pytest -v --cov=aegis_agent --cov-report=term --cov-report=xml
+
+typecheck:
+	$(UV) mypy
+	$(UV_AGENT) mypy
+
+# Installs the git pre-commit hook (needs `uv tool install pre-commit` or pipx once).
+hooks:
+	pre-commit install
 
 lint:
 	$(UV) ruff check . && $(UV) ruff format --check .

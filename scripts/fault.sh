@@ -17,7 +17,7 @@ usage() {
 }
 [[ $# -eq 3 ]] || usage
 node=$1 kind=$2 secs=$3
-[[ $secs =~ ^[0-9]+$ ]] && ((secs >= 1 && secs <= 3600)) || usage
+if ! [[ $secs =~ ^[0-9]+$ ]] || ((secs < 1 || secs > 3600)); then usage; fi
 
 case $node in
   web-01)  service=nginx;    start_cmd="nginx -g 'daemon off;'" ;;
