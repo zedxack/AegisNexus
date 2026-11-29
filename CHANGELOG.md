@@ -6,6 +6,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+### Added
+- Agent command channel (ADR 0005): `commands` table (migration 0004), agent endpoints
+  `POST /api/v1/agent/commands/poll` (atomic lease, `FOR UPDATE SKIP LOCKED`) and
+  `POST /api/v1/agent/commands/{id}/result` (idempotent, late results recorded), command type
+  registry with strict Pydantic params, maintenance job that expires / times out commands,
+  full audit trail, CLI `commands send|list|show`.
+- Delivery is at-most-once: a leased command is never dispatched again.
+- Agent: separate command-poll task (default 5 s), local default-deny action policy in
+  `agent.yml` (`actions:`), typed actions `diagnostics.collect`, `service.restart` (exec and
+  systemd methods), `disk.cleanup`, `process.kill_top`; dry-run for all; per-command timeout that
+  kills the process group; result buffer (last 50) with retry while the backend is down.
+- Testbed agents got per-node action policies (web-01: all four, db-01/file-01: diagnostics +
+  service.restart).
+- `docs/actions.md`, `docs/thesis/05-command-channel.md`.
+
+### Changed
+- CI: `push` only on `main` (plus `pull_request`), all actions pinned to commit SHAs.
+- Telegram "resolved" text states when the last alert was closed for lack of data (`no_data`).
+- Agent process check ignores zombie processes.
+- `run_maintenance` accepts an injectable clock/sleep; the startup-grace test now drives a virtual
+  clock instead of sleeping.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added

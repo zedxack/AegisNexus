@@ -12,7 +12,7 @@ incident response for enterprise IT infrastructure.
 6. Testbed: 3 Docker containers (web, db, file) + fault injection; measure MTTD/MTTR.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
-Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 4 (quality foundation: CI, mypy, pre-commit, docs/thesis, Stage 3 follow-ups). Next: Stage 5 (agent command channel).
+Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 5 (agent command channel: ADR 0005, docs/actions.md). Next: Stage 6 (playbook engine).
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)
@@ -40,6 +40,7 @@ Do not create modules/ (security) or other future-stage folders before their sta
 - `make test` — backend pytest (REAL compose Postgres, separate `aegisnexus_test` DB) + agent pytest (its integration test uses the running compose backend). Needs `make up` first; no mocks
 - `scripts/fault.sh <web-01|db-01|file-01> cpu|mem|disk|stop-service <seconds>` — fault injection inside the testbed container (self-cleaning, prints UTC start/end)
 - Analyzer: compose service `analyzer` (`python -m app.analyzer`, one instance via pg advisory lock); rules in `deploy/rules/static.yml` (restart analyzer after editing); Telegram via `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` in root `.env` (empty => outbox rows `disabled`). Never print the token.
+- Command channel: `python -m app.cli commands send --hostname H --type T --params JSON [--dry-run] [--timeout S] [--expires-in S]`, `commands list|show`. Agent policy lives in `testbed/nodes/*/agent.yml` (`actions:`, default-deny); never add a shell/arbitrary-command action.
 - Operator CLI also: `python -m app.cli alerts list [--state firing]`, `incidents list [--status open]`, `incidents show <id>`
 - `make lint` / `make fmt` — ruff; `make typecheck` — mypy strict (backend + agent); `make hooks` — install pre-commit; `make fault NODE=web-01 KIND=cpu SECONDS=60`
 - Claude Code: `/verify` (lint+mypy+test), subagent `reviewer` (read-only diff review). Workflow: docs/workflow.md
