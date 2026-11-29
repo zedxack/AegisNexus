@@ -77,7 +77,12 @@ undagi to'g'ri ma'lumotni) yo'qotmasligi kerak. Tana hajmi chegarasi: 1 MiB (Con
 oqim bo'yicha) — JSON parse'dan oldin 413.
 
 ## Ma'lum cheklovlar
-- Backend qayta ishga tushsa, maintenance loop kechikkan serverlarni `offline` qiladi va ular
-  qaytguncha `server_offline` alert + insident (va Telegram xabari) paydo bo'lishi mumkin.
+- ~~Backend qayta ishga tushsa, maintenance loop kechikkan serverlarni darhol `offline` qiladi.~~
+  **Stage 4 da tuzatildi:** offline tekshiruvi jarayon ishga tushganidan keyin
+  `OFFLINE_AFTER_SECONDS` + bitta tekshiruv intervali o'tmaguncha boshlanmaydi (startup grace).
+- ~~Ma'lumot yo'qligi alert'ni yopmaydi.~~ **Stage 4 da aniqlashtirildi:** server `online` bo'lib,
+  alert seriyasida `STALE_ALERT_SECONDS` (600 s) dan beri namuna bo'lmasa, alert
+  `details.reason = "no_data"` bilan yopiladi (masalan, yo'qolgan disk mount yoki xizmat).
+  Server `offline` bo'lsa alert tegilmaydi (`server_offline` qoidasi ishlaydi).
 - Qoidalar fayli o'zgarsa analyzer qayta ishga tushirilishi kerak (hot-reload yo'q).
 - Adaptiv chegaralar, Isolation Forest, prognoz — keyingi bosqich.
