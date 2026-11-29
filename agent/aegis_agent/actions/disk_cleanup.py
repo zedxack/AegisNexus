@@ -147,7 +147,13 @@ async def run(ctx: ActionContext, params: dict[str, Any], dry_run: bool) -> dict
     cancel = threading.Event()
     try:
         result: dict[str, Any] = await asyncio.to_thread(
-            _work, real, minutes, pattern, ctx.policy.cleanup_max_files, dry_run, cancel,
+            _work,
+            real,
+            minutes,
+            pattern,
+            ctx.policy.cleanup_max_files,
+            dry_run,
+            cancel,
             ctx.policy.cleanup_paths,
         )
     except asyncio.CancelledError:
