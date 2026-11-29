@@ -41,7 +41,7 @@ Dependabot, CHANGELOG, PR shabloni. Yangi testlar: `test_stale_firing_alert_reso
 - **Spike filtri (web-01, cpu_high: >90 %, 60 s):** 25 s li yuklama — chegaradan oshgan
   namuna **1 ta** (100,0 %; qo'shnilari 2,8 % va 68,5 %), alert **yo'q**. 90 s li yuklama —
   ketma-ket 6 namuna 94,0–100,0 %, `cpu_high` birinchi buzuvchi namunadan (14:08:48) ~67 s
-  keyin (14:09:55) ochildi, yuklama tugagach ~90 s da yopildi.
+  keyin (14:09:55) ochildi, yuklama tugagach (14:10:04) ~82 s da, 14:11:26 da yopildi.
 - **Xotira (mem_high, >90 %, 60 s):** fault.sh mem konteyner limitining ~93 % ini oldi
   (208 MiB / 256 MiB); mem.percent 93,1 %; alert birinchi namunadan 68 s keyin (14:11:56) ochildi.
 - **Disk (/data, 32 MB tmpfs):** 100 %; `disk_warn` va `disk_crit` birinchi buzuvchi namunadan
