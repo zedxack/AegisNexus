@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     sample_gap_seconds: float = 40
     # Slack on for_seconds/clear_for_seconds for sample-timestamp jitter (see window.py).
     window_tolerance_seconds: float = 2
+    # A firing alert whose series has had no samples this long (server still online) is resolved
+    # with reason "no_data".
+    stale_alert_seconds: float = 600
     # An incident resolves when all its alerts have been resolved for this long.
     incident_resolve_after_seconds: float = 300
 

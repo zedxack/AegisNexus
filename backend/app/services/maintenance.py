@@ -86,6 +86,15 @@ async def run_maintenance(engine: AsyncEngine, settings: Settings) -> None:
             lambda: mark_stale_servers_offline(engine, settings.offline_after_seconds),
         ),
     ]
+    # Startup grace: agents need time to reconnect after a backend restart (last_seen_at is
+    # stale from the downtime), so do not judge anyone offline until offline_after + one check
+    # interval has passed since process start.
+    started = time.monotonic()
+    for job in jobs:
+        if job.name == "offline":
+            job.next_due = (
+                started + settings.offline_after_seconds + settings.offline_check_interval_seconds
+            )
     log.info("maintenance loop started")
     while True:
         now = time.monotonic()

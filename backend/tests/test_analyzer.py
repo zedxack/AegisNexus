@@ -399,3 +399,52 @@ async def test_inactive_or_online_servers_do_not_trigger_heartbeat(
         )
     await run_cycle(engine, RULES, settings, T0)
     assert await alerts(engine) == []
+
+
+async def _set_status(engine: AsyncEngine, sid: UUID, status: str) -> None:
+    async with engine.begin() as c:
+        await c.execute(
+            text("UPDATE servers SET status = :s WHERE id = :id"), {"s": status, "id": sid}
+        )
+
+
+async def test_stale_firing_alert_resolved_as_no_data(
+    engine: AsyncEngine, settings: Settings
+) -> None:
+    async with engine.begin() as c:
+        sid = await make_server(c)
+        await cpu(c, sid, [95, 96, 97, 98, 99], T0)
+    await run_cycle(engine, RULES, settings, T0)
+    (a,) = await alerts(engine)
+    assert a.state == "firing"
+    await _set_status(engine, sid, "online")
+
+    # 599 s without samples: not yet stale. 601 s: resolved with reason no_data.
+    await run_cycle(engine, RULES, settings, T0 + timedelta(seconds=599))
+    assert (await alerts(engine))[0].state == "firing"
+    res = await run_cycle(engine, RULES, settings, T0 + timedelta(seconds=601))
+    assert res.resolved == 1
+    (a,) = await alerts(engine)
+    assert a.state == "resolved" and a.resolved_at == T0 + timedelta(seconds=601)
+    async with engine.connect() as c:
+        reason = await c.scalar(
+            text(
+                "SELECT details->>'reason' FROM audit_logs "
+                "WHERE action = 'alert.resolved' AND entity_id = :id"
+            ),
+            {"id": str(a.id)},
+        )
+    assert reason == "no_data"
+
+
+async def test_stale_alert_kept_while_server_not_online(
+    engine: AsyncEngine, settings: Settings
+) -> None:
+    """Offline servers are handled by the heartbeat rule; no_data resolve only applies online."""
+    async with engine.begin() as c:
+        sid = await make_server(c)
+        await cpu(c, sid, [95, 96, 97, 98, 99], T0)
+    await run_cycle(engine, RULES, settings, T0)
+    await _set_status(engine, sid, "offline")
+    await run_cycle(engine, RULES, settings, T0 + timedelta(seconds=900))
+    assert [x.state for x in await alerts(engine) if x.rule_key == "cpu_high"] == ["firing"]
