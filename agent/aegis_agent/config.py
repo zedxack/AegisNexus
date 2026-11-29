@@ -1,0 +1,79 @@
+import os
+import socket
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from aegis_agent.services import ServiceCheck
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Config:
+    backend_url: str
+    hostname: str
+    token: str = field(repr=False)
+    interval_seconds: float = 15.0
+    services: tuple[ServiceCheck, ...] = ()
+    tls_ca_path: str | None = None
+    metric_source: str = "auto"  # auto | psutil | cgroup
+    buffer_max_age_seconds: float = 3600.0
+
+
+def load_config(path: Path, env: dict[str, str] | None = None) -> Config:
+    env = dict(os.environ) if env is None else env
+    try:
+        raw = yaml.safe_load(path.read_text()) or {}
+    except (OSError, yaml.YAMLError) as e:
+        raise ConfigError(f"cannot read config {path}: {e}") from e
+
+    token = env.get("AGENT_TOKEN", "").strip()
+    if not token:
+        raise ConfigError("AGENT_TOKEN environment variable is required")
+    if "backend_url" not in raw:
+        raise ConfigError("backend_url is required")
+
+    interval = float(raw.get("interval_seconds", 15))
+    if interval < 1:
+        raise ConfigError("interval_seconds must be >= 1")
+    source = raw.get("metric_source", "auto")
+    if source not in ("auto", "psutil", "cgroup"):
+        raise ConfigError("metric_source must be auto, psutil or cgroup")
+
+    services = []
+    for item in raw.get("services") or []:
+        try:
+            kind = item["type"]
+            name = item["name"]
+            if kind == "process":
+                services.append(
+                    ServiceCheck(name=name, type=kind, process=item.get("process", name))
+                )
+            elif kind == "tcp":
+                services.append(
+                    ServiceCheck(
+                        name=name,
+                        type=kind,
+                        host=item.get("host", "127.0.0.1"),
+                        port=int(item["port"]),
+                    )
+                )
+            else:
+                raise ConfigError(f"service {name!r}: unknown type {kind!r} (use process or tcp)")
+        except KeyError as e:
+            raise ConfigError(f"service entry {item!r} is missing {e}") from e
+
+    return Config(
+        backend_url=str(raw["backend_url"]).rstrip("/"),
+        hostname=env.get("AGENT_HOSTNAME") or raw.get("hostname") or socket.gethostname(),
+        token=token,
+        interval_seconds=interval,
+        services=tuple(services),
+        tls_ca_path=raw.get("tls_ca_path"),
+        metric_source=source,
+        buffer_max_age_seconds=float(raw.get("buffer_max_age_seconds", 3600)),
+    )

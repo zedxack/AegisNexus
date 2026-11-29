@@ -1,0 +1,79 @@
+import argparse
+import asyncio
+import logging
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+from aegis_agent import __version__
+from aegis_agent.collector import build_collector
+from aegis_agent.config import ConfigError, load_config
+from aegis_agent.sender import SampleBuffer, Sender
+
+log = logging.getLogger("aegis_agent")
+
+
+async def run(cfg) -> None:
+    collector = build_collector(cfg)
+    log.info(
+        "agent %s starting: host=%s backend=%s interval=%ss services=%s",
+        __version__, cfg.hostname, cfg.backend_url, cfg.interval_seconds,
+        [s.name for s in cfg.services],
+    )  # fmt: skip
+    await asyncio.to_thread(collector.collect)  # prime rate baselines; result discarded
+
+    buffer = SampleBuffer(cfg.buffer_max_age_seconds)
+    sender = Sender(cfg, buffer)
+    sender_task = asyncio.create_task(sender.run(), name="sender")
+
+    next_tick = time.monotonic() + cfg.interval_seconds
+    try:
+        while True:
+            await asyncio.sleep(max(0.0, next_tick - time.monotonic()))
+            next_tick += cfg.interval_seconds
+            if next_tick < time.monotonic():  # fell behind (suspend, long stall): do not burst
+                next_tick = time.monotonic() + cfg.interval_seconds
+            try:
+                samples = await asyncio.to_thread(collector.collect)
+                buffer.add(samples)
+                sender.wake.set()
+            except Exception:
+                log.exception("collection cycle failed; continuing")
+    finally:
+        sender_task.cancel()
+        await sender.aclose()
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="aegis-agent")
+    parser.add_argument(
+        "--config", default=os.environ.get("AGENT_CONFIG", "/etc/aegis-agent/agent.yml")
+    )
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=os.environ.get("AGENT_LOG_LEVEL", "INFO"),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    try:
+        cfg = load_config(Path(args.config))
+    except ConfigError as e:
+        print(f"config error: {e}", file=sys.stderr)
+        sys.exit(2)
+
+    async def _main() -> None:
+        task = asyncio.create_task(run(cfg))
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, task.cancel)
+        try:
+            await task
+        except asyncio.CancelledError:
+            log.info("agent stopped")
+
+    asyncio.run(_main())
+
+
+if __name__ == "__main__":
+    main()
