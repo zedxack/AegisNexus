@@ -10,6 +10,8 @@ import logging
 import signal
 import sys
 
+from sqlalchemy.ext.asyncio import AsyncConnection
+
 from app.analyzer.engine import run_cycle
 from app.analyzer.lock import acquire_singleton_lock, lock_still_held
 from app.analyzer.notifier import describe_startup, run_notifier
@@ -28,7 +30,9 @@ class LockLost(Exception):
     pass
 
 
-async def run_evaluator(rules: list[StaticRule], settings: Settings, lock_conn) -> None:
+async def run_evaluator(
+    rules: list[StaticRule], settings: Settings, lock_conn: AsyncConnection
+) -> None:
     engine = get_engine()
     while True:
         if not await lock_still_held(lock_conn):

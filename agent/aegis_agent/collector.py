@@ -1,7 +1,7 @@
 import logging
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -110,7 +110,7 @@ class Collector:
 
     # --- each collector yields (metric, label, value) -------------------------------------
 
-    def _cpu(self, mono: float):
+    def _cpu(self, mono: float) -> Iterator[tuple[str, str, float]]:
         if self.cgroup is None:
             yield "cpu.percent", "", psutil.cpu_percent(interval=None)
             yield "cpu.load1", "", os.getloadavg()[0]
@@ -127,7 +127,7 @@ class Collector:
         yield "cpu.percent", "", min(max(pct, 0.0), 100.0)
         # cpu.load1 is host-wide inside a container, so it is deliberately not reported.
 
-    def _memory(self, mono: float):
+    def _memory(self, mono: float) -> Iterator[tuple[str, str, float]]:
         if self.cgroup is None:
             vm = psutil.virtual_memory()
             yield "mem.percent", "", vm.percent
@@ -142,7 +142,7 @@ class Collector:
         if swap is not None and swap[1] > 0:
             yield "swap.percent", "", min(swap[0] / swap[1] * 100, 100.0)
 
-    def _disk_usage(self, mono: float):
+    def _disk_usage(self, mono: float) -> Iterator[tuple[str, str, float]]:
         seen: set[str] = set()
         for part in psutil.disk_partitions(all=True):
             mp = part.mountpoint
@@ -157,21 +157,21 @@ class Collector:
                 seen.add(mp)
                 yield "disk.used_percent", mp, psutil.disk_usage(mp).percent
 
-    def _disk_io(self, mono: float):
+    def _disk_io(self, mono: float) -> Iterator[tuple[str, str, float]]:
         if self.cgroup is not None:
             io = self.cgroup.io_bytes()
             read, write = io if io else (None, None)
         else:
             counters = psutil.disk_io_counters()
             read, write = (counters.read_bytes, counters.write_bytes) if counters else (None, None)
-        if read is None:
+        if read is None or write is None:
             return
         for metric, key, value in (("disk.read_bps", "dr", read), ("disk.write_bps", "dw", write)):
             rate = self._rates.update(key, value, mono)
             if rate is not None:
                 yield metric, "", rate
 
-    def _network(self, mono: float):
+    def _network(self, mono: float) -> Iterator[tuple[str, str, float]]:
         for nic, c in psutil.net_io_counters(pernic=True).items():
             if nic == "lo":
                 continue
@@ -180,10 +180,10 @@ class Collector:
                 if rate is not None:
                     yield metric, nic, rate
 
-    def _procs(self, mono: float):
+    def _procs(self, mono: float) -> Iterator[tuple[str, str, float]]:
         yield "proc.count", "", len(psutil.pids())
 
-    def _services(self, mono: float):
+    def _services(self, mono: float) -> Iterator[tuple[str, str, float]]:
         for check in self.cfg.services:
             try:
                 up = run_check(check)

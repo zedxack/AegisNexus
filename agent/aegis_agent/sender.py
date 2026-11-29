@@ -3,9 +3,10 @@ import logging
 import random
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Protocol
 
 import httpx
 
@@ -55,7 +56,8 @@ class SampleBuffer:
     def peek_chunk(self) -> tuple[int, list[Sample]]:
         """Oldest batches that fit one request: (number of batches, their samples)."""
         self._expire()
-        n, samples = 0, []
+        n = 0
+        samples: list[Sample] = []
         for batch in self._batches:
             if n and len(samples) + len(batch.samples) > MAX_SAMPLES_PER_REQUEST:
                 break
@@ -68,9 +70,15 @@ class SampleBuffer:
             self._batches.popleft()
 
 
-def backoff_delay(failures: int, base: float = 1.0, cap: float = 60.0, rng=random) -> float:
+class _Uniform(Protocol):
+    def uniform(self, a: float, b: float, /) -> float: ...
+
+
+def backoff_delay(
+    failures: int, base: float = 1.0, cap: float = 60.0, rng: _Uniform = random
+) -> float:
     """Exponential backoff with equal jitter: in [d/2, d], d = min(cap, base * 2^(n-1))."""
-    d = min(cap, base * 2 ** max(failures - 1, 0))
+    d = min(cap, base * 2.0 ** max(failures - 1, 0))
     return d / 2 + rng.uniform(0, d / 2)
 
 
@@ -80,7 +88,7 @@ class Sender:
         cfg: Config,
         buffer: SampleBuffer,
         client: httpx.AsyncClient | None = None,
-        sleep: Callable = asyncio.sleep,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.cfg = cfg
         self.buffer = buffer

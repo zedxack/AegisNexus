@@ -9,13 +9,13 @@ from pathlib import Path
 
 from aegis_agent import __version__
 from aegis_agent.collector import build_collector
-from aegis_agent.config import ConfigError, load_config
+from aegis_agent.config import Config, ConfigError, load_config
 from aegis_agent.sender import SampleBuffer, Sender
 
 log = logging.getLogger("aegis_agent")
 
 
-async def run(cfg) -> None:
+async def run(cfg: Config) -> None:
     collector = build_collector(cfg)
     log.info(
         "agent %s starting: host=%s backend=%s interval=%ss services=%s",
