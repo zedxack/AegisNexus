@@ -1,7 +1,8 @@
 """Approval security for L3 playbooks (ADR 0006).
 
 * ``callback_data`` = ``<a|r>:<action uuid hex>:<mac>`` where mac = base64url(HMAC-SHA256(key,
-  verb + ":" + hex)[:16]) and key = HMAC-SHA256(RESPONDER_HMAC_KEY, "aegisnexus/approval/v1").
+  verb + ":" + hex)[:16]) and the key is derived from the configured responder secret with a fixed
+  domain-separation label (see KEY_CONTEXT below).
   Fits Telegram's 64-byte limit (2 + 32 + 1 + 22 = 57). Without the secret nobody can forge a
   button for an action id, even if the id is known.
 * Only callbacks from the configured chat (message.chat.id == TELEGRAM_CHAT_ID) AND either the
