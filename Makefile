@@ -23,7 +23,7 @@ fmt:
 	$(UV) ruff check --fix . && $(UV) ruff format .
 
 migrate:
-	$(COMPOSE) run --rm backend alembic upgrade head
+	$(COMPOSE) run --rm migrate
 
 # Lets plain `docker compose -f deploy/docker-compose.yml ...` find the root .env.
 deploy/.env:
