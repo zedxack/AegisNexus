@@ -22,6 +22,11 @@ Seriyaning oxiridan orqaga qarab **oxirgi yaxlit qator** (run) topiladi: ketma-k
 - **Fire**: qator buzayotgan va `oxirgi_ts − birinchi_ts ≥ for_seconds`.
 - **Resolve**: qator buzmayotgan va uzunligi ≥ `clear_for_seconds` (gisterezis).
 
+Ikkala taqqoslashda `window_tolerance_seconds` (2 s) yengillik bor: namuna vaqti agent yig'ishni
+boshlagan paytda olinadi, shuning uchun "3 namuna = 30 s" ba'zan 29,6 s chiqadi va qat'iy taqqoslash
+alert'ni tasodifan 15 s kechiktirardi (testbedda aynan shu kuzatildi). 2 s bir namuna oralig'idan
+keskin kichik, ya'ni yo'qolgan namunani "qoplamaydi".
+
 Natijalar: bitta spike hech qachon fire qilmaydi; ma'lumotdagi teshik qatorni uzadi (teshik "orqali"
 fire yo'q); **ma'lumot yo'qligi alert'ni hech qachon yopmaydi** (agent jim bo'lsa alert firing
 qoladi; server o'chiq bo'lsa `server_offline` qoidasi ishlaydi).

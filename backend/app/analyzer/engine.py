@@ -210,7 +210,9 @@ async def _evaluate_rule(
         alert_id = firing.get(fingerprint(server_id, rule.key, label))
         if alert_id is None:
             # Servers in maintenance are expected to misbehave: do not open new alerts.
-            if status != "maintenance" and should_fire(run, rule.for_seconds):
+            if status != "maintenance" and should_fire(
+                run, rule.for_seconds, settings.window_tolerance_seconds
+            ):
                 assert run is not None
                 alert = await _fire_alert(
                     conn,
@@ -229,7 +231,7 @@ async def _evaluate_rule(
                 if alert:
                     new_alerts.append(alert)
                     result.fired += 1
-        elif should_resolve(run, rule.clear_for_seconds):
+        elif should_resolve(run, rule.clear_for_seconds, settings.window_tolerance_seconds):
             await _resolve_alert(conn, now, alert_id, hostname, rule.key, label)
             result.resolved += 1
 

@@ -54,9 +54,18 @@ def trailing_run(
     return Run(state, start, end, last_value, count)
 
 
-def should_fire(run: Run | None, for_seconds: float) -> bool:
-    return run is not None and run.breaching and run.span_seconds >= for_seconds
+# Sample timestamps are taken when the agent starts collecting, so consecutive samples are
+# 15 s +- a fraction of a second apart: "3 samples = 30 s" can measure 29.6 s. Without a small
+# tolerance a 30 s rule would randomly wait for a 4th sample (+15 s). 2 s is far below one sample
+# interval, so it never lets a run with a missing sample count as long enough.
+DEFAULT_TOLERANCE = 2.0
 
 
-def should_resolve(run: Run | None, clear_for_seconds: float) -> bool:
-    return run is not None and not run.breaching and run.span_seconds >= clear_for_seconds
+def should_fire(run: Run | None, for_seconds: float, tolerance: float = 0.0) -> bool:
+    return run is not None and run.breaching and run.span_seconds >= for_seconds - tolerance
+
+
+def should_resolve(run: Run | None, clear_for_seconds: float, tolerance: float = 0.0) -> bool:
+    return (
+        run is not None and not run.breaching and run.span_seconds >= clear_for_seconds - tolerance
+    )

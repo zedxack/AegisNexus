@@ -62,3 +62,20 @@ def test_hysteresis_resolve_needs_sustained_clear() -> None:
 
 def test_clear_for_zero_resolves_on_one_fresh_clear_sample() -> None:
     assert should_resolve(trailing_run(series([99, 99, 5]), hot, NOW, GAP), 0)
+
+
+def test_timestamp_jitter_tolerance_does_not_delay_a_30s_rule_but_keeps_missing_samples_out() -> (
+    None
+):
+    jittered = [  # 3 samples nominally 30 s apart, really 29.6 s
+        (NOW - timedelta(seconds=29.6), 99.0),
+        (NOW - timedelta(seconds=14.8), 99.0),
+        (NOW, 99.0),
+    ]
+    run = trailing_run(jittered, hot, NOW, GAP)
+    assert not should_fire(run, 30)  # strict: misses by 0.4 s
+    assert should_fire(run, 30, tolerance=2.0)
+    # a missing sample (45 s needed for 4 samples, 30 s seen) is never rescued by the tolerance
+    short = trailing_run(series([99, 99, 99, 99]), hot, NOW, GAP)  # spans 45 s
+    assert not should_fire(short, 60, tolerance=2.0)
+    assert not should_resolve(trailing_run(series([99, 5, 5]), hot, NOW, GAP), 60, 2.0)

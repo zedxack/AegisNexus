@@ -79,7 +79,8 @@ time.sleep($secs)
     dx sh -c "dd if=/dev/zero of=/data/aegis-fault.fill bs=1M 2>/dev/null; df -m /data | tail -1; sleep $secs # $MARK" || true
     ;;
   stop-service)
-    dx pkill -x "$service"
+    # `pkill -x` does not match nginx (it rewrites its process title); select by comm via ps.
+    dx sh -c "ps -o pid=,comm= | awk '\$2 == \"$service\" {print \$1}' | xargs -r kill"
     echo "killed $service"
     sleep "$secs"
     ;;
