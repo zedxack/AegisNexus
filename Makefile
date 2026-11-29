@@ -3,7 +3,7 @@ UV = uv run --directory backend
 UV_AGENT = uv run --directory agent
 TESTBED = docker compose -p aegisnexus-testbed --env-file testbed/.env -f deploy/docker-compose.testbed.yml
 
-.PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll
+.PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck
 
 up: deploy/.env
 	$(COMPOSE) up -d --build
@@ -17,8 +17,16 @@ logs:
 # Tests use the real compose Postgres (separate aegisnexus_test DB); the agent integration
 # test also needs the running backend. Both require `make up` first.
 test:
-	$(UV) pytest -v
-	$(UV_AGENT) pytest -v
+	$(UV) pytest -v --cov=app --cov-report=term --cov-report=xml
+	$(UV_AGENT) pytest -v --cov=aegis_agent --cov-report=term --cov-report=xml
+
+typecheck:
+	$(UV) mypy
+	$(UV_AGENT) mypy
+
+# Installs the git pre-commit hook (needs `uv tool install pre-commit` or pipx once).
+hooks:
+	pre-commit install
 
 lint:
 	$(UV) ruff check . && $(UV) ruff format --check .
@@ -47,3 +55,10 @@ testbed/.env:
 # Lets plain `docker compose -f deploy/docker-compose.yml ...` find the root .env.
 deploy/.env:
 	ln -s ../.env deploy/.env
+
+# make fault NODE=web-01 KIND=cpu SECONDS=60   (see scripts/fault.sh)
+NODE ?= web-01
+KIND ?= cpu
+SECONDS ?= 60
+fault:
+	./scripts/fault.sh $(NODE) $(KIND) $(SECONDS)

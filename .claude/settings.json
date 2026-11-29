@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in */backend/*.py) d=backend;; */agent/*.py) d=agent;; *) exit 0;; esac; root=\"${CLAUDE_PROJECT_DIR:-.}\"; (cd \"$root/$d\" && uv run --quiet ruff format \"$f\" >&2; uv run --quiet ruff check --fix \"$f\" >&2) || true; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}

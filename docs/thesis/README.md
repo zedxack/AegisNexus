@@ -1,0 +1,26 @@
+# Diplom ishi yozuvlari (thesis notes)
+
+Har bir bosqichdan keyin shu yerda ilmiy uslubdagi qisqa yozuv qoldiriladi: muammo, tanlangan
+usul va ko'rib chiqilgan muqobillar, amalga oshirish, **o'lchangan** natijalar, cheklovlar.
+Qoida: faqat haqiqiy o'lchovlar (hisobot/DoD chiqishlaridan); raqam yoki adabiyot havolasi
+to'qilmaydi. Hali o'lchanmagan narsa "o'lchanmagan" deb yoziladi.
+
+| Fayl | Mavzu | Diplomning qaysi bobiga kiradi |
+|---|---|---|
+| `00-foundation.md` | Poydevor, texnologiyalar steki | 3-bob (amalga oshirish) |
+| `01-data-model.md` | Ma'lumotlar modeli, vaqt-qatorlarini saqlash | 2-bob (usullar), 3-bob |
+| `02-agent-and-testbed.md` | Agent, qabul qilish, testbed, izolyatsiya | 3-bob, 4-bob (tajriba muhiti) |
+| `03-static-detection.md` | Statik aniqlash, alert/insident, MTTD | 2-bob (usullar), 3-bob, 4-bob |
+| `04-quality-foundation.md` | Sifat poydevori: CI, tiplar, qayta ishlab chiqarish | 3-bob (muhandislik amaliyoti) |
+
+Rejalashtirilgan bob tuzilmasi:
+
+1. **Mavjud tizimlarni tahlil qilish** — monitoring/avtomatik javob tizimlari sharhi. Hozircha
+   yozuvlar yo'q: manbalar keyinroq to'planadi (havolalar to'qilmaydi).
+2. **Usullar** — chegara asosidagi aniqlash, adaptiv usullar (EWMA/3σ), Isolation Forest,
+   disk prognozi, risk darajali avtomatik javob (L1/L2/L3). Manba: 01, 03 (statik qism); 8–9-bosqich
+   yozuvlari keyin qo'shiladi.
+3. **Amalga oshirish** — arxitektura, agent, backend, analyzer, testbed, muhandislik amaliyoti.
+   Manba: 00–04.
+4. **Eksperimentlar** — testbed, nosozlik kiritish, MTTD/MTTR, precision/recall. Hozir faqat
+   dastlabki bir martalik kuzatuvlar bor (03); to'liq baholash freymvorki 7-bosqichda.

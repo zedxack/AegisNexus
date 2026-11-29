@@ -19,7 +19,7 @@ def fast_settings(**over: object) -> Settings:
             "partition_check_interval_seconds": 0.2,
             "prune_interval_seconds": 0.2,
             "offline_check_interval_seconds": 0.2,
-            "offline_after_seconds": 60,
+            "offline_after_seconds": 1,
             **over,
         }
     )
@@ -129,3 +129,33 @@ async def test_lifespan_starts_maintenance_on_startup(engine: AsyncEngine, monke
         monkeypatch.undo()
         get_settings.cache_clear()
         await dispose_engine()
+
+
+async def test_offline_job_waits_for_startup_grace(engine: AsyncEngine) -> None:
+    """Right after process start a long-silent server must NOT be marked offline; only once
+    offline_after + one check interval have passed."""
+    async with engine.begin() as conn:
+        await enroll(
+            conn,
+            "grace-01",
+            status="online",
+            last_seen_at=datetime.now(UTC) - timedelta(seconds=600),
+        )
+    settings = fast_settings(offline_after_seconds=2.0, offline_check_interval_seconds=0.5)
+
+    async def status() -> str | None:
+        async with engine.connect() as conn:
+            return await conn.scalar(text("SELECT status FROM servers WHERE hostname='grace-01'"))
+
+    task = asyncio.create_task(run_maintenance(engine, settings))
+    try:
+        await asyncio.sleep(1.5)  # inside the 2.5 s grace window; partition jobs already ran
+        assert await status() == "online"
+        await wait_for(lambda: _is(status, "offline"), limit=5)
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def _is(fn: Callable, expected: str) -> bool:
+    return await fn() == expected

@@ -399,3 +399,91 @@ async def test_inactive_or_online_servers_do_not_trigger_heartbeat(
         )
     await run_cycle(engine, RULES, settings, T0)
     assert await alerts(engine) == []
+
+
+async def _set_status(engine: AsyncEngine, sid: UUID, status: str) -> None:
+    async with engine.begin() as c:
+        await c.execute(
+            text("UPDATE servers SET status = :s WHERE id = :id"), {"s": status, "id": sid}
+        )
+
+
+async def test_stale_firing_alert_resolved_as_no_data(
+    engine: AsyncEngine, settings: Settings
+) -> None:
+    async with engine.begin() as c:
+        sid = await make_server(c)
+        await cpu(c, sid, [95, 96, 97, 98, 99], T0)
+    await run_cycle(engine, RULES, settings, T0)
+    (a,) = await alerts(engine)
+    assert a.state == "firing"
+    await _set_status(engine, sid, "online")
+
+    # 599 s without samples: not yet stale. 601 s: resolved with reason no_data.
+    await run_cycle(engine, RULES, settings, T0 + timedelta(seconds=599))
+    assert (await alerts(engine))[0].state == "firing"
+    res = await run_cycle(engine, RULES, settings, T0 + timedelta(seconds=601))
+    assert res.resolved == 1
+    (a,) = await alerts(engine)
+    assert a.state == "resolved" and a.resolved_at == T0 + timedelta(seconds=601)
+    async with engine.connect() as c:
+        reason = await c.scalar(
+            text(
+                "SELECT details->>'reason' FROM audit_logs "
+                "WHERE action = 'alert.resolved' AND entity_id = :id"
+            ),
+            {"id": str(a.id)},
+        )
+    assert reason == "no_data"
+
+
+async def test_stale_alert_kept_while_server_not_online(
+    engine: AsyncEngine, settings: Settings
+) -> None:
+    """Offline servers are handled by the heartbeat rule; no_data resolve only applies online."""
+    async with engine.begin() as c:
+        sid = await make_server(c)
+        await cpu(c, sid, [95, 96, 97, 98, 99], T0)
+    await run_cycle(engine, RULES, settings, T0)
+    await _set_status(engine, sid, "offline")
+    await run_cycle(engine, RULES, settings, T0 + timedelta(seconds=900))
+    assert [x.state for x in await alerts(engine) if x.rule_key == "cpu_high"] == ["firing"]
+
+
+async def test_alert_with_recent_samples_is_not_resolved_as_no_data(
+    engine: AsyncEngine, settings: Settings
+) -> None:
+    """Old alert, server online, but its series still reports (still breaching): must stay
+    firing. Also isolates the NOT EXISTS condition from the started_at condition."""
+    async with engine.begin() as c:
+        sid = await make_server(c)
+        await cpu(c, sid, [95, 96, 97, 98, 99], T0)
+    await run_cycle(engine, RULES, settings, T0)
+    await _set_status(engine, sid, "online")
+    later = T0 + timedelta(seconds=1200)
+    async with engine.begin() as c:
+        await cpu(c, sid, [95, 96, 97, 98, 99], later)
+    res = await run_cycle(engine, RULES, settings, later)
+    assert res.resolved == 0
+    assert [x.state for x in await alerts(engine)] == ["firing"]
+
+
+async def test_no_data_resolve_is_per_label(engine: AsyncEngine, settings: Settings) -> None:
+    """disk_warn firing for /data; '/' keeps reporting but /data vanished => only /data resolves,
+    while a still-reporting breaching label stays firing."""
+    async with engine.begin() as c:
+        sid = await make_server(c)
+        await add_samples(c, sid, "disk.used_percent", [90, 90, 90], end=T0, label="/data")
+        await add_samples(c, sid, "disk.used_percent", [90, 90, 90], end=T0, label="/logs")
+    await run_cycle(engine, RULES, settings, T0)
+    assert {a.label for a in await alerts(engine) if a.rule_key == "disk_warn"} == {
+        "/data",
+        "/logs",
+    }
+    await _set_status(engine, sid, "online")
+    later = T0 + timedelta(seconds=1200)
+    async with engine.begin() as c:
+        await add_samples(c, sid, "disk.used_percent", [90, 90, 90], end=later, label="/logs")
+    await run_cycle(engine, RULES, settings, later)
+    states = {a.label: a.state for a in await alerts(engine) if a.rule_key == "disk_warn"}
+    assert states == {"/data": "resolved", "/logs": "firing"}

@@ -156,7 +156,13 @@ async def _fire_alert(
 
 
 async def _resolve_alert(
-    conn: AsyncConnection, now: datetime, alert_id: UUID, hostname: str, rule_key: str, label: str
+    conn: AsyncConnection,
+    now: datetime,
+    alert_id: UUID,
+    hostname: str,
+    rule_key: str,
+    label: str,
+    reason: str | None = None,
 ) -> None:
     await conn.execute(
         text("UPDATE alerts SET state = 'resolved', resolved_at = :now WHERE id = :id"),
@@ -168,8 +174,36 @@ async def _resolve_alert(
         "alert.resolved",
         "alert",
         alert_id,
-        {"hostname": hostname, "rule": rule_key, "label": label},
+        {"hostname": hostname, "rule": rule_key, "label": label}
+        | ({"reason": reason} if reason else {}),
     )
+
+
+async def _resolve_stale_alerts(
+    conn: AsyncConnection,
+    rule: StaticRule,
+    settings: Settings,
+    now: datetime,
+    result: CycleResult,
+) -> None:
+    """Resolve firing alerts of this rule whose series has had NO samples for longer than
+    `stale_alert_seconds` while the server itself is online (so the heartbeat rule does not cover
+    it): e.g. a disk mount or service that disappeared from the agent's report. Otherwise such an
+    alert would stay firing forever, because missing data never resolves anything."""
+    cutoff = now - timedelta(seconds=settings.stale_alert_seconds)
+    rows = await conn.execute(
+        text(
+            "SELECT a.id, a.label, s.hostname FROM alerts a JOIN servers s ON s.id = a.server_id "
+            "WHERE a.rule_key = :rk AND a.state = 'firing' AND s.is_active "
+            "AND s.status = 'online' AND a.started_at < :cutoff AND NOT EXISTS ("
+            "  SELECT 1 FROM metric_samples m WHERE m.server_id = a.server_id "
+            "  AND m.metric = a.metric AND m.label = a.label AND m.ts >= :cutoff)"
+        ),
+        {"rk": rule.key, "cutoff": cutoff},
+    )
+    for r in rows.all():
+        await _resolve_alert(conn, now, r.id, r.hostname, rule.key, r.label, reason="no_data")
+        result.resolved += 1
 
 
 async def _firing_by_fingerprint(conn: AsyncConnection, rule_key: str) -> dict[str, UUID]:
@@ -234,6 +268,7 @@ async def _evaluate_rule(
         elif should_resolve(run, rule.clear_for_seconds, settings.window_tolerance_seconds):
             await _resolve_alert(conn, now, alert_id, hostname, rule.key, label)
             result.resolved += 1
+    await _resolve_stale_alerts(conn, rule, settings, now, result)
 
 
 async def _evaluate_heartbeat(

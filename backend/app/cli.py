@@ -31,7 +31,9 @@ EXIT_NOT_FOUND = 3
 EXIT_EXISTS = 2
 
 
-async def _audit(conn: AsyncConnection, action: str, server_id: str, details: dict) -> None:
+async def _audit(
+    conn: AsyncConnection, action: str, server_id: str, details: dict[str, object]
+) -> None:
     await conn.execute(
         text(
             "INSERT INTO audit_logs "
@@ -293,7 +295,8 @@ def build_parser() -> argparse.ArgumentParser:
 async def _run(argv: list[str] | None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        return await args.fn(args)
+        code: int = await args.fn(args)
+        return code
     finally:
         await dispose_engine()
 
