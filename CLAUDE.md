@@ -12,7 +12,7 @@ incident response for enterprise IT infrastructure.
 6. Testbed: 3 Docker containers (web, db, file) + fault injection; measure MTTD/MTTR.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
-Roadmap: docs/roadmap.md (Stages 0–6). Current: Stage 3 (static detection, alerts, incidents, Telegram notifier, fault.sh).
+Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 4 (quality foundation: CI, mypy, pre-commit, docs/thesis, Stage 3 follow-ups). Next: Stage 5 (agent command channel).
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)
@@ -41,7 +41,8 @@ Do not create modules/ (security) or other future-stage folders before their sta
 - `scripts/fault.sh <web-01|db-01|file-01> cpu|mem|disk|stop-service <seconds>` — fault injection inside the testbed container (self-cleaning, prints UTC start/end)
 - Analyzer: compose service `analyzer` (`python -m app.analyzer`, one instance via pg advisory lock); rules in `deploy/rules/static.yml` (restart analyzer after editing); Telegram via `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` in root `.env` (empty => outbox rows `disabled`). Never print the token.
 - Operator CLI also: `python -m app.cli alerts list [--state firing]`, `incidents list [--status open]`, `incidents show <id>`
-- `make lint` / `make fmt` — ruff
+- `make lint` / `make fmt` — ruff; `make typecheck` — mypy strict (backend + agent); `make hooks` — install pre-commit; `make fault NODE=web-01 KIND=cpu SECONDS=60`
+- Claude Code: `/verify` (lint+mypy+test), subagent `reviewer` (read-only diff review). Workflow: docs/workflow.md
 - `make migrate` — alembic upgrade head (in container); `make up` also runs it via the one-shot `migrate` service
 - Host-side: `cd backend && uv run <cmd>`; host reads repo-root `.env` (POSTGRES_HOST=localhost)
 
@@ -52,4 +53,7 @@ Do not create modules/ (security) or other future-stage folders before their sta
 - If a download/install fails, stop and report the exact error. No workarounds that change the architecture.
 - Never commit secrets. `.env` stays untracked.
 - Git: Stage work on `stage-N/<name>` branches, small conventional commits (feat:, chore:, docs:, test:). Push main and the branch to origin. Never merge into main yourself; the user merges after review.
+- Before the final report, run the `reviewer` subagent on `git diff main...HEAD`; include its findings and what you fixed.
+- Every stage updates docs/thesis/ (real numbers only) and CHANGELOG.md. A stage ends with a Pull Request via `gh pr create` (never merge it); CI must be green.
+- `.claude/settings.json`, `commands/`, `agents/` are committed; `settings.local.json` stays ignored.
 - Final stage reports are in Uzbek: done list, tree, real command outputs, problems/open questions, suggestions. Then STOP and wait for review; do not start the next stage.
