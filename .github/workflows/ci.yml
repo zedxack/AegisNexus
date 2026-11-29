@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - name: ruff (backend)
+        working-directory: backend
+        run: uv run --frozen ruff check . && uv run --frozen ruff format --check .
+      - name: ruff (agent)
+        working-directory: agent
+        run: uv run --frozen ruff check . && uv run --frozen ruff format --check .
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - name: mypy (backend)
+        working-directory: backend
+        run: uv run --frozen mypy
+      - name: mypy (agent)
+        working-directory: agent
+        run: uv run --frozen mypy
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - name: Create .env from the example (CI-only password)
+        run: |
+          cp .env.example .env
+          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci-$(openssl rand -hex 8)/" .env
+      - name: Start the compose stack (same as local `make up`)
+        run: make up
+      - name: Wait for backend health
+        run: |
+          for _ in $(seq 1 60); do
+            curl -fsS http://localhost:8000/api/v1/health && exit 0
+            sleep 2
+          done
+          docker compose --env-file .env -f deploy/docker-compose.yml logs --tail=100
+          exit 1
+      - name: Tests (backend + agent) with coverage
+        run: make test
+      - name: Upload coverage XML
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-xml
+          path: |
+            backend/coverage.xml
+            agent/coverage.xml
+          if-no-files-found: warn
+      - name: Compose logs on failure
+        if: failure()
+        run: docker compose --env-file .env -f deploy/docker-compose.yml logs --tail=200
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the full history
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - name: pip-audit (backend)
+        working-directory: backend
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/backend-req.txt"
+          uvx pip-audit -r "$RUNNER_TEMP/backend-req.txt" --no-deps --disable-pip
+      - name: pip-audit (agent)
+        working-directory: agent
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/agent-req.txt"
+          uvx pip-audit -r "$RUNNER_TEMP/agent-req.txt" --no-deps --disable-pip
+      - name: gitleaks (full history)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -fsSL -o "$RUNNER_TEMP/gl.tgz" "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/gl.sums" "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          (cd "$RUNNER_TEMP" && grep "linux_x64.tar.gz" gl.sums | sed "s| .*| gl.tgz|" | sha256sum -c -)
+          tar -xzf "$RUNNER_TEMP/gl.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" detect --source . --redact --verbose
+
+  # Report-only: never blocks the build.
+  trivy:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build images
+        run: |
+          docker build -t aegisnexus-backend:ci backend
+          docker build --target web -t aegisnexus-testbed:ci -f testbed/Dockerfile .
+      - name: Trivy (backend)
+        uses: aquasecurity/trivy-action@v0.36.0
+        continue-on-error: true
+        with:
+          image-ref: aegisnexus-backend:ci
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+      - name: Trivy (testbed)
+        uses: aquasecurity/trivy-action@v0.36.0
+        continue-on-error: true
+        with:
+          image-ref: aegisnexus-testbed:ci
+          severity: HIGH,CRITICAL
+          exit-code: "0"
