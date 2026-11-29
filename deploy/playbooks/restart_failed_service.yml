@@ -6,6 +6,9 @@ risk_level: L1
 enabled: true
 trigger:
   rule_keys: [service_down]
+  # Only the process checks are restartable services; the TCP port checks (http, postgres-port,
+  # files-port) are symptoms of the same outage and agent.yml does not declare them.
+  label_glob: [nginx, postgres, httpd]
   min_severity: warning
 steps:
   - type: service.restart

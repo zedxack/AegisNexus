@@ -698,7 +698,3 @@ async def test_unique_action_per_alert_and_playbook(engine: AsyncEngine) -> None
     with pytest.raises(IntegrityError, match="uq_actions_alert_playbook"):
         async with engine.begin() as conn:
             await conn.execute(text(ins), {"p": pid, "s": sid, "a": aid})
-
-
-def test_json_is_json() -> None:  # keeps `json` import honest for DRY fixtures
-    assert json.loads(json.dumps(DRY))["target"]["pid"] == 4321

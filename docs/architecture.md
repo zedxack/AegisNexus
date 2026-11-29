@@ -43,7 +43,7 @@ Keyingi bosqichlarda.
 
 Nosozlik kiritish: `scripts/fault.sh <node> cpu|mem|disk|stop-service <soniya>` (konteyner ichida
 ishlaydi, o'zini tozalaydi, UTC vaqtlarni chop etadi). `disk` 32 MB tmpfs `/data` ni to'ldiradi
-(haqiqiy diskka tegmaydi). MTTD/MTTR o'lchovlari Stage 6 da.
+(haqiqiy diskka tegmaydi). MTTD/MTTR: `v_incident_timeline` (Stage 6, ADR 0006).
 
 ## 7. modules/security (ixtiyoriy)
 Suricata va shunga o'xshash vositalar. Ixtiyoriy modul, sukut bo'yicha o'chirilgan, hozirgi

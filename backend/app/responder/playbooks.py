@@ -70,13 +70,17 @@ class Trigger(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rule_keys: list[str] = Field(default_factory=list)  # empty = any rule
-    label_glob: str = "*"
+    label_glob: str | list[str] = "*"  # one fnmatch pattern or a list (any may match)
     min_severity: Literal["info", "warning", "critical"] = "info"
+
+    @property
+    def label_globs(self) -> list[str]:
+        return [self.label_glob] if isinstance(self.label_glob, str) else self.label_glob
 
     def matches(self, rule_key: str, label: str, severity: str) -> bool:
         return (
             (not self.rule_keys or rule_key in self.rule_keys)
-            and fnmatchcase(label, self.label_glob)
+            and any(fnmatchcase(label, g) for g in self.label_globs)
             and SEVERITY_RANK[severity] >= SEVERITY_RANK[self.min_severity]
         )
 

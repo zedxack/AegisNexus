@@ -89,14 +89,18 @@ hech narsa o'ldirilmaydi (ikkinchi o'rindagini "o'rniga" o'ldirmaymiz: bu kutilm
 `by: cpu` da CPU `min_cpu_percent` dan past bo'lsa — `failed`, hech narsa o'ldirilmaydi.
 SIGTERM, `grace_seconds` dan keyin ham tirik bo'lsa SIGKILL.
 **Natija:** `target` (`pid`, `name`, `cpu_percent`, `rss_mb` — cmdline yo'q), `killed_with`.
+**Qo'riq (Stage 6):** ixtiyoriy `expect_pid` + `expect_name` (ikkalasi birga): joriy top jarayon aynan shu pid **va**
+nomga ega bo'lsagina o'ldiriladi, aks holda `rejected_by_agent` ("target changed"), hech narsa o'ldirilmaydi.
+Playbook engine buni L3 da dry-run'da tasdiqlovchiga ko'rsatilgan nishon bilan to'ldiradi.
 **dry-run:** nishon va signallar rejasi.
-**Xavf:** yuqori; shuning uchun L3 tavsiya etiladi.
+**Xavf:** yuqori; shuning uchun L3 (playbook'da pastki chegara majburiy).
 
 ---
 
 ## Operator CLI
 ```
 python -m app.cli commands send --hostname web-01 --type service.restart --params '{"service":"nginx"}' [--dry-run] [--timeout S] [--expires-in S]
+python -m app.cli commands cancel <id>      # faqat hali `queued` buyruq -> `cancelled`
 python -m app.cli commands list [--hostname H] [--status S]
 python -m app.cli commands show <id>      # holat, natija, audit izi
 ```

@@ -7,8 +7,8 @@
 | **Stage 2** ✅ | Agent (psutil/cgroup, 15 s, token), metrika qabul qilish API, maintenance loop, server enrollment CLI, 3 konteynerli testbed |
 | **Stage 3** ✅ | Statik aniqlash (YAML qoidalar), alert/insident'lar, Telegram bildirishnomalar (outbox), fault.sh, operator CLI |
 | **Stage 4** ✅ | Sifat poydevori: Stage 3 tuzatishlari (eskirgan alert'lar, startup grace), CI (GitHub Actions), mypy strict, pre-commit, Dependabot, CHANGELOG, workflow, Claude Code sozlamalari, thesis yozuvlari |
-| **Stage 5** (joriy) | Agent buyruq kanali: pull modeli, at-most-once lease, ikki qavatli allowlist, 4 ta tipli amal (diagnostika, servis restart, disk tozalash, kill_top), natija qaytarish, audit |
-| **Stage 6** | Playbook engine: YAML playbook, xavf darajalari L1 (avto) / L2 (avto+xabar) / L3 (Telegram tasdig'i), dry-run, post-check, audit |
+| **Stage 5** ✅ | Agent buyruq kanali: pull modeli, at-most-once lease, ikki qavatli allowlist, 4 ta tipli amal (diagnostika, servis restart, disk tozalash, kill_top), natija qaytarish, audit |
+| **Stage 6** (joriy) | Playbook engine (`responder`, ADR 0006): YAML playbook, xavf darajalari L1 (avto) / L2 (avto+xabar) / L3 (Telegram tasdig'i), dry-run, post-check, audit |
 | **Stage 7** | Baholash freymvorki: eksperiment runner, ground truth, MTTD/MTTR, precision/recall — baseline (statik qoidalar) |
 | **Stage 8** | Adaptiv aniqlash: EWMA / 3σ, kunlik mavsumiylik |
 | **Stage 9** | ML: Isolation Forest, disk to'lish prognozi |

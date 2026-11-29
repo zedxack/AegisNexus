@@ -127,6 +127,11 @@ def test_trigger_and_role_matching() -> None:
     assert not t.matches("cpu_high", "/data", "critical")  # rule
     assert not t.matches("disk_warn", "/var", "critical")  # label glob
     assert not t.matches("disk_warn", "/data", "info")  # severity
+    multi = Playbook.model_validate(
+        playbook_dict(trigger={"label_glob": ["nginx", "post*"]}, applies_to_roles=[])
+    ).trigger
+    assert multi.matches("x", "nginx", "info") and multi.matches("x", "postgres", "info")
+    assert not multi.matches("x", "http", "info")
     assert pb.applies_to("web") and not pb.applies_to("db") and not pb.applies_to(None)
     assert Playbook.model_validate(
         playbook_dict(steps=[{"type": "diagnostics.collect"}], trigger={})

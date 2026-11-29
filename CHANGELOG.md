@@ -6,6 +6,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-29
+
+### Added
+- **Responder** (ADR 0006): separate process `python -m app.responder` (compose service `responder`, same
+  image, advisory lock). Matches firing alerts to YAML playbooks (`deploy/playbooks/*.yml`, Pydantic-validated,
+  invalid file = refuses to start), runs them as a persistent state machine (`actions.phase`), with risk levels
+  L1 (auto) / L2 (auto + Telegram notice) / L3 (dry-run -> Telegram approval -> guarded real run), post-check,
+  cooldown, rate limit, circuit breaker (3 consecutive failed remediating actions pause a server),
+  kill switch `AUTOREMEDIATION_ENABLED`, maintenance skip; every decision is audited.
+- Five default playbooks: `restart_failed_service` (L1), `cleanup_old_logs` (L2), `collect_diagnostics` (L1),
+  `kill_cpu_hog` (L3), `kill_mem_hog` (L3). Playbooks are synced to the `playbooks` table (`source_sha256`,
+  `version += 1` on change).
+- L3 approval over Telegram: inline buttons with HMAC-signed `callback_data` (`RESPONDER_HMAC_KEY`), `getUpdates`
+  long polling, only the configured chat / operator users accepted, forged or foreign callbacks ignored + audited,
+  message edited with the outcome, approval timeout -> `expired`.
+- Migration 0005: action state-machine columns, `servers.auto_remediation_paused*`, `commands.status = cancelled`,
+  view `v_incident_timeline` (first_breach / detected / first_action / action_succeeded / resolved + latencies).
+- CLI: `commands cancel`, `playbooks list|show|enable|disable`, `actions list|show|approve|reject`,
+  `servers resume-auto`, `incidents timeline`; `incidents show` lists actions.
+- Agent: `process.kill_top` accepts the guard `expect_pid` + `expect_name` (kills only if the current top process
+  is exactly that; otherwise `rejected_by_agent`, nothing killed).
+- Docs: ADR 0006, `docs/playbooks.md`, `docs/thesis/06-playbooks.md`.
+
+### Changed
+- `.env.example`: `AUTOREMEDIATION_ENABLED`, `RESPONDER_HMAC_KEY` (CI generates a random one).
+- `acquire_singleton_lock` takes a lock key (analyzer and responder use different keys).
+
 ## [0.5.0] - 2026-11-29
 
 ### Added
