@@ -12,6 +12,7 @@ Safety properties enforced HERE, at load time (an invalid file = the responder r
 
 import hashlib
 import json
+import logging
 import re
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -28,6 +29,7 @@ from app.analyzer.rules import OPS
 from app.core.metric_catalog import METRIC_CATALOG
 from app.services.command_types import CommandValidationError, validate_command
 
+log = logging.getLogger("aegisnexus.responder")
 TEMPLATE_FIELDS = frozenset({"label", "hostname"})
 _TOKEN = re.compile(r"\{([^{}]*)\}")
 SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
@@ -124,6 +126,18 @@ class PostCheck(BaseModel):
 
     within_seconds: int = Field(ge=1, le=3600)
     expect: Literal["alert_resolved"] | MetricExpect
+
+    @model_validator(mode="after")
+    def _satisfiable(self) -> "PostCheck":
+        # The metric must hold for for_seconds AND at least one more sample (15 s) must arrive.
+        if isinstance(self.expect, MetricExpect) and (
+            self.expect.for_seconds + 15 >= self.within_seconds
+        ):
+            raise ValueError(
+                "post_check can never pass: expect.for_seconds + 15 s (one sample) must be "
+                "smaller than within_seconds"
+            )
+        return self
 
 
 class Playbook(BaseModel):
@@ -308,4 +322,10 @@ async def enabled_playbooks(conn: AsyncConnection) -> list[DbPlaybook]:
     rows = await conn.execute(
         text("SELECT id, version, definition FROM playbooks WHERE enabled ORDER BY key")
     )
-    return [DbPlaybook(r.id, r.version, Playbook.model_validate(r.definition)) for r in rows]
+    out: list[DbPlaybook] = []
+    for r in rows:
+        try:
+            out.append(DbPlaybook(r.id, r.version, Playbook.model_validate(r.definition)))
+        except ValidationError:
+            log.error("playbook row %s has an invalid stored definition; ignoring it", r.id)
+    return out

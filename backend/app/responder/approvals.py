@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.core.config import Settings
 from app.responder import messages
-from app.responder.engine import audit, issue_step
+from app.responder.engine import audit, blocked_reason, finish_action, issue_step
 from app.responder.telegram import TelegramApi, TelegramError
 
 log = logging.getLogger("aegisnexus.responder")
@@ -37,6 +37,10 @@ KEY_CONTEXT = b"aegisnexus/approval/v1"
 
 class ApprovalKeyError(Exception):
     pass
+
+
+class GuardError(Exception):
+    """A process.kill_top step has no pinned target in the dry-run plan (fail closed)."""
 
 
 def derive_key(settings: Settings) -> bytes:
@@ -98,6 +102,25 @@ async def decide(
     wins; later ones (double click, CLI after Telegram, expired) get a refusal."""
     who = f"{actor_type}:{actor_id}"
     if approve:
+        server_id = await conn.scalar(
+            text("SELECT server_id FROM actions WHERE id = :id"), {"id": action_id}
+        )
+        why = await blocked_reason(conn, settings, server_id) if server_id else None
+        if why is not None:  # the world changed while the question was open: do not execute
+            row = (
+                await conn.execute(
+                    text(
+                        "UPDATE actions SET status = 'skipped', phase = 'done', "
+                        "finished_at = :now, reason = :r, decided_by = :who WHERE id = :id "
+                        "AND status = 'pending_approval' AND phase = 'approval' RETURNING id"
+                    ),
+                    {"now": now, "r": f"approval refused: {why}", "who": who, "id": action_id},
+                )
+            ).first()
+            if row is not None:
+                await audit(conn, now, actor_type, actor_id, "action.approval_refused", action_id,
+                            {"reason": why})  # fmt: skip
+                return Decision(False, f"Bajarilmadi: {why}", "skipped")
         row = (
             await conn.execute(
                 text(
@@ -112,7 +135,12 @@ async def decide(
         ).first()
         if row is None:
             return await _refusal(conn, action_id)
-        steps = guard_steps(row.steps, row.plan or [])
+        try:
+            steps = guard_steps(row.steps, row.plan or [])
+        except GuardError as e:
+            await finish_action(conn, settings, now, action_id, status="failed",
+                                error=f"no pinned target: {e}", trip_breaker=False)  # fmt: skip
+            return Decision(False, "Bajarilmadi: nishon aniqlanmadi", "failed")
         await conn.execute(
             text("UPDATE actions SET steps = CAST(:s AS jsonb) WHERE id = :id"),
             {"s": json.dumps(steps), "id": action_id},
@@ -152,15 +180,23 @@ async def _refusal(conn: AsyncConnection, action_id: UUID) -> Decision:
 
 
 def guard_steps(steps: list[dict[str, Any]], plan: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Pin process.kill_top to the pid + name that the dry-run showed to the approver."""
+    """Pin process.kill_top to the pid + name that the dry-run showed to the approver.
+    Fails CLOSED: a kill step without a usable dry-run target raises GuardError."""
     out: list[dict[str, Any]] = []
     for i, step in enumerate(steps):
         step = {"type": step["type"], "params": dict(step["params"])}
-        if step["type"] == "process.kill_top" and i < len(plan):
-            target = (_json(plan[i].get("output")) or {}).get("target") or {}
-            if isinstance(target.get("pid"), int) and isinstance(target.get("name"), str):
-                step["params"]["expect_pid"] = target["pid"]
-                step["params"]["expect_name"] = target["name"]
+        if step["type"] == "process.kill_top":
+            target = (_json(plan[i].get("output")) or {}).get("target") if i < len(plan) else None
+            target = target if isinstance(target, dict) else {}
+            if not (
+                isinstance(target.get("pid"), int)
+                and not isinstance(target.get("pid"), bool)
+                and isinstance(target.get("name"), str)
+                and target["name"]
+            ):
+                raise GuardError(f"step {i + 1}: dry-run output has no target pid/name")
+            step["params"]["expect_pid"] = target["pid"]
+            step["params"]["expect_name"] = target["name"]
         out.append(step)
     return out
 

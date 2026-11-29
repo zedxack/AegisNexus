@@ -698,3 +698,115 @@ async def test_unique_action_per_alert_and_playbook(engine: AsyncEngine) -> None
     with pytest.raises(IntegrityError, match="uq_actions_alert_playbook"):
         async with engine.begin() as conn:
             await conn.execute(text(ins), {"p": pid, "s": sid, "a": aid})
+
+
+# ------------------------------------------------------------- review fixes (Stage 6)
+
+
+async def test_pulling_the_kill_switch_while_an_approval_is_pending_refuses_the_approval(
+    engine: AsyncEngine,
+) -> None:
+    s = settings_for()
+    a, _, _ = await reach_approval(engine, s)
+    off = settings_for(autoremediation_enabled=False)
+    async with engine.begin() as conn:
+        d = await decide(conn, off, utcnow(), a.id, approve=True, actor_type="system", actor_id="c")
+    assert not d.ok and d.status == "skipped" and "kill_switch" in d.message
+    a = await one_action(engine)
+    assert (a.status, a.reason) == ("skipped", "approval refused: kill_switch")
+    assert [c.dry_run for c in await commands_of(engine, a.id)] == [True]  # nothing was killed
+
+
+async def test_maintenance_while_an_approval_is_pending_refuses_the_approval(
+    engine: AsyncEngine,
+) -> None:
+    s = settings_for()
+    a, _, _ = await reach_approval(engine, s)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE servers SET status = 'maintenance'"))
+        d = await decide(conn, s, utcnow(), a.id, approve=True, actor_type="system", actor_id="c")
+    assert not d.ok and "maintenance" in d.message
+    assert [c.dry_run for c in await commands_of(engine, a.id)] == [True]
+
+
+async def test_later_steps_are_not_issued_after_the_kill_switch_is_pulled(
+    engine: AsyncEngine,
+) -> None:
+    await install_playbook(
+        engine, key="two", steps=[{"type": "diagnostics.collect"}, {"type": "diagnostics.collect"}],
+        post_check=None,
+    )  # fmt: skip
+    sid = await setup(engine)
+    await alert(engine, sid)
+    await tick(engine, settings_for(), utcnow())
+    a = await one_action(engine)
+    await agent_finishes(engine, a.id, output={"x": 1})
+    await tick(engine, settings_for(autoremediation_enabled=False), utcnow())
+    a = await one_action(engine)
+    assert a.status == "failed" and "aborted before step 2: kill_switch" in a.error
+    assert len(await commands_of(engine, a.id)) == 1
+    async with engine.connect() as conn:  # an abort is not a remediation failure
+        assert await conn.scalar(text("SELECT auto_remediation_paused FROM servers")) is False
+
+
+@pytest.mark.parametrize(
+    "dry_output",
+    [None, {"dry_run": True}, {"target": {}}, {"target": {"pid": "7", "name": "x"}},
+     {"target": {"pid": 7, "name": ""}}, {"target": {"pid": True, "name": "x"}}],
+)  # fmt: skip
+async def test_a_kill_without_a_usable_dry_run_target_is_never_put_to_a_human(
+    engine: AsyncEngine, dry_output: Any
+) -> None:
+    await install_playbook(engine, **L3)
+    sid = await setup(engine)
+    await alert(engine, sid, "cpu_high", "", "warning")
+    s = settings_for()
+    await tick(engine, s, utcnow())
+    a = await one_action(engine)
+    await agent_finishes(engine, a.id, output=dry_output)
+    await tick(engine, s, utcnow())
+    a = await one_action(engine)
+    assert (a.status, a.phase, a.approval_text) == ("skipped", "done", None)
+    assert "no usable target" in a.reason
+    assert [c.dry_run for c in await commands_of(engine, a.id)] == [True]
+
+
+async def test_one_broken_playbook_row_or_phase_does_not_stop_the_others(
+    engine: AsyncEngine,
+) -> None:
+    await install_playbook(engine)
+    sid = await setup(engine)
+    await alert(engine, sid)
+    s = settings_for()
+    await tick(engine, s, utcnow())
+    a = await one_action(engine)
+    await agent_finishes(engine, a.id)
+    async with engine.begin() as conn:  # a stored definition that no longer validates
+        await conn.execute(
+            text(
+                "INSERT INTO playbooks (key, name, risk_level, definition, source_sha256) "
+                "VALUES ('broken', 'b', 'L1', '{\"nonsense\": 1}'::jsonb, 'x')"
+            )
+        )
+    r = await tick(engine, s, utcnow())
+    assert r.advanced == 1  # the running action still advanced
+    assert (await one_action(engine)).phase == "post_check"
+
+
+async def test_rejected_and_expired_approvals_do_not_use_up_cooldown_or_quota(
+    engine: AsyncEngine,
+) -> None:
+    await install_playbook(engine, **L3 | {"cooldown_seconds": 1000, "max_runs_per_hour": 1})
+    sid = await setup(engine)
+    s = settings_for()
+    aid, _ = await alert(engine, sid, "cpu_high", "", "warning")
+    await tick(engine, s, utcnow())
+    a = await one_action(engine)
+    await agent_finishes(engine, a.id, output=DRY)
+    await tick(engine, s, utcnow())
+    async with engine.begin() as conn:
+        await decide(conn, s, utcnow(), a.id, approve=False, actor_type="system", actor_id="c")
+    await resolve_alert(engine, aid)
+    await alert(engine, sid, "cpu_high", "", "warning")  # a new alert right away
+    r = await tick(engine, s, utcnow())
+    assert r.created == 1 and not r.counters  # not cooldown, not rate_limit

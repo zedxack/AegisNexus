@@ -17,7 +17,7 @@ from app.responder.playbooks import (
     sync_playbooks,
 )
 from app.services.command_types import CommandValidationError, validate_command
-from tests.responder_helpers import audit_actions, playbook_dict
+from tests.responder_helpers import playbook_dict
 
 DEFAULT_DIR = Path(__file__).resolve().parents[2] / "deploy" / "playbooks"
 
@@ -143,6 +143,9 @@ def lp(sha: str, **over: Any) -> LoadedPlaybook:
 
 
 async def test_sync_versions_updates_and_removals(engine: AsyncEngine) -> None:
+    async with engine.connect() as c:
+        mark = int(await c.scalar(text("SELECT coalesce(max(id), 0) FROM audit_logs")) or 0)
+
     async def row() -> Any:
         async with engine.connect() as c:
             return (await c.execute(text("SELECT * FROM playbooks"))).one()
@@ -182,5 +185,25 @@ async def test_sync_versions_updates_and_removals(engine: AsyncEngine) -> None:
             r.key: r.enabled for r in await c.execute(text("SELECT key, enabled FROM playbooks"))
         }
     assert enabled == {"restart_failed_service": False, "other_one": True}
-    acts = await audit_actions(engine, "restart_failed_service")
+    async with engine.connect() as c:
+        acts = [
+            r.action
+            for r in await c.execute(
+                text("SELECT action FROM audit_logs WHERE entity_id = 'restart_failed_service' "
+                     "AND id > :m ORDER BY id"),
+                {"m": mark},
+            )
+        ]  # fmt: skip
     assert acts == ["playbook.created", "playbook.updated", "playbook.removed"]
+
+
+@pytest.mark.parametrize("for_seconds", [105, 120, 500])
+def test_unsatisfiable_metric_post_check_is_refused(tmp_path: Path, for_seconds: int) -> None:
+    write(
+        tmp_path, "p.yml",
+        playbook_dict(post_check={"within_seconds": 120, "expect": {
+            "metric": "disk.used_percent", "label": "/data", "op": "<", "value": 85,
+            "for_seconds": for_seconds}}),
+    )  # fmt: skip
+    with pytest.raises(PlaybookError, match="can never pass"):
+        load_playbooks(tmp_path)

@@ -25,7 +25,7 @@ from app.core.config import Settings
 from app.responder import messages
 from app.responder.playbooks import DbPlaybook, MetricExpect, enabled_playbooks
 from app.services.command_types import CommandValidationError
-from app.services.commands import create_command, truncate_utf8
+from app.services.commands import ServerNotFoundError, create_command, truncate_utf8
 
 log = logging.getLogger("aegisnexus.responder")
 
@@ -127,11 +127,12 @@ async def issue_step(
             expires_in_seconds=settings.responder_command_expiry_seconds,
             action_id=action_id,
         )
-    except CommandValidationError as e:
+    except (CommandValidationError, ServerNotFoundError) as e:
         await _finish(
             conn, settings, now, action_id,
             status="skipped" if dry_run else "failed",
-            error=f"invalid params for step {index}: {e}",
+            error=f"cannot queue step {index}: {e}",
+            trip_breaker=False,
         )  # fmt: skip
         return False
     await conn.execute(
@@ -191,14 +192,39 @@ async def match_alerts(engine: AsyncEngine, settings: Settings, now: datetime) -
                 continue
             if not p.applies_to(alert.role):
                 continue
-            async with engine.begin() as conn:
-                outcome = await _create_action(conn, settings, now, alert, pb)
+            try:
+                async with engine.begin() as conn:
+                    outcome = await _create_action(conn, settings, now, alert, pb)
+            except Exception:
+                log.exception("matching alert %s with playbook %s failed", alert.id, p.key)
+                continue
             if outcome == "created":
                 result.created += 1
             elif outcome is not None:
                 result.skipped += 1
                 result.counters[outcome] = result.counters.get(outcome, 0) + 1
     return result
+
+
+async def blocked_reason(conn: AsyncConnection, settings: Settings, server_id: UUID) -> str | None:
+    """Conditions that must stop an action EVEN AFTER it was created (kill switch pulled,
+    server put into maintenance / deactivated / paused while an approval or a later step was
+    pending). Checked again before every real step and before an approval is honoured."""
+    if not settings.autoremediation_enabled:
+        return "kill_switch"
+    srv = (
+        await conn.execute(
+            text("SELECT status, is_active, auto_remediation_paused FROM servers WHERE id = :id"),
+            {"id": server_id},
+        )
+    ).one()
+    if not srv.is_active:
+        return "server_inactive"
+    if srv.status == "maintenance":
+        return "maintenance"
+    if srv.auto_remediation_paused:
+        return "circuit_breaker"
+    return None
 
 
 async def _skip_reason(
@@ -231,7 +257,7 @@ async def _skip_reason(
         text(
             "SELECT max(x.requested_at) FROM actions x JOIN alerts al ON al.id = x.alert_id "
             "WHERE x.playbook_id = :p AND x.server_id = :s AND al.label = :l "
-            "AND x.status <> 'skipped'"
+            "AND x.status NOT IN ('skipped', 'rejected', 'expired')"
         ),
         {"p": pb.id, "s": alert.server_id, "l": alert.label},
     )
@@ -240,7 +266,7 @@ async def _skip_reason(
     runs = await conn.scalar(
         text(
             "SELECT count(*) FROM actions WHERE playbook_id = :p AND server_id = :s "
-            "AND status <> 'skipped' AND requested_at > :since"
+            "AND status NOT IN ('skipped', 'rejected', 'expired') AND requested_at > :since"
         ),
         {"p": pb.id, "s": alert.server_id, "since": now - timedelta(hours=1)},
     )
@@ -335,27 +361,34 @@ async def advance_actions(engine: AsyncEngine, settings: Settings, now: datetime
         ]
         await conn.commit()
     for action_id in ids:
-        async with engine.begin() as conn:
-            row = (
-                await conn.execute(
-                    text(
-                        "SELECT a.*, s.hostname, al.message AS alert_message, "
-                        "al.state AS alert_state, al.metric AS alert_metric, "
-                        "p.name AS playbook_name FROM actions a "
-                        "JOIN servers s ON s.id = a.server_id "
-                        "JOIN playbooks p ON p.id = a.playbook_id "
-                        "LEFT JOIN alerts al ON al.id = a.alert_id "
-                        "WHERE a.id = :id AND a.phase IN ('dry_run', 'steps', 'post_check') "
-                        "FOR UPDATE OF a SKIP LOCKED"
-                    ),
-                    {"id": action_id},
-                )
-            ).first()
-            if row is None:
-                continue
-            if await _advance_one(conn, settings, now, row):
-                result.advanced += 1
+        try:
+            await _advance_isolated(engine, settings, now, action_id, result)
+        except Exception:
+            log.exception("advancing action %s failed; others continue", action_id)
     return result
+
+
+async def _advance_isolated(
+    engine: AsyncEngine, settings: Settings, now: datetime, action_id: UUID, result: TickResult
+) -> None:
+    async with engine.begin() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT a.*, s.hostname, al.message AS alert_message, "
+                    "al.state AS alert_state, al.metric AS alert_metric, "
+                    "p.name AS playbook_name FROM actions a "
+                    "JOIN servers s ON s.id = a.server_id "
+                    "JOIN playbooks p ON p.id = a.playbook_id "
+                    "LEFT JOIN alerts al ON al.id = a.alert_id "
+                    "WHERE a.id = :id AND a.phase IN ('dry_run', 'steps', 'post_check') "
+                    "FOR UPDATE OF a SKIP LOCKED"
+                ),
+                {"id": action_id},
+            )
+        ).first()
+        if row is not None and await _advance_one(conn, settings, now, row):
+            result.advanced += 1
 
 
 async def _latest_command(conn: AsyncConnection, action_id: UUID) -> Any:
@@ -411,6 +444,11 @@ async def _advance_one(conn: AsyncConnection, settings: Settings, now: datetime,
         return True
 
     if a.steps_issued < len(a.steps):
+        why = await blocked_reason(conn, settings, a.server_id)
+        if why is not None:
+            await _finish(conn, settings, now, a.id, status="failed", trip_breaker=False,
+                          error=f"aborted before step {a.steps_issued + 1}: {why}")  # fmt: skip
+            return True
         await issue_step(conn, settings, now, a.id, a.server_id, a.steps, a.steps_issued,
                          dry_run=False)  # fmt: skip
         return True
@@ -445,6 +483,14 @@ async def _enter_approval(
         {"p": a.playbook_id},
     )
     timeout = int(timeout or 600)
+    from app.responder.approvals import GuardError, guard_steps
+
+    try:
+        guard_steps(a.steps, plan)  # fail closed: no pinned target => nobody is asked
+    except GuardError as e:
+        await _finish(conn, settings, now, a.id, status="skipped", trip_breaker=False,
+                      error=f"dry-run gave no usable target: {e}")  # fmt: skip
+        return
     lines = [messages.step_summary(e["type"], e["output"]) for e in plan]
     body = messages.approval_request(
         a.hostname, a.alert_message or "-", a.playbook_name, lines, timeout, messages.short(a.id)
@@ -550,6 +596,7 @@ async def _finish(
     status: str,
     error: str | None = None,
     post_check_passed: bool | None = None,
+    trip_breaker: bool = True,
 ) -> None:
     """Terminal transition (succeeded | failed | skipped) + audit + notification + breaker."""
     assert status in ("succeeded", "failed", "skipped")
@@ -594,7 +641,7 @@ async def _finish(
             messages.action_failed(a.hostname, a.pname, a.risk_level, error or "?", sid),
             {"action_id": str(action_id)},
         )  # fmt: skip
-        if a.post_check is not None:  # only goal-directed (remediating) actions count
+        if trip_breaker and a.post_check is not None:  # only goal-directed actions count
             await _maybe_trip_breaker(conn, settings, now, a.server_id, a.hostname)
     else:
         await enqueue_notification(
@@ -702,13 +749,16 @@ async def expire_approvals(engine: AsyncEngine, settings: Settings, now: datetim
 
 
 async def tick(engine: AsyncEngine, settings: Settings, now: datetime) -> TickResult:
-    """One pass of everything that needs no network (Telegram sending is separate)."""
+    """One pass of everything that needs no network (Telegram sending is separate). The three
+    phases are isolated: a failure in matching must not stop running actions from advancing or
+    pending approvals from expiring."""
     total = TickResult()
-    for part in (
-        await match_alerts(engine, settings, now),
-        await advance_actions(engine, settings, now),
-        await expire_approvals(engine, settings, now),
-    ):
+    for phase in (match_alerts, advance_actions, expire_approvals):
+        try:
+            part = await phase(engine, settings, now)
+        except Exception:
+            log.exception("responder phase %s failed; continuing with the next one", phase.__name__)
+            continue
         total.created += part.created
         total.skipped += part.skipped
         total.advanced += part.advanced
@@ -716,3 +766,6 @@ async def tick(engine: AsyncEngine, settings: Settings, now: datetime) -> TickRe
         for k, v in part.counters.items():
             total.counters[k] = total.counters.get(k, 0) + v
     return total
+
+
+finish_action = _finish

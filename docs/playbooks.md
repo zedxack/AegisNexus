@@ -36,7 +36,8 @@ approval_timeout_seconds: 600        # faqat L3 uchun (majburiy)
 3. **Xavf pastki chegarasi:** `process.kill_top` ≥ L3, `disk.cleanup` ≥ L2.
 4. **L3 majburiy `approval_timeout_seconds`**; L1/L2 da uni berib bo'lmaydi.
 5. **Agent siyosati baribir hal qiladi** (default-deny, `agent.yml`): playbook ruxsat etilmagan narsani bajara olmaydi.
-6. `post_check` bo'lmagan playbook (masalan diagnostika) circuit breaker hisobiga kirmaydi.
+6. Metrik post-check uchun `for_seconds + 15 < within_seconds` (aks holda hech qachon o'tmaydi) — yuklashda tekshiriladi.
+7. `post_check` bo'lmagan playbook (masalan diagnostika) circuit breaker hisobiga kirmaydi.
 
 ## Yangi playbook qo'shish
 1. `deploy/playbooks/<nom>.yml` yozing; 2. `uv run python -c "from pathlib import Path; from app.responder.playbooks import load_playbooks; load_playbooks(Path('../deploy/playbooks'))"` (backend/ ichida) bilan tekshiring;

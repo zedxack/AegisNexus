@@ -89,6 +89,20 @@ at-most-once, noidempotent amallar).
    `skipped (circuit_breaker)`. Diagnostika (post-check yo'q) hisobga olinmaydi, shuning uchun uning muvaffaqiyati
    ketma-ketlikni uzmaydi. Tiklash: `servers resume-auto --hostname H` (hisob shu paytdan boshlanadi).
 
+Bilib qabul qilingan cheklovlar:
+- **Skip — shu alert uchun yakuniy.** (alert, playbook) juftligi uchun UNIQUE indeks tufayli `skipped` (cooldown, rate_limit,
+  maintenance, ...) qayta urinilmaydi, alert hali yonib turgan bo'lsa ham; qayta urinish uchun alert yopilib, yangidan yonishi kerak.
+  Sabab: ommaviy qayta urinish "bo'ron"i va noaniq xatti-harakatdan qochish. Operator qo'lda `commands send` qila oladi.
+- **Cooldown / kvota** faqat haqiqatan boshlangan action'larni hisoblaydi: `skipped`, `rejected`, `expired` hisobga kirmaydi
+  (javobsiz tasdiq real tuzatishni to'sib qo'ymasin).
+- **Circuit breaker** `failed` ni infratuzilma xatosidan (buyruq `timed_out`/`expired`) ajratmaydi: agent o'chiq bo'lsa ham
+  ketma-ket 3 ta shunday action serverni pauza qiladi (`server_offline` skip'i asosiy himoya).
+- **Bekor qilish:** kill switch / maintenance / `is_active` / pauza tasdiq paytida va har keyingi real qadam oldidan qayta
+  tekshiriladi (`blocked_reason`); tasdiq kutayotgan action `skipped (approval refused: ...)` bo'ladi, ko'p qadamli action
+  `failed (aborted ...)` (breaker'ga hisoblanmaydi).
+- **Qo'riq fail-closed:** `process.kill_top` uchun dry-run natijasida `target.pid/name` bo'lmasa tasdiq so'ralmaydi (`skipped`).
+- Ruxsatsiz callback'lar har biri `audit_logs` ga yoziladi (throttle yo'q): guruh a'zosi jadvalni to'ldirishi mumkin.
+
 ### 9. Holat mashinasi (`actions.phase` + `status`)
 ```
 L1/L2:  running[steps] → [post_check] → succeeded | failed

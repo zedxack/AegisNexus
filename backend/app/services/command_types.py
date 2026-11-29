@@ -105,4 +105,7 @@ def validate_command(type_: str, params: dict[str, Any]) -> tuple[CommandType, d
             f"{'.'.join(map(str, x['loc'])) or 'params'}: {x['msg']}" for x in errors
         )
         raise CommandValidationError(f"invalid params for {type_}: {detail}", errors) from e
-    return ctype, model.model_dump(exclude_none=True)
+    data = model.model_dump()
+    fields = type(model).model_fields
+    # Optional params whose default is None are omitted when unset (kill_top guard).
+    return ctype, {k: v for k, v in data.items() if v is not None or fields[k].default is not None}
