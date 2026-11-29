@@ -282,3 +282,33 @@ async def record_result(
     return ResultOutcome(
         found=True, recorded=True, status="timed_out" if late else status, late=late
     )
+
+
+async def cancel_command(ex: Executor, command_id: UUID, actor_id: str = "cli") -> str | None:
+    """Cancel a command that has NOT been handed to an agent yet (status `queued`).
+
+    Returns None on success, or the current status when it cannot be cancelled (a dispatched
+    command is already running on the agent and cannot be recalled), or "missing"."""
+    row = (
+        await ex.execute(
+            text(
+                "UPDATE commands SET status = 'cancelled', finished_at = now() "
+                "WHERE id = :id AND status = 'queued' RETURNING id, type"
+            ),
+            {"id": command_id},
+        )
+    ).first()
+    if row is None:
+        current = await ex.scalar(
+            text("SELECT status FROM commands WHERE id = :id"), {"id": command_id}
+        )
+        return current or "missing"
+    await audit(
+        ex,
+        actor_type="system",
+        actor_id=actor_id,
+        action="command.cancelled",
+        command_id=row.id,
+        details={"type": row.type},
+    )
+    return None

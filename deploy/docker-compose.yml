@@ -76,5 +76,30 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Automated response (ADR 0006): same image, own process; one instance only (advisory lock).
+  # Reads deploy/playbooks (validated at start; invalid file => the container exits with 2).
+  responder:
+    image: aegisnexus-backend
+    command: ["python", "-m", "app.responder"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      PLAYBOOKS_DIR: /etc/aegis/playbooks
+      # Kill switch: false => every matching playbook is recorded as `skipped` (kill_switch).
+      AUTOREMEDIATION_ENABLED: ${AUTOREMEDIATION_ENABLED:-true}
+      # Secret for the HMAC on Telegram approval buttons (required when Telegram is configured).
+      RESPONDER_HMAC_KEY: ${RESPONDER_HMAC_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - ./playbooks:/etc/aegis/playbooks:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:

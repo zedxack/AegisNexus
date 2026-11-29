@@ -1,0 +1,18 @@
+# L3: needs a human. The dry-run names the target; the real run is guarded by that pid + name.
+key: kill_cpu_hog
+name: CPU'ni band qilgan jarayonni to'xtatish
+description: cpu_high bo'lganda eng ko'p CPU ishlatayotgan jarayonni (himoyalanmagan) to'xtatadi — faqat tasdiqdan keyin.
+risk_level: L3
+enabled: true
+trigger:
+  rule_keys: [cpu_high]
+applies_to_roles: [web]
+steps:
+  - type: process.kill_top
+    params: {by: cpu}
+post_check:
+  within_seconds: 240
+  expect: alert_resolved
+cooldown_seconds: 600
+max_runs_per_hour: 2
+approval_timeout_seconds: 600

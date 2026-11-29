@@ -61,6 +61,23 @@ class Settings(BaseSettings):
     def telegram_configured(self) -> bool:
         return self.telegram_bot_token is not None and self.telegram_chat_id is not None
 
+    # Responder process (python -m app.responder, ADR 0006)
+    playbooks_dir: Path = _ENV_FILE.parent / "deploy" / "playbooks"
+    # Global kill switch: false => every matching playbook is recorded as `skipped` (kill_switch).
+    autoremediation_enabled: bool = True
+    # Secret from which the HMAC key for Telegram callback_data is derived (see approvals.py).
+    responder_hmac_key: SecretStr | None = None
+    responder_interval_seconds: float = 3
+    responder_command_expiry_seconds: int = 120  # step command not picked up by then => expired
+    responder_alert_max_age_seconds: float = 900  # older firing alerts are not auto-remediated
+    circuit_breaker_threshold: int = 3
+    telegram_poll_timeout_seconds: int = 25  # getUpdates long-poll
+
+    @field_validator("responder_hmac_key", mode="before")
+    @classmethod
+    def _blank_key_is_unset(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
+
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     postgres_user: str

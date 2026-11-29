@@ -29,5 +29,10 @@ class Server(Base):
     status: Mapped[str] = mapped_column(server_default="unknown")
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
+    # Circuit breaker (ADR 0006): set by the responder, cleared by `servers resume-auto`.
+    auto_remediation_paused: Mapped[bool] = mapped_column(server_default=text("false"))
+    auto_remediation_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    auto_remediation_paused_reason: Mapped[str | None]
+    auto_remediation_resumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()

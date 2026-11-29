@@ -22,7 +22,7 @@ import psutil
 import pytest
 
 from aegis_agent.actions import Command, Executor
-from aegis_agent.actions.common import ActionContext
+from aegis_agent.actions.common import ActionContext, Rejected
 from aegis_agent.actions.kill_top import run as kill_top_run
 from aegis_agent.config import Config
 from aegis_agent.policy import ActionsPolicy, ServiceRestartSpec
@@ -518,4 +518,41 @@ async def test_kill_top_builtin_protected_names_cannot_be_removed(
             await kill_top_run(kill_ctx(kill_policy(), {b.pid}), {"by": "cpu"}, False)
     finally:
         kill_top.BUILTIN_PROTECTED = orig
+    assert b.poll() is None
+
+
+async def test_kill_top_guard_matches_then_kills(spawned: list[subprocess.Popen[bytes]]) -> None:
+    b = burner(spawned)
+    ctx = kill_ctx(kill_policy(), {b.pid})
+    dry = await kill_top_run(ctx, {"by": "cpu"}, True)
+    guard = {"by": "cpu", "expect_pid": b.pid, "expect_name": dry["target"]["name"]}
+    real = await kill_top_run(ctx, guard, False)
+    assert real["target"]["pid"] == b.pid
+    assert b.wait(timeout=5) == -signal.SIGTERM
+
+
+async def test_kill_top_guard_wrong_pid_or_name_kills_nothing(
+    spawned: list[subprocess.Popen[bytes]],
+) -> None:
+    b = burner(spawned)
+    ctx = kill_ctx(kill_policy(), {b.pid})
+    name = (await kill_top_run(ctx, {"by": "cpu"}, True))["target"]["name"]
+    for pid, nm in ((b.pid + 1, name), (b.pid, name + "x")):
+        with pytest.raises(Rejected, match="target changed"):
+            await kill_top_run(ctx, {"by": "cpu", "expect_pid": pid, "expect_name": nm}, False)
+    time.sleep(0.3)
+    assert b.poll() is None  # still alive: nothing was killed
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{"expect_pid": 5}, {"expect_name": "x"}, {"expect_pid": 0, "expect_name": "x"},
+     {"expect_pid": True, "expect_name": "x"}, {"expect_pid": 5, "expect_name": ""}],
+)  # fmt: skip
+async def test_kill_top_guard_must_be_complete_and_valid(
+    spawned: list[subprocess.Popen[bytes]], extra: dict[str, Any]
+) -> None:
+    b = burner(spawned)
+    with pytest.raises(Rejected):
+        await kill_top_run(kill_ctx(kill_policy(), {b.pid}), {"by": "cpu", **extra}, False)
     assert b.poll() is None

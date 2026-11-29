@@ -5,12 +5,15 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 ANALYZER_LOCK_KEY = 0x41656769734E78  # "AegisNx"
+RESPONDER_LOCK_KEY = 0x41656769734E79  # one per process kind (ADR 0006)
 
 
-async def acquire_singleton_lock(engine: AsyncEngine) -> AsyncConnection | None:
+async def acquire_singleton_lock(
+    engine: AsyncEngine, key: int = ANALYZER_LOCK_KEY
+) -> AsyncConnection | None:
     """The connection holding the lock (keep it open!), or None if another instance has it."""
     conn = await engine.connect()
-    got = await conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": ANALYZER_LOCK_KEY})
+    got = await conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": key})
     if not got:
         await conn.close()
         return None

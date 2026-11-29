@@ -1,0 +1,23 @@
+# L2: free space on /data by deleting *.log files older than an hour; the operator is told.
+key: cleanup_old_logs
+name: /data dagi eski log fayllarni tozalash
+description: disk_warn/disk_crit /data uchun 60 daqiqadan eski *.log fayllarni o'chiradi.
+risk_level: L2
+enabled: true
+trigger:
+  rule_keys: [disk_warn, disk_crit]
+  label_glob: /data
+applies_to_roles: [web]
+steps:
+  - type: disk.cleanup
+    params: {path: /data, older_than_minutes: 60, glob: "*.log"}
+post_check:
+  within_seconds: 180
+  expect:
+    metric: disk.used_percent
+    label: "{label}"
+    op: "<"
+    value: 85
+    for_seconds: 30
+cooldown_seconds: 300
+max_runs_per_hour: 2
