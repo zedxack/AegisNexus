@@ -66,6 +66,7 @@ class Forwarder:
     def __init__(self) -> None:
         self.server: asyncio.Server | None = None
         self.port = 0
+        self.writers: set[asyncio.StreamWriter] = set()  # open pipes, closed on stop()
 
     async def reserve_port(self) -> None:
         probe = await asyncio.start_server(lambda r, w: None, "127.0.0.1", 0)
@@ -84,6 +85,7 @@ class Forwarder:
 
         async def handle(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
             br, bw = await asyncio.open_connection("127.0.0.1", BACKEND_PORT)
+            self.writers |= {w, bw}
             await asyncio.gather(pipe(r, bw), pipe(br, w), return_exceptions=True)
 
         self.server = await asyncio.start_server(handle, "127.0.0.1", self.port)
@@ -91,7 +93,11 @@ class Forwarder:
     async def stop(self) -> None:
         if self.server:
             self.server.close()
+            for w in self.writers:  # a dead backend drops its keep-alive connections too
+                w.close()
+            self.writers.clear()
             await self.server.wait_closed()
+            self.server = None
 
 
 @pytest.fixture

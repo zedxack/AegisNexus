@@ -40,3 +40,7 @@ python_version = "3.12"
 strict = true
 files = ["app"]
 plugins = ["pydantic.mypy"]
+
+[tool.coverage.run]
+# SQLAlchemy's async layer runs on greenlets; without this, coverage misses the code under them.
+concurrency = ["greenlet", "thread"]

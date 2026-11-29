@@ -12,6 +12,7 @@ to'qilmaydi. Hali o'lchanmagan narsa "o'lchanmagan" deb yoziladi.
 | `02-agent-and-testbed.md` | Agent, qabul qilish, testbed, izolyatsiya | 3-bob, 4-bob (tajriba muhiti) |
 | `03-static-detection.md` | Statik aniqlash, alert/insident, MTTD | 2-bob (usullar), 3-bob, 4-bob |
 | `04-quality-foundation.md` | Sifat poydevori: CI, tiplar, qayta ishlab chiqarish | 3-bob (muhandislik amaliyoti) |
+| `05-command-channel.md` | Agent buyruq kanali: pull, at-most-once, ikki qavatli allowlist | 2-bob (usullar), 3-bob, 4-bob |
 
 Rejalashtirilgan bob tuzilmasi:
 

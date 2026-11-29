@@ -56,3 +56,59 @@ def test_extra_disk_mounts_are_reported_even_on_tmpfs(tmp_path: Path) -> None:
     labels = [s.label for s in samples if s.metric == "disk.used_percent"]
     assert str(tmp_path) in labels
     assert load_config(write(tmp_path, YAML), {"AGENT_TOKEN": "t"}).extra_disk_mounts == ()
+
+
+# ----------------------------------------------------------------- actions policy
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_default_policy_allows_nothing(tmp_path: Path) -> None:
+    cfg = load_config(write(tmp_path, YAML), {"AGENT_TOKEN": "t"})
+    assert cfg.actions.allowed == frozenset() and cfg.command_poll_seconds == 5
+
+
+@pytest.mark.parametrize(
+    ("node", "allowed"),
+    [
+        ("web", {"diagnostics.collect", "service.restart", "disk.cleanup", "process.kill_top"}),
+        ("db", {"diagnostics.collect", "service.restart"}),
+        ("file", {"diagnostics.collect", "service.restart"}),
+    ],
+)
+def test_committed_testbed_policies_load(node: str, allowed: set[str]) -> None:
+    cfg = load_config(ROOT / "testbed" / "nodes" / node / "agent.yml", {"AGENT_TOKEN": "t"})
+    assert cfg.actions.allowed == allowed
+    for spec in cfg.actions.restart_services.values():
+        assert spec.method == "exec" and spec.start and spec.verify
+
+
+def test_web_policy_details() -> None:
+    p = load_config(ROOT / "testbed/nodes/web/agent.yml", {"AGENT_TOKEN": "t"}).actions
+    assert p.cleanup_paths == ("/data",) and p.protected_names == {"nginx", "tini"}
+    assert p.restart_services["nginx"].start == ("nginx", "-g", "daemon off;")
+
+
+@pytest.mark.parametrize(
+    ("actions", "message"),
+    [
+        ("{rm.rf: {}}", "unknown action type"),
+        ("{service.restart: {services: {x: {method: exec, process: x, start: 'x -y'}}}}", "list"),
+        ("{service.restart: {services: {x: {method: exec, start: [x]}}}}", "process"),
+        ("{service.restart: {services: {x: {method: systemd}}}}", "unit"),
+        ("{service.restart: {services: {x: {method: systemd, unit: --now}}}}", "unit"),
+        ("{service.restart: {services: {x: {method: cron}}}}", "exec or systemd"),
+        (
+            "{service.restart: {services: {x: {method: systemd, unit: u, verify: [ghost]}}}}",
+            "undeclared",
+        ),
+        ("{disk.cleanup: {allowed_cleanup_paths: [/]}}", "non-root"),
+        ("{disk.cleanup: {allowed_cleanup_paths: [/data/../..]}}", "non-root"),
+        ("{disk.cleanup: {allowed_cleanup_paths: [relative]}}", "absolute"),
+        ("{process.kill_top: {grace_seconds: -1}}", ">= 0"),
+        ("{diagnostics.collect: 5}", "mapping"),
+    ],
+)
+def test_invalid_policies_fail_at_load(tmp_path: Path, actions: str, message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        load_config(write(tmp_path, YAML + f"actions: {actions}\n"), {"AGENT_TOKEN": "t"})

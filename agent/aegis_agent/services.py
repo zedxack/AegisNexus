@@ -15,8 +15,10 @@ class ServiceCheck:
 
 
 def check_process(name: str) -> bool:
-    for proc in psutil.process_iter(["name", "cmdline"]):
+    for proc in psutil.process_iter(["name", "cmdline", "status"]):
         info = proc.info
+        if info["status"] == psutil.STATUS_ZOMBIE:  # dead, only waiting to be reaped
+            continue
         if info["name"] == name:
             return True
         cmdline = info["cmdline"]

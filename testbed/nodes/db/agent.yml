@@ -7,3 +7,18 @@ extra_disk_mounts: [/data]
 services:
   - {name: postgres, type: process, process: postgres}
   - {name: postgres-port, type: tcp, host: 127.0.0.1, port: 5432}
+
+# --- Command channel (ADR 0005): diagnostics + service restart only ------------------------
+command_poll_seconds: 5
+actions:
+  diagnostics.collect: {}
+  service.restart:
+    services:
+      postgres:
+        method: exec
+        process: postgres
+        stop_signal: INT        # PostgreSQL "fast shutdown"
+        start: [su-exec, postgres, postgres, -D, /var/lib/postgresql/data, -c, "listen_addresses=*"]
+        stop_grace_seconds: 20
+        verify: [postgres, postgres-port]
+        verify_timeout_seconds: 30

@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     offline_after_seconds: float = 60
     offline_check_interval_seconds: float = 15
 
+    # Agent command channel (ADR 0005)
+    command_check_interval_seconds: float = 5
+    command_lease_grace_seconds: int = 30  # lease = command timeout + this
+    command_default_expiry_seconds: int = 300  # queued commands older than this expire
+
     # Analyzer process (python -m app.analyzer)
     rules_file: Path = _ENV_FILE.parent / "deploy" / "rules" / "static.yml"
     analyzer_interval_seconds: float = 15

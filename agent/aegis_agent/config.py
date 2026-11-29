@@ -5,6 +5,7 @@ from pathlib import Path
 
 import yaml
 
+from aegis_agent.policy import ActionsPolicy, PolicyError, parse_actions
 from aegis_agent.services import ServiceCheck
 
 
@@ -25,6 +26,9 @@ class Config:
     # Mount points always reported as disk.used_percent, whatever their filesystem type
     # (the default scan only knows disk-backed filesystems, not e.g. a small tmpfs).
     extra_disk_mounts: tuple[str, ...] = ()
+    # Command channel (ADR 0005): poll interval and the agent's own action allowlist.
+    command_poll_seconds: float = 5.0
+    actions: ActionsPolicy = field(default_factory=ActionsPolicy)
 
 
 def load_config(path: Path, env: dict[str, str] | None = None) -> Config:
@@ -70,6 +74,14 @@ def load_config(path: Path, env: dict[str, str] | None = None) -> Config:
         except KeyError as e:
             raise ConfigError(f"service entry {item!r} is missing {e}") from e
 
+    poll = float(raw.get("command_poll_seconds", 5))
+    if poll < 1:
+        raise ConfigError("command_poll_seconds must be >= 1")
+    try:
+        actions = parse_actions(raw.get("actions"), {s.name for s in services})
+    except PolicyError as e:
+        raise ConfigError(f"actions: {e}") from e
+
     return Config(
         backend_url=str(raw["backend_url"]).rstrip("/"),
         hostname=env.get("AGENT_HOSTNAME") or raw.get("hostname") or socket.gethostname(),
@@ -80,4 +92,6 @@ def load_config(path: Path, env: dict[str, str] | None = None) -> Config:
         metric_source=source,
         buffer_max_age_seconds=float(raw.get("buffer_max_age_seconds", 3600)),
         extra_disk_mounts=tuple(str(m) for m in raw.get("extra_disk_mounts") or []),
+        command_poll_seconds=poll,
+        actions=actions,
     )

@@ -7,3 +7,24 @@ extra_disk_mounts: [/data]
 services:
   - {name: nginx, type: process, process: nginx}
   - {name: http, type: tcp, host: 127.0.0.1, port: 80}
+
+# --- Command channel (ADR 0005): the agent's OWN allowlist; default-deny -----------------
+command_poll_seconds: 5
+actions:
+  diagnostics.collect: {}
+  service.restart:
+    services:
+      nginx:
+        method: exec            # stop by signal, start argv, verify with the checks below
+        process: nginx
+        start: [nginx, -g, "daemon off;"]
+        stop_grace_seconds: 10
+        verify: [nginx, http]
+        verify_timeout_seconds: 15
+  disk.cleanup:
+    allowed_cleanup_paths: [/data]   # the 32 MB tmpfs
+    max_files: 1000
+  process.kill_top:
+    protected_names: [nginx, tini]
+    grace_seconds: 5
+    min_cpu_percent: 5

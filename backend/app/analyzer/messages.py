@@ -34,5 +34,13 @@ def incident_escalated(severity: str, hostname: str, title: str, sid: str) -> st
     return f"⬆️ {icon} {label} (kuchaydi) | {hostname} | {title} | #{sid}"
 
 
-def incident_resolved(hostname: str, duration_seconds: float, sid: str) -> str:
-    return f"✅ Hal bo'ldi | {hostname} | davomiyligi {fmt_duration(duration_seconds)} | #{sid}"
+NO_DATA_NOTE = "sabab: ma'lumot kelmay qoldi (no_data), muammo tasdiqlanmadi"
+
+
+def incident_resolved(
+    hostname: str, duration_seconds: float, sid: str, reason: str | None = None
+) -> str:
+    text = f"✅ Hal bo'ldi | {hostname} | davomiyligi {fmt_duration(duration_seconds)} | #{sid}"
+    if reason == "no_data":
+        text += f" | ⚠️ {NO_DATA_NOTE}"
+    return text

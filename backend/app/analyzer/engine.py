@@ -439,13 +439,27 @@ async def _resolve_quiet_incidents(
             {"ra": r.cleared_at, "now": now, "id": r.id},
         )
         duration = (r.cleared_at - r.detected_at).total_seconds()
+        # Was the alert that cleared last closed because its data vanished (not because the
+        # metric recovered)? Then the notification must not claim a confirmed recovery.
+        no_data = await conn.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM alerts a JOIN audit_logs l "
+                "ON l.entity_type = 'alert' AND l.entity_id = a.id::text "
+                "AND l.action = 'alert.resolved' "
+                "WHERE a.incident_id = :id AND a.resolved_at = :ra "
+                "AND l.details->>'reason' = 'no_data')"
+            ),
+            {"id": r.id, "ra": r.cleared_at},
+        )
+        reason = "no_data" if no_data else None
         await audit(
             conn,
             now,
             "incident.resolved",
             "incident",
             r.id,
-            {"hostname": r.hostname, "duration_seconds": duration},
+            {"hostname": r.hostname, "duration_seconds": duration}
+            | ({"reason": reason} if reason else {}),
         )
         sid = messages.short_id(r.id)
         await enqueue_notification(
@@ -454,11 +468,12 @@ async def _resolve_quiet_incidents(
             now,
             "incident_resolved",
             {
-                "text": messages.incident_resolved(r.hostname, duration, sid),
+                "text": messages.incident_resolved(r.hostname, duration, sid, reason),
                 "incident_id": str(r.id),
                 "short_id": sid,
                 "hostname": r.hostname,
                 "duration_seconds": duration,
+                "reason": reason,
             },
         )
         result.incidents_resolved += 1

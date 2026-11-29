@@ -9,6 +9,11 @@
     uv run python -m app.cli incidents list [--status open|resolved|...] [--limit N]
     uv run python -m app.cli incidents show <id>      (full UUID or the short id, e.g. 1a2b3c4d)
 
+    uv run python -m app.cli commands send --hostname H --type T [--params JSON] [--dry-run]
+                                           [--timeout S] [--expires-in S]
+    uv run python -m app.cli commands list [--hostname H] [--status S] [--limit N]
+    uv run python -m app.cli commands show <id>
+
 Tokens are printed once; only their SHA-256 hash is stored. Every change writes audit_logs.
 """
 
@@ -23,12 +28,17 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.analyzer.messages import fmt_duration, short_id
 from app.api.v1.ingest import hash_token
+from app.core.config import get_settings
 from app.db.session import dispose_engine, get_engine
 from app.models.alert import ALERT_STATES
+from app.models.command import COMMAND_STATUSES
 from app.models.incident import INCIDENT_STATUSES
+from app.services.command_types import REGISTRY, CommandValidationError
+from app.services.commands import ServerNotFoundError, create_command
 
 EXIT_NOT_FOUND = 3
 EXIT_EXISTS = 2
+EXIT_INVALID = 4  # unknown command type / bad params (the HTTP 422 equivalent)
 
 
 async def _audit(
@@ -244,6 +254,118 @@ async def cmd_incidents_show(args: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_commands_send(args: argparse.Namespace) -> int:
+    try:
+        params = json.loads(args.params)
+        if not isinstance(params, dict):
+            raise ValueError("params must be a JSON object")
+    except ValueError as e:
+        print(f"error: --params is not a valid JSON object: {e}", file=sys.stderr)
+        return EXIT_INVALID
+    expires = args.expires_in or get_settings().command_default_expiry_seconds
+    try:
+        async with get_engine().begin() as conn:
+            cmd = await create_command(
+                conn,
+                hostname=args.hostname,
+                type_=args.type,
+                params=params,
+                dry_run=args.dry_run,
+                created_by=args.created_by,
+                expires_in_seconds=expires,
+                timeout_seconds=args.timeout,
+            )
+    except CommandValidationError as e:
+        print(f"error (422): {e}", file=sys.stderr)
+        return EXIT_INVALID
+    except ServerNotFoundError:
+        print(f"error: no such server {args.hostname!r}", file=sys.stderr)
+        return EXIT_NOT_FOUND
+    print(f"command queued: {cmd.id}")
+    print(f"  server={cmd.hostname} type={cmd.type} dry_run={args.dry_run} "
+          f"timeout={cmd.timeout_seconds}s expires_at={_ts(cmd.expires_at)} UTC")  # fmt: skip
+    return 0
+
+
+async def cmd_commands_list(args: argparse.Namespace) -> int:
+    async with get_engine().connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT c.id, s.hostname, c.type, c.status, c.dry_run, c.late_result, "
+                "c.created_at, c.dispatched_at, c.finished_at, c.exit_code "
+                "FROM commands c JOIN servers s ON s.id = c.server_id "
+                "WHERE (CAST(:h AS text) IS NULL OR s.hostname = :h) "
+                "AND (CAST(:st AS text) IS NULL OR c.status = :st) "
+                "ORDER BY c.created_at DESC LIMIT :n"
+            ),
+            {"h": args.hostname, "st": args.status, "n": args.limit},
+        )
+        print(
+            f"{'ID':<9} {'SERVER':<10} {'TYPE':<20} {'STATUS':<18} {'DRY':<5} "
+            f"{'CREATED (UTC)':<20} {'DISPATCHED (UTC)':<20} {'FINISHED (UTC)':<20} EXIT"
+        )
+        for r in rows:
+            late = " (late)" if r.late_result else ""
+            print(
+                f"{short_id(r.id):<9} {r.hostname:<10} {r.type:<20} {r.status + late:<18} "
+                f"{r.dry_run!s:<5} {_ts(r.created_at):<20} {_ts(r.dispatched_at):<20} "
+                f"{_ts(r.finished_at):<20} {r.exit_code if r.exit_code is not None else '-'}"
+            )
+    return 0
+
+
+async def cmd_commands_show(args: argparse.Namespace) -> int:
+    wanted = args.id.lower().replace("-", "")
+    async with get_engine().connect() as conn:
+        matches = (
+            await conn.execute(
+                text("SELECT id FROM commands WHERE replace(id::text, '-', '') LIKE :p"),
+                {"p": f"%{wanted}"},
+            )
+        ).all()
+        if not matches:
+            print(f"error: no command matches {args.id!r}", file=sys.stderr)
+            return EXIT_NOT_FOUND
+        if len(matches) > 1:
+            print(f"error: {args.id!r} is ambiguous ({len(matches)} commands)", file=sys.stderr)
+            return EXIT_EXISTS
+        c = (
+            await conn.execute(
+                text(
+                    "SELECT c.*, s.hostname FROM commands c JOIN servers s ON s.id = c.server_id "
+                    "WHERE c.id = :id"
+                ),
+                {"id": matches[0].id},
+            )
+        ).one()
+        print(f"command     {c.id}  (short #{short_id(c.id)})")
+        print(f"server      {c.hostname}")
+        print(f"type        {c.type}   dry_run={c.dry_run}")
+        print(f"params      {json.dumps(c.params)}")
+        print(f"status      {c.status}{'  (late result recorded)' if c.late_result else ''}")
+        print(f"created     {_ts(c.created_at)} UTC by {c.created_by}")
+        print(f"expires     {_ts(c.expires_at)} UTC")
+        print(f"dispatched  {_ts(c.dispatched_at)} UTC   lease_until {_ts(c.lease_until)} UTC")
+        print(f"agent run   {_ts(c.started_at)} -> {_ts(c.finished_at)} UTC   exit={c.exit_code}")
+        print(f"result at   {_ts(c.result_received_at)} UTC")
+        if c.error:
+            print(f"error       {c.error}")
+        if c.output:
+            print(f"output      {c.output}")
+        trail = await conn.execute(
+            text(
+                "SELECT ts, action, actor_type, actor_id, details FROM audit_logs "
+                "WHERE entity_type = 'command' AND entity_id = :id ORDER BY id"
+            ),
+            {"id": str(c.id)},
+        )
+        print("\naudit trail:")
+        for t in trail:
+            print(f"  {t.ts.strftime('%H:%M:%S.%f')[:-3]}  {t.action:<20} "
+                  f"{t.actor_type}:{t.actor_id}  {json.dumps(t.details, default=str)}")  # fmt: skip
+    return 0
+
+
 def _print_token(args: argparse.Namespace, headline: str, token: str) -> None:
     if args.quiet:
         print(token)
@@ -289,6 +411,25 @@ def build_parser() -> argparse.ArgumentParser:
     ish = incidents.add_parser("show")
     ish.add_argument("id", help="full UUID or short id (last hex chars)")
     ish.set_defaults(fn=cmd_incidents_show)
+
+    commands = top.add_parser("commands").add_subparsers(dest="command", required=True)
+    cs = commands.add_parser("send", help="queue a typed command for a server's agent")
+    cs.add_argument("--hostname", required=True)
+    cs.add_argument("--type", required=True, help=f"one of: {', '.join(sorted(REGISTRY))}")
+    cs.add_argument("--params", default="{}", help='JSON object, e.g. \'{"service": "nginx"}\'')
+    cs.add_argument("--dry-run", action="store_true", help="agent validates and reports only")
+    cs.add_argument("--timeout", type=int, help="per-command timeout in seconds (type default)")
+    cs.add_argument("--expires-in", type=int, help="seconds until an undelivered command expires")
+    cs.add_argument("--created-by", default="operator-cli")
+    cs.set_defaults(fn=cmd_commands_send)
+    cl = commands.add_parser("list")
+    cl.add_argument("--hostname")
+    cl.add_argument("--status", choices=COMMAND_STATUSES)
+    cl.add_argument("--limit", type=int, default=30)
+    cl.set_defaults(fn=cmd_commands_list)
+    csh = commands.add_parser("show")
+    csh.add_argument("id", help="full UUID or short id (last hex chars)")
+    csh.set_defaults(fn=cmd_commands_show)
     return parser
 
 

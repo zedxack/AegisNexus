@@ -9,6 +9,7 @@ from pathlib import Path
 
 from aegis_agent import __version__
 from aegis_agent.collector import build_collector
+from aegis_agent.commands import CommandWorker
 from aegis_agent.config import Config, ConfigError, load_config
 from aegis_agent.sender import SampleBuffer, Sender
 
@@ -19,14 +20,23 @@ async def run(cfg: Config) -> None:
     collector = build_collector(cfg)
     log.info(
         "agent %s starting: host=%s backend=%s interval=%ss services=%s",
-        __version__, cfg.hostname, cfg.backend_url, cfg.interval_seconds,
+        __version__,
+        cfg.hostname,
+        cfg.backend_url,
+        cfg.interval_seconds,
         [s.name for s in cfg.services],
-    )  # fmt: skip
+    )
+    allowed = sorted(cfg.actions.allowed) or "none (all commands rejected)"
+    log.info(
+        "command channel: poll every %ss, allowed actions: %s", cfg.command_poll_seconds, allowed
+    )
     await asyncio.to_thread(collector.collect)  # prime rate baselines; result discarded
 
     buffer = SampleBuffer(cfg.buffer_max_age_seconds)
     sender = Sender(cfg, buffer)
     sender_task = asyncio.create_task(sender.run(), name="sender")
+    worker = CommandWorker(cfg)
+    worker_task = asyncio.create_task(worker.run(), name="commands")
 
     next_tick = time.monotonic() + cfg.interval_seconds
     try:
@@ -43,7 +53,9 @@ async def run(cfg: Config) -> None:
                 log.exception("collection cycle failed; continuing")
     finally:
         sender_task.cancel()
+        worker_task.cancel()
         await sender.aclose()
+        await worker.aclose()
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import Settings
+from app.services.commands import expire_commands
 from app.services.partitions import drop_old_partitions, ensure_partitions
 
 log = logging.getLogger("aegisnexus.maintenance")
@@ -59,6 +60,12 @@ async def mark_stale_servers_offline(
         return [r[0] for r in rows]
 
 
+async def run_expire_commands(engine: AsyncEngine) -> dict[str, int] | None:
+    async with engine.begin() as conn:
+        counts = await expire_commands(conn)
+    return {k: v for k, v in counts.items() if v} or None
+
+
 @dataclass
 class _Job:
     name: str
@@ -67,8 +74,15 @@ class _Job:
     next_due: float = 0.0
 
 
-async def run_maintenance(engine: AsyncEngine, settings: Settings) -> None:
-    """Run forever (until cancelled). All jobs are due immediately at startup."""
+async def run_maintenance(
+    engine: AsyncEngine,
+    settings: Settings,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> None:
+    """Run forever (until cancelled). All jobs are due immediately at startup.
+
+    `clock`/`sleep` are injectable so tests can drive time instead of sleeping."""
     jobs = [
         _Job(
             "partitions",
@@ -85,11 +99,16 @@ async def run_maintenance(engine: AsyncEngine, settings: Settings) -> None:
             settings.offline_check_interval_seconds,
             lambda: mark_stale_servers_offline(engine, settings.offline_after_seconds),
         ),
+        _Job(
+            "commands",
+            settings.command_check_interval_seconds,
+            lambda: run_expire_commands(engine),
+        ),
     ]
     # Startup grace: agents need time to reconnect after a backend restart (last_seen_at is
     # stale from the downtime), so do not judge anyone offline until offline_after + one check
     # interval has passed since process start.
-    started = time.monotonic()
+    started = clock()
     for job in jobs:
         if job.name == "offline":
             job.next_due = (
@@ -97,7 +116,7 @@ async def run_maintenance(engine: AsyncEngine, settings: Settings) -> None:
             )
     log.info("maintenance loop started")
     while True:
-        now = time.monotonic()
+        now = clock()
         for job in jobs:
             if now < job.next_due:
                 continue
@@ -110,4 +129,4 @@ async def run_maintenance(engine: AsyncEngine, settings: Settings) -> None:
                 raise
             except Exception:
                 log.exception("maintenance job %s failed; will retry", job.name)
-        await asyncio.sleep(max(0.01, min(j.next_due for j in jobs) - time.monotonic()))
+        await sleep(max(0.01, min(j.next_due for j in jobs) - clock()))
