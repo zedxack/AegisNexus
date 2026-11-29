@@ -448,3 +448,42 @@ async def test_stale_alert_kept_while_server_not_online(
     await _set_status(engine, sid, "offline")
     await run_cycle(engine, RULES, settings, T0 + timedelta(seconds=900))
     assert [x.state for x in await alerts(engine) if x.rule_key == "cpu_high"] == ["firing"]
+
+
+async def test_alert_with_recent_samples_is_not_resolved_as_no_data(
+    engine: AsyncEngine, settings: Settings
+) -> None:
+    """Old alert, server online, but its series still reports (still breaching): must stay
+    firing. Also isolates the NOT EXISTS condition from the started_at condition."""
+    async with engine.begin() as c:
+        sid = await make_server(c)
+        await cpu(c, sid, [95, 96, 97, 98, 99], T0)
+    await run_cycle(engine, RULES, settings, T0)
+    await _set_status(engine, sid, "online")
+    later = T0 + timedelta(seconds=1200)
+    async with engine.begin() as c:
+        await cpu(c, sid, [95, 96, 97, 98, 99], later)
+    res = await run_cycle(engine, RULES, settings, later)
+    assert res.resolved == 0
+    assert [x.state for x in await alerts(engine)] == ["firing"]
+
+
+async def test_no_data_resolve_is_per_label(engine: AsyncEngine, settings: Settings) -> None:
+    """disk_warn firing for /data; '/' keeps reporting but /data vanished => only /data resolves,
+    while a still-reporting breaching label stays firing."""
+    async with engine.begin() as c:
+        sid = await make_server(c)
+        await add_samples(c, sid, "disk.used_percent", [90, 90, 90], end=T0, label="/data")
+        await add_samples(c, sid, "disk.used_percent", [90, 90, 90], end=T0, label="/logs")
+    await run_cycle(engine, RULES, settings, T0)
+    assert {a.label for a in await alerts(engine) if a.rule_key == "disk_warn"} == {
+        "/data",
+        "/logs",
+    }
+    await _set_status(engine, sid, "online")
+    later = T0 + timedelta(seconds=1200)
+    async with engine.begin() as c:
+        await add_samples(c, sid, "disk.used_percent", [90, 90, 90], end=later, label="/logs")
+    await run_cycle(engine, RULES, settings, later)
+    states = {a.label: a.state for a in await alerts(engine) if a.rule_key == "disk_warn"}
+    assert states == {"/data": "resolved", "/logs": "firing"}

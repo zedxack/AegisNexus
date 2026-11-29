@@ -86,3 +86,7 @@ oqim bo'yicha) — JSON parse'dan oldin 413.
   Server `offline` bo'lsa alert tegilmaydi (`server_offline` qoidasi ishlaydi).
 - Qoidalar fayli o'zgarsa analyzer qayta ishga tushirilishi kerak (hot-reload yo'q).
 - Adaptiv chegaralar, Isolation Forest, prognoz — keyingi bosqich.
+
+- `no_data` bilan yopilgan alert oddiy "hal bo'ldi" kabi insidentni ham yopishi mumkin (sabab faqat
+  audit `details.reason` da). Agent sog'lom, lekin collector buzilgan bo'lsa, operator "hal bo'ldi"
+  xabarini haqiqiy tiklanish deb o'ylashi mumkin. Keyingi bosqichda xabar matniga sabab qo'shiladi.

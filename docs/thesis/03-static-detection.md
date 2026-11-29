@@ -46,8 +46,8 @@ web-01 critical: 12:50:54 → 12:52:25; db-01 critical: 13:03:40 → 13:04:40, U
 to'xtashi ikki alert (xizmat + port/HTTP tekshiruvi) berdi, lekin bitta insidentga birlashdi.
 Bildirishnomalar: 6 tadan 4 tasi `sent`, 2 tasi `failed` (5 urinishdan keyin, Telegram API
 HTTP 403 — bot chatga yoza olmagan; sozlama muammosi, kod xatosi emas). file-01 ni to'xtatish
-tajribasida server `offline` holati to'xtatishdan ~55 s keyin qayd etildi (Stage 3 sessiya logi,
-`offline_after_seconds=60`).
+tajribasida server `offline` holati to'xtatishdan ~55 s keyin qayd etildi (Stage 3 sessiya
+chiqishi; repoda saqlanmagan, shuning uchun **qayta tekshirilmagan** — keyingi baholashda qayta o'lchanadi).
 
 ## Cheklovlar
 - Namunalar soni juda kichik (3 insident); precision/recall va MTTD/MTTR taqsimoti **hali
