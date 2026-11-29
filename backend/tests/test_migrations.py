@@ -1,0 +1,47 @@
+import asyncio
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from alembic import command
+from tests.conftest import alembic_config
+
+EXPECTED_TABLES = {
+    "users",
+    "servers",
+    "metric_samples",
+    "alerts",
+    "incidents",
+    "playbooks",
+    "actions",
+    "audit_logs",
+}
+
+
+async def _tables(engine: AsyncEngine) -> set[str]:
+    async with engine.connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition"
+            )
+        )
+        return {r[0] for r in rows}
+
+
+async def test_upgrade_downgrade_upgrade_round_trip(engine: AsyncEngine) -> None:
+    cfg = alembic_config()
+    # Alembic's env.py uses asyncio.run(), so run it in a worker thread (no running loop there).
+    assert EXPECTED_TABLES <= await _tables(engine)
+
+    await asyncio.to_thread(command.downgrade, cfg, "base")
+    assert not (EXPECTED_TABLES & await _tables(engine))
+
+    await asyncio.to_thread(command.upgrade, cfg, "head")
+    assert EXPECTED_TABLES <= await _tables(engine)
+
+    async with engine.connect() as conn:
+        n = await conn.scalar(
+            text("SELECT count(*) FROM pg_inherits WHERE inhparent = 'metric_samples'::regclass")
+        )
+    assert n == 4  # today .. today+3
