@@ -34,18 +34,21 @@ def _parse_bound(raw: str) -> datetime:
 
 
 async def ensure_partitions(
-    conn: AsyncConnection, days_ahead: int = 3, today: date | None = None
+    conn: AsyncConnection, days_ahead: int = 3, today: date | None = None, days_back: int = 0
 ) -> list[str]:
     """Create partitions for today and the next ``days_ahead`` days. Idempotent.
 
+    ``days_back`` additionally covers that many past days (ingestion accepts samples up to
+    24 h old, so the maintenance loop keeps yesterday's partition too).
+
     Returns the names of partitions that were actually created by this call.
     """
-    if days_ahead < 0:
-        raise ValueError("days_ahead must be >= 0")
-    start_day = today or utc_today()
+    if days_ahead < 0 or days_back < 0:
+        raise ValueError("days_ahead and days_back must be >= 0")
+    start_day = (today or utc_today()) - timedelta(days=days_back)
     existing = set(await _partition_names(conn))
     created: list[str] = []
-    for offset in range(days_ahead + 1):
+    for offset in range(days_back + days_ahead + 1):
         day = start_day + timedelta(days=offset)
         name = partition_name(day)
         if name in existing:

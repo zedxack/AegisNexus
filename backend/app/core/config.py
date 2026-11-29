@@ -15,6 +15,15 @@ class Settings(BaseSettings):
     app_name: str = "AegisNexus"
     app_version: str = "0.1.0"
 
+    # Background maintenance loop (all intervals in seconds; tests use short ones).
+    maintenance_enabled: bool = True
+    partition_days_ahead: int = 3
+    partition_check_interval_seconds: float = 3600
+    prune_interval_seconds: float = 86400
+    retention_days: int = 30
+    offline_after_seconds: float = 60
+    offline_check_interval_seconds: float = 15
+
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     postgres_user: str

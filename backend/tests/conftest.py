@@ -19,6 +19,7 @@ from app.core.config import get_settings
 # (and Alembic's env.py, which reads the same settings) is used.
 TEST_DB = "aegisnexus_test"
 os.environ["POSTGRES_DB"] = TEST_DB
+os.environ["MAINTENANCE_ENABLED"] = "false"  # tests start the loop explicitly
 get_settings.cache_clear()
 assert get_settings().postgres_db == TEST_DB
 

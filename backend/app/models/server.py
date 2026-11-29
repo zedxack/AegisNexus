@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, text
+from sqlalchemy import CheckConstraint, DateTime, Index, text
 from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,6 +15,7 @@ class Server(Base):
     __tablename__ = "servers"
     __table_args__ = (
         CheckConstraint(in_check("status", SERVER_STATUSES), name="ck_servers_status"),
+        Index("uq_servers_agent_token_hash", "agent_token_hash", unique=True),
     )
 
     id: Mapped[UUID] = uuid_pk()
