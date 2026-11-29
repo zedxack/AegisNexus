@@ -1,0 +1,20 @@
+# L1: a service that the agent reports as down is restarted automatically (no human).
+key: restart_failed_service
+name: Ishdan chiqqan servisni qayta ishga tushirish
+description: service_down qoidasi ishga tushganda agent siyosatida e'lon qilingan servisni restart qiladi.
+risk_level: L1
+enabled: true
+trigger:
+  rule_keys: [service_down]
+  # Only the process checks are restartable services; the TCP port checks (http, postgres-port,
+  # files-port) are symptoms of the same outage and agent.yml does not declare them.
+  label_glob: [nginx, postgres, httpd]
+  min_severity: warning
+steps:
+  - type: service.restart
+    params: {service: "{label}"}
+post_check:
+  within_seconds: 180
+  expect: alert_resolved
+cooldown_seconds: 120
+max_runs_per_hour: 3

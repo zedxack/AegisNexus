@@ -1,0 +1,13 @@
+# L1, read-only: attach a snapshot (top processes, disk, load) to every incident.
+key: collect_diagnostics
+name: Diagnostika ma'lumotlarini yig'ish
+description: Har qanday ogohlantirish (warning+) uchun faqat o'qiydigan diagnostika; natija insidentga biriktiriladi.
+risk_level: L1
+enabled: true
+trigger:
+  rule_keys: []
+  min_severity: warning
+steps:
+  - type: diagnostics.collect
+cooldown_seconds: 300
+max_runs_per_hour: 6

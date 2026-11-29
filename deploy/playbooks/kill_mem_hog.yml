@@ -1,0 +1,18 @@
+# L3: needs a human (see kill_cpu_hog).
+key: kill_mem_hog
+name: Xotirani band qilgan jarayonni to'xtatish
+description: mem_high bo'lganda eng ko'p RAM ishlatayotgan jarayonni (himoyalanmagan) to'xtatadi — faqat tasdiqdan keyin.
+risk_level: L3
+enabled: true
+trigger:
+  rule_keys: [mem_high]
+applies_to_roles: [web]
+steps:
+  - type: process.kill_top
+    params: {by: mem}
+post_check:
+  within_seconds: 240
+  expect: alert_resolved
+cooldown_seconds: 600
+max_runs_per_hour: 2
+approval_timeout_seconds: 600

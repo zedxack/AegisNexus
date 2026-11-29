@@ -13,6 +13,14 @@
                                            [--timeout S] [--expires-in S]
     uv run python -m app.cli commands list [--hostname H] [--status S] [--limit N]
     uv run python -m app.cli commands show <id>
+    uv run python -m app.cli commands cancel <id>      (only a still-queued command)
+
+    uv run python -m app.cli playbooks list | show <key> | enable <key> | disable <key>
+    uv run python -m app.cli actions list [--status S] [--hostname H] [--limit N]
+    uv run python -m app.cli actions show <id>
+    uv run python -m app.cli actions approve <id> | reject <id>   (CLI fallback for Telegram)
+    uv run python -m app.cli servers resume-auto --hostname H     (reset the circuit breaker)
+    uv run python -m app.cli incidents timeline [<id>]            (thesis metrics view)
 
 Tokens are printed once; only their SHA-256 hash is stored. Every change writes audit_logs.
 """
@@ -22,6 +30,8 @@ import asyncio
 import json
 import secrets
 import sys
+from datetime import UTC, datetime
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -30,11 +40,14 @@ from app.analyzer.messages import fmt_duration, short_id
 from app.api.v1.ingest import hash_token
 from app.core.config import get_settings
 from app.db.session import dispose_engine, get_engine
+from app.models.action import ACTION_STATUSES
 from app.models.alert import ALERT_STATES
 from app.models.command import COMMAND_STATUSES
 from app.models.incident import INCIDENT_STATUSES
+from app.responder.approvals import decide
+from app.responder.playbooks import Playbook
 from app.services.command_types import REGISTRY, CommandValidationError
-from app.services.commands import ServerNotFoundError, create_command
+from app.services.commands import ServerNotFoundError, cancel_command, create_command
 
 EXIT_NOT_FOUND = 3
 EXIT_EXISTS = 2
@@ -251,6 +264,22 @@ async def cmd_incidents_show(args: argparse.Namespace) -> int:
         print("\naudit trail:")
         for t in trail:
             print(f"  {_ts(t.ts)}  {t.action:<18} {json.dumps(t.details, default=str)}")
+        acts = await conn.execute(
+            text(
+                "SELECT a.id, p.key, a.risk_level, a.status, a.requested_at, a.finished_at, "
+                "a.reason, a.error, a.output FROM actions a "
+                "JOIN playbooks p ON p.id = a.playbook_id "
+                "WHERE a.incident_id = :id ORDER BY a.requested_at"
+            ),
+            {"id": iid},
+        )
+        print("\nactions:")
+        for a in acts:
+            print(f"  #{short_id(a.id)} {a.key:<24} {a.risk_level} {a.status:<17} "
+                  f"requested={_ts(a.requested_at)} finished={_ts(a.finished_at)} "
+                  f"{a.reason or a.error or ''}")  # fmt: skip
+            if a.output and a.key == "collect_diagnostics":
+                print(f"      diagnostics: {a.output[:400]}")
     return 0
 
 
@@ -366,6 +395,280 @@ async def cmd_commands_show(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _resolve_id(conn: AsyncConnection, table: str, wanted: str, what: str) -> UUID | None:
+    """Full UUID or the short id (last hex chars). Prints the error itself."""
+    assert table in ("incidents", "commands", "actions")
+    wanted = wanted.lower().replace("-", "")
+    matches = (
+        await conn.execute(
+            text(f"SELECT id FROM {table} WHERE replace(id::text, '-', '') LIKE :p"),
+            {"p": f"%{wanted}"},
+        )
+    ).all()
+    if not matches:
+        print(f"error: no {what} matches {wanted!r}", file=sys.stderr)
+        return None
+    if len(matches) > 1:
+        print(f"error: {wanted!r} is ambiguous ({len(matches)} {what}s)", file=sys.stderr)
+        return None
+    found: UUID = matches[0].id
+    return found
+
+
+async def cmd_commands_cancel(args: argparse.Namespace) -> int:
+    async with get_engine().begin() as conn:
+        cid = await _resolve_id(conn, "commands", args.id, "command")
+        if cid is None:
+            return EXIT_NOT_FOUND
+        current = await cancel_command(conn, cid, actor_id="cli")
+    if current is not None:
+        print(
+            f"error: command {short_id(cid)} is {current!r}; only a queued command can be "
+            "cancelled (a dispatched one is already with the agent)",
+            file=sys.stderr,
+        )
+        return EXIT_EXISTS
+    print(f"command cancelled: {cid}")
+    return 0
+
+
+async def cmd_resume_auto(args: argparse.Namespace) -> int:
+    async with get_engine().begin() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "UPDATE servers SET auto_remediation_paused = false, "
+                    "auto_remediation_paused_at = NULL, auto_remediation_paused_reason = NULL, "
+                    "auto_remediation_resumed_at = now(), updated_at = now() "
+                    "WHERE hostname = :h RETURNING id::text, "
+                    "(SELECT auto_remediation_paused FROM servers WHERE hostname = :h) AS was"
+                ),
+                {"h": args.hostname},
+            )
+        ).first()
+        if row is None:
+            print(f"error: no such server {args.hostname!r}", file=sys.stderr)
+            return EXIT_NOT_FOUND
+        await _audit(conn, "server.auto_remediation_resumed", row.id,
+                     {"hostname": args.hostname, "was_paused": bool(row.was)})  # fmt: skip
+    print(f"auto-remediation resumed for {args.hostname} (was paused: {bool(row.was)})")
+    return 0
+
+
+async def cmd_playbooks_list(_: argparse.Namespace) -> int:
+    async with get_engine().connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT key, risk_level, version, enabled, updated_at, "
+                "left(source_sha256, 8) AS sha FROM playbooks ORDER BY key"
+            )
+        )
+        print(f"{'KEY':<26} {'RISK':<5} {'VER':<4} {'ENABLED':<8} {'SHA':<9} UPDATED (UTC)")
+        for r in rows:
+            print(
+                f"{r.key:<26} {r.risk_level:<5} {r.version:<4} {r.enabled!s:<8} {r.sha:<9} "
+                f"{_ts(r.updated_at)}"
+            )
+    return 0
+
+
+async def cmd_playbooks_show(args: argparse.Namespace) -> int:
+    async with get_engine().connect() as conn:
+        r = (
+            await conn.execute(text("SELECT * FROM playbooks WHERE key = :k"), {"k": args.key})
+        ).first()
+    if r is None:
+        print(f"error: no such playbook {args.key!r}", file=sys.stderr)
+        return EXIT_NOT_FOUND
+    Playbook.model_validate(r.definition)  # sanity: the stored definition is still valid
+    print(f"playbook  {r.key}  v{r.version}  {r.risk_level}  enabled={r.enabled}")
+    print(f"name      {r.name}")
+    print(f"sha256    {r.source_sha256}")
+    print(json.dumps(r.definition, indent=2, ensure_ascii=False))
+    return 0
+
+
+async def cmd_playbooks_toggle(args: argparse.Namespace) -> int:
+    enable = args.fn is cmd_playbooks_enable
+    async with get_engine().begin() as conn:
+        found = await conn.scalar(
+            text("UPDATE playbooks SET enabled = :e, updated_at = now() WHERE key = :k "
+                 "RETURNING id"),
+            {"e": enable, "k": args.key},
+        )  # fmt: skip
+        if found is None:
+            print(f"error: no such playbook {args.key!r}", file=sys.stderr)
+            return EXIT_NOT_FOUND
+        await conn.execute(
+            text(
+                "INSERT INTO audit_logs (actor_type, actor_id, action, entity_type, entity_id, "
+                "details) VALUES ('system', 'cli', :a, 'playbook', :k, '{}'::jsonb)"
+            ),
+            {"a": "playbook.enabled" if enable else "playbook.disabled", "k": args.key},
+        )
+    print(f"playbook {args.key}: enabled={enable}")
+    return 0
+
+
+async def cmd_playbooks_enable(args: argparse.Namespace) -> int:
+    return await cmd_playbooks_toggle(args)
+
+
+async def cmd_playbooks_disable(args: argparse.Namespace) -> int:
+    return await cmd_playbooks_toggle(args)
+
+
+async def cmd_actions_list(args: argparse.Namespace) -> int:
+    async with get_engine().connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT a.id, s.hostname, p.key AS pkey, a.risk_level, a.status, a.phase, "
+                "a.requested_at, a.started_at, a.finished_at, a.post_check_passed, a.reason, "
+                "a.error FROM actions a JOIN servers s ON s.id = a.server_id "
+                "JOIN playbooks p ON p.id = a.playbook_id "
+                "WHERE (CAST(:st AS text) IS NULL OR a.status = :st) "
+                "AND (CAST(:h AS text) IS NULL OR s.hostname = :h) "
+                "ORDER BY a.requested_at DESC LIMIT :n"
+            ),
+            {"st": args.status, "h": args.hostname, "n": args.limit},
+        )
+        print(
+            f"{'ID':<9} {'SERVER':<9} {'PLAYBOOK':<24} {'RISK':<5} {'STATUS':<17} "
+            f"{'REQUESTED (UTC)':<20} {'FINISHED (UTC)':<20} {'CHECK':<6} NOTE"
+        )
+        for r in rows:
+            check = {True: "pass", False: "FAIL", None: "-"}[r.post_check_passed]
+            print(
+                f"{short_id(r.id):<9} {r.hostname:<9} {r.pkey:<24} {r.risk_level:<5} "
+                f"{r.status:<17} {_ts(r.requested_at):<20} {_ts(r.finished_at):<20} "
+                f"{check:<6} {r.reason or r.error or ''}"
+            )
+    return 0
+
+
+async def cmd_actions_show(args: argparse.Namespace) -> int:
+    async with get_engine().connect() as conn:
+        aid = await _resolve_id(conn, "actions", args.id, "action")
+        if aid is None:
+            return EXIT_NOT_FOUND
+        a = (
+            await conn.execute(
+                text(
+                    "SELECT a.*, s.hostname, p.key AS pkey FROM actions a "
+                    "JOIN servers s ON s.id = a.server_id JOIN playbooks p ON p.id = a.playbook_id "
+                    "WHERE a.id = :id"
+                ),
+                {"id": aid},
+            )
+        ).one()
+        print(f"action      {a.id}  (short #{short_id(a.id)})")
+        print(
+            f"server      {a.hostname}   playbook {a.pkey} v{a.playbook_version} ({a.risk_level})"
+        )
+        print(f"status      {a.status}   phase {a.phase}   steps_issued {a.steps_issued}")
+        if a.incident_id:
+            print(f"incident    #{short_id(a.incident_id)}   alert #{short_id(a.alert_id)}")
+        print(f"requested   {_ts(a.requested_at)} UTC   started {_ts(a.started_at)}   "
+              f"finished {_ts(a.finished_at)}")  # fmt: skip
+        if a.decided_by:
+            print(f"decided by  {a.decided_by} at {_ts(a.approved_at)}")
+        print(f"steps       {json.dumps(a.steps, ensure_ascii=False)}")
+        if a.post_check:
+            print(f"post_check  {json.dumps(a.post_check)}  passed={a.post_check_passed}")
+        for k in ("reason", "error"):
+            if getattr(a, k):
+                print(f"{k:<11} {getattr(a, k)}")
+        if a.plan:
+            print("plan (dry-run):")
+            for e in a.plan:
+                print(f"  step {e['step']} {e['type']}: {e['output']}")
+        if a.output:
+            print(f"output      {a.output}")
+        cmds = await conn.execute(
+            text(
+                "SELECT id, type, dry_run, status, created_at, dispatched_at, finished_at "
+                "FROM commands WHERE action_id = :id ORDER BY created_at, id"
+            ),
+            {"id": aid},
+        )
+        print("\ncommands:")
+        for c in cmds:
+            print(f"  #{short_id(c.id)} {c.type:<20} dry_run={c.dry_run!s:<5} {c.status:<17} "
+                  f"created={_ts(c.created_at)} finished={_ts(c.finished_at)}")  # fmt: skip
+        trail = await conn.execute(
+            text(
+                "SELECT ts, action, actor_type, actor_id, details FROM audit_logs "
+                "WHERE entity_type = 'action' AND entity_id = :id ORDER BY id"
+            ),
+            {"id": str(aid)},
+        )
+        print("\naudit trail:")
+        for t in trail:
+            print(f"  {t.ts.strftime('%H:%M:%S.%f')[:-3]}  {t.action:<26} "
+                  f"{t.actor_type}:{t.actor_id}  "
+                  f"{json.dumps(t.details, default=str)[:300]}")  # fmt: skip
+    return 0
+
+
+async def cmd_actions_decide(args: argparse.Namespace) -> int:
+    approve = args.fn is cmd_actions_approve
+    async with get_engine().begin() as conn:
+        aid = await _resolve_id(conn, "actions", args.id, "action")
+        if aid is None:
+            return EXIT_NOT_FOUND
+        d = await decide(
+            conn, get_settings(), datetime.now(UTC), aid,
+            approve=approve, actor_type="system", actor_id="cli",
+        )  # fmt: skip
+    print(f"{'approve' if approve else 'reject'} {short_id(aid)}: {d.message}")
+    return 0 if d.ok else EXIT_EXISTS
+
+
+async def cmd_actions_approve(args: argparse.Namespace) -> int:
+    return await cmd_actions_decide(args)
+
+
+async def cmd_actions_reject(args: argparse.Namespace) -> int:
+    return await cmd_actions_decide(args)
+
+
+async def cmd_incidents_timeline(args: argparse.Namespace) -> int:
+    async with get_engine().connect() as conn:
+        iid: UUID | None = None
+        if args.id:
+            iid = await _resolve_id(conn, "incidents", args.id, "incident")
+            if iid is None:
+                return EXIT_NOT_FOUND
+        rows = await conn.execute(
+            text(
+                "SELECT * FROM v_incident_timeline WHERE (CAST(:i AS uuid) IS NULL OR "
+                "incident_id = :i) ORDER BY detected_at DESC LIMIT :n"
+            ),
+            {"i": iid, "n": args.limit},
+        )
+        print(
+            f"{'INCIDENT':<9} {'SERVER':<9} {'STATUS':<9} {'FIRST BREACH':<9} {'DETECTED':<9} "
+            f"{'ACTION':<9} {'FIXED':<9} {'RESOLVED':<9}  (UTC time of day; s = seconds)  "
+            "detect/response/fix/MTTR"
+        )
+        for r in rows:
+
+            def hm(v: object) -> str:
+                return v.strftime("%H:%M:%S") if v else "-"  # type: ignore[attr-defined]
+
+            def sec(v: object) -> str:
+                return f"{float(v):.0f}s" if v is not None else "-"  # type: ignore[arg-type]
+
+            print(
+                f"{short_id(r.incident_id):<9} {r.hostname:<9} {r.status:<9} "
+                f"{hm(r.first_breach_at):<9} {hm(r.detected_at):<9} {hm(r.first_action_at):<9} "
+                f"{hm(r.action_succeeded_at):<9} {hm(r.resolved_at):<9}  "
+                f"{sec(r.detection_latency_s)}/{sec(r.response_latency_s)}/"
+                f"{sec(r.fix_latency_s)}/{sec(r.mttr_s)}"
+            )
+    return 0
+
+
 def _print_token(args: argparse.Namespace, headline: str, token: str) -> None:
     if args.quiet:
         print(token)
@@ -430,6 +733,38 @@ def build_parser() -> argparse.ArgumentParser:
     csh = commands.add_parser("show")
     csh.add_argument("id", help="full UUID or short id (last hex chars)")
     csh.set_defaults(fn=cmd_commands_show)
+    cc = commands.add_parser("cancel", help="cancel a still-queued command")
+    cc.add_argument("id", help="full UUID or short id (last hex chars)")
+    cc.set_defaults(fn=cmd_commands_cancel)
+
+    ra = servers.add_parser("resume-auto", help="reset the auto-remediation circuit breaker")
+    ra.add_argument("--hostname", required=True)
+    ra.set_defaults(fn=cmd_resume_auto)
+
+    playbooks = top.add_parser("playbooks").add_subparsers(dest="command", required=True)
+    playbooks.add_parser("list").set_defaults(fn=cmd_playbooks_list)
+    for name, fn in (("show", cmd_playbooks_show), ("enable", cmd_playbooks_enable),
+                     ("disable", cmd_playbooks_disable)):  # fmt: skip
+        sp = playbooks.add_parser(name)
+        sp.add_argument("key")
+        sp.set_defaults(fn=fn)
+
+    actions = top.add_parser("actions").add_subparsers(dest="command", required=True)
+    acl = actions.add_parser("list")
+    acl.add_argument("--status", choices=ACTION_STATUSES)
+    acl.add_argument("--hostname")
+    acl.add_argument("--limit", type=int, default=30)
+    acl.set_defaults(fn=cmd_actions_list)
+    for name, fn in (("show", cmd_actions_show), ("approve", cmd_actions_approve),
+                     ("reject", cmd_actions_reject)):  # fmt: skip
+        sp = actions.add_parser(name)
+        sp.add_argument("id", help="full UUID or short id (last hex chars)")
+        sp.set_defaults(fn=fn)
+
+    itl = incidents.add_parser("timeline", help="thesis metrics: v_incident_timeline")
+    itl.add_argument("id", nargs="?", help="full UUID or short id (default: latest incidents)")
+    itl.add_argument("--limit", type=int, default=10)
+    itl.set_defaults(fn=cmd_incidents_timeline)
     return parser
 
 

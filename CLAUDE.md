@@ -12,7 +12,7 @@ incident response for enterprise IT infrastructure.
 6. Testbed: 3 Docker containers (web, db, file) + fault injection; measure MTTD/MTTR.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
-Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 5 (agent command channel: ADR 0005, docs/actions.md). Next: Stage 6 (playbook engine).
+Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 6 (responder / playbooks: ADR 0006, docs/playbooks.md). Next: Stage 7 (evaluation framework).
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)
@@ -25,9 +25,10 @@ Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 5 (agent command channe
 ## Layout
 ```
 backend/   app/{analyzer,api,core,db,models,schemas,services}, alembic/, tests/, Dockerfile, pyproject.toml
+backend/app/responder/  (python -m app.responder: playbooks, engine, approvals, telegram)
 agent/     aegis_agent/ (psutil + httpx), tests/, own pyproject.toml/uv.lock
 testbed/   Dockerfile (nodes: web/db/file), entrypoint.sh, nodes/*/agent.yml, .env (tokens, gitignored)
-deploy/    docker-compose.yml (db, migrate, backend, analyzer), docker-compose.testbed.yml, rules/static.yml
+deploy/    docker-compose.yml (db, migrate, backend, analyzer, responder), docker-compose.testbed.yml, rules/static.yml, playbooks/*.yml
 docs/      architecture.md, roadmap.md, decisions/ (ADRs)
 scripts/   testbed-enroll.sh, fault.sh
 ```
@@ -42,6 +43,7 @@ Do not create modules/ (security) or other future-stage folders before their sta
 - Analyzer: compose service `analyzer` (`python -m app.analyzer`, one instance via pg advisory lock); rules in `deploy/rules/static.yml` (restart analyzer after editing); Telegram via `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` in root `.env` (empty => outbox rows `disabled`). Never print the token.
 - Command channel: `python -m app.cli commands send --hostname H --type T --params JSON [--dry-run] [--timeout S] [--expires-in S]`, `commands list|show`. Agent policy lives in `testbed/nodes/*/agent.yml` (`actions:`, default-deny); never add a shell/arbitrary-command action.
 - Operator CLI also: `python -m app.cli alerts list [--state firing]`, `incidents list [--status open]`, `incidents show <id>`
+- Responder: compose service `responder` (`python -m app.responder`, one instance via advisory lock); playbooks in `deploy/playbooks/*.yml` (invalid file => refuses to start; restart responder after editing); kill switch `AUTOREMEDIATION_ENABLED=false`; L3 approval buttons signed with `RESPONDER_HMAC_KEY` (required when Telegram is set; never print it). CLI: `playbooks list|show|enable|disable`, `actions list|show|approve|reject`, `servers resume-auto --hostname H`, `commands cancel ID`, `incidents timeline [ID]`. Never add a step that is not a registered command type; never lower a risk level below the type's floor.
 - `make lint` / `make fmt` — ruff; `make typecheck` — mypy strict (backend + agent); `make hooks` — install pre-commit; `make fault NODE=web-01 KIND=cpu SECONDS=60`
 - Claude Code: `/verify` (lint+mypy+test), subagent `reviewer` (read-only diff review). Workflow: docs/workflow.md
 - `make migrate` — alembic upgrade head (in container); `make up` also runs it via the one-shot `migrate` service

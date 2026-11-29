@@ -2,7 +2,11 @@
 
 Targets the single top process. It is refused (rejected_by_agent, nothing killed) if that
 process is the agent itself, PID 1, an ancestor of the agent, or has a protected name from
-agent.yml. SIGTERM first, SIGKILL after the grace period."""
+agent.yml. SIGTERM first, SIGKILL after the grace period.
+
+Optional guard {expect_pid, expect_name} (both or neither): the action proceeds only if the
+CURRENT top process has exactly that pid AND name (the playbook engine passes what the dry-run
+showed to the approver); otherwise Rejected("target changed") and nothing is killed."""
 
 import asyncio
 import contextlib
@@ -100,8 +104,24 @@ def _public(row: dict[str, Any]) -> dict[str, Any]:
 
 async def run(ctx: ActionContext, params: dict[str, Any], dry_run: bool) -> dict[str, Any]:
     by = params.get("by")
-    if by not in ("cpu", "mem") or set(params) != {"by"}:
-        raise Rejected("params must be exactly {by: cpu|mem}", EXIT_BAD_PARAMS)
+    keys = set(params)
+    guarded = keys == {"by", "expect_pid", "expect_name"}
+    if by not in ("cpu", "mem") or not (keys == {"by"} or guarded):
+        raise Rejected(
+            "params must be {by: cpu|mem} plus optionally both expect_pid and expect_name",
+            EXIT_BAD_PARAMS,
+        )
+    expect_pid, expect_name = params.get("expect_pid"), params.get("expect_name")
+    if guarded and (
+        not isinstance(expect_pid, int)
+        or isinstance(expect_pid, bool)
+        or expect_pid < 1
+        or not isinstance(expect_name, str)
+        or not expect_name
+    ):
+        raise Rejected(
+            "expect_pid must be a positive integer, expect_name a string", EXIT_BAD_PARAMS
+        )
     pol = ctx.policy
 
     items = await asyncio.to_thread(_snapshot, by, ctx.process_filter)
@@ -113,6 +133,12 @@ async def run(ctx: ActionContext, params: dict[str, Any], dry_run: bool) -> dict
     top = rows[0]
     target: psutil.Process = top["proc"]
     info = _public(top)
+
+    if guarded and (top["pid"] != expect_pid or top["name"] != expect_name):
+        raise Rejected(
+            f"target changed: expected pid {expect_pid} ({expect_name}), current top process is "
+            f"pid {top['pid']} ({top['name']}); nothing killed"
+        )
 
     me, protected_pids = os.getpid(), _ancestors() | {1}
     if top["pid"] == me:

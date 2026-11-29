@@ -17,6 +17,7 @@ COMMAND_STATUSES = (
     "timed_out",
     "rejected_by_agent",
     "expired",
+    "cancelled",
 )
 # Statuses an agent may report.
 AGENT_RESULT_STATUSES = ("succeeded", "failed", "rejected_by_agent")

@@ -10,7 +10,17 @@ from app.db.base import Base
 from app.models._common import in_check, uuid_pk
 
 NOTIFICATION_STATUSES = ("pending", "sent", "failed", "disabled")
-NOTIFICATION_KINDS = ("incident_opened", "incident_escalated", "incident_resolved")
+NOTIFICATION_KINDS = (
+    "incident_opened",
+    "incident_escalated",
+    "incident_resolved",
+    # responder (ADR 0006)
+    "action_done",
+    "action_failed",
+    "action_expired",
+    "action_dry_run_failed",
+    "circuit_breaker",
+)
 
 
 class Notification(Base):

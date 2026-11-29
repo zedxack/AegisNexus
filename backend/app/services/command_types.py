@@ -7,7 +7,14 @@ models (unknown fields forbidden). The agent enforces its own, independent local
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 
 class CommandValidationError(Exception):
@@ -54,6 +61,15 @@ class DiskCleanupParams(_Params):
 
 class KillTopParams(_Params):
     by: Literal["cpu", "mem"]
+    # Guard (both or neither): kill only if the current top process is exactly this pid + name.
+    expect_pid: Annotated[int, Field(ge=1, le=2**22)] | None = None
+    expect_name: Annotated[str, Field(min_length=1, max_length=255)] | None = None
+
+    @model_validator(mode="after")
+    def _guard_complete(self) -> "KillTopParams":
+        if (self.expect_pid is None) != (self.expect_name is None):
+            raise ValueError("expect_pid and expect_name must be given together")
+        return self
 
 
 @dataclass(frozen=True)
@@ -89,4 +105,7 @@ def validate_command(type_: str, params: dict[str, Any]) -> tuple[CommandType, d
             f"{'.'.join(map(str, x['loc'])) or 'params'}: {x['msg']}" for x in errors
         )
         raise CommandValidationError(f"invalid params for {type_}: {detail}", errors) from e
-    return ctype, model.model_dump()
+    data = model.model_dump()
+    fields = type(model).model_fields
+    # Optional params whose default is None are omitted when unset (kill_top guard).
+    return ctype, {k: v for k, v in data.items() if v is not None or fields[k].default is not None}
