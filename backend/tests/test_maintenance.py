@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -142,19 +143,38 @@ async def test_offline_job_waits_for_startup_grace(engine: AsyncEngine) -> None:
             last_seen_at=datetime.now(UTC) - timedelta(seconds=600),
         )
     settings = fast_settings(offline_after_seconds=2.0, offline_check_interval_seconds=0.5)
+    grace_ends = 2.0 + 0.5  # offline_after + one check interval, in virtual seconds
 
     async def status() -> str | None:
         async with engine.connect() as conn:
             return await conn.scalar(text("SELECT status FROM servers WHERE hostname='grace-01'"))
 
-    task = asyncio.create_task(run_maintenance(engine, settings))
-    try:
-        await asyncio.sleep(1.5)  # inside the 2.5 s grace window; partition jobs already ran
-        assert await status() == "online"
-        await wait_for(lambda: _is(status, "offline"), limit=5)
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+    class VirtualTime:
+        """Virtual clock: sleep() advances it instantly, so no real waiting and no timing
+        margin that a slow CI machine could break."""
+
+        def __init__(self) -> None:
+            self.now = 0.0
+            self.observed: list[tuple[float, str | None]] = []
+
+        def clock(self) -> float:
+            return self.now
+
+        async def sleep(self, seconds: float) -> None:
+            current = await status()
+            self.observed.append((self.now, current))
+            if current == "offline" or self.now > 60:
+                raise asyncio.CancelledError  # ends run_maintenance
+            self.now += seconds
+
+    vt = VirtualTime()
+    with contextlib.suppress(asyncio.CancelledError):
+        await run_maintenance(engine, settings, clock=vt.clock, sleep=vt.sleep)
+
+    before = [st for t, st in vt.observed if t < grace_ends]
+    assert before and all(st == "online" for st in before), vt.observed
+    first_offline = next(t for t, st in vt.observed if st == "offline")
+    assert first_offline >= grace_ends, vt.observed
 
 
 async def _is(fn: Callable, expected: str) -> bool:

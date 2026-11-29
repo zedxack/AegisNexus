@@ -437,6 +437,30 @@ async def test_stale_firing_alert_resolved_as_no_data(
     assert reason == "no_data"
 
 
+async def test_incident_resolved_text_mentions_no_data_reason(
+    engine: AsyncEngine, settings: Settings
+) -> None:
+    async with engine.begin() as c:
+        sid = await make_server(c)
+        await cpu(c, sid, [95, 96, 97, 98, 99], T0)
+    await run_cycle(engine, RULES, settings, T0)
+    await _set_status(engine, sid, "online")
+    await run_cycle(engine, RULES, settings, T0 + timedelta(seconds=601))  # alert -> no_data
+    res = await run_cycle(engine, RULES, settings, T0 + timedelta(seconds=601 + 300))
+    assert res.incidents_resolved == 1
+    text_ = (await notifications(engine))[-1].payload["text"]
+    assert text_.startswith("✅ Hal bo'ldi | web-1")
+    assert "no_data" in text_ and "tasdiqlanmadi" in text_
+
+
+async def test_incident_resolved_text_has_no_reason_on_real_recovery(
+    engine: AsyncEngine, settings: Settings
+) -> None:
+    await _fire_then_clear_cpu(engine, settings)
+    await run_cycle(engine, RULES, settings, at(135) + timedelta(seconds=300))
+    assert "no_data" not in (await notifications(engine))[-1].payload["text"]
+
+
 async def test_stale_alert_kept_while_server_not_online(
     engine: AsyncEngine, settings: Settings
 ) -> None:

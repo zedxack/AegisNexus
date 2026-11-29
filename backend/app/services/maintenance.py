@@ -67,8 +67,15 @@ class _Job:
     next_due: float = 0.0
 
 
-async def run_maintenance(engine: AsyncEngine, settings: Settings) -> None:
-    """Run forever (until cancelled). All jobs are due immediately at startup."""
+async def run_maintenance(
+    engine: AsyncEngine,
+    settings: Settings,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> None:
+    """Run forever (until cancelled). All jobs are due immediately at startup.
+
+    `clock`/`sleep` are injectable so tests can drive time instead of sleeping."""
     jobs = [
         _Job(
             "partitions",
@@ -89,7 +96,7 @@ async def run_maintenance(engine: AsyncEngine, settings: Settings) -> None:
     # Startup grace: agents need time to reconnect after a backend restart (last_seen_at is
     # stale from the downtime), so do not judge anyone offline until offline_after + one check
     # interval has passed since process start.
-    started = time.monotonic()
+    started = clock()
     for job in jobs:
         if job.name == "offline":
             job.next_due = (
@@ -97,7 +104,7 @@ async def run_maintenance(engine: AsyncEngine, settings: Settings) -> None:
             )
     log.info("maintenance loop started")
     while True:
-        now = time.monotonic()
+        now = clock()
         for job in jobs:
             if now < job.next_due:
                 continue
@@ -110,4 +117,4 @@ async def run_maintenance(engine: AsyncEngine, settings: Settings) -> None:
                 raise
             except Exception:
                 log.exception("maintenance job %s failed; will retry", job.name)
-        await asyncio.sleep(max(0.01, min(j.next_due for j in jobs) - time.monotonic()))
+        await sleep(max(0.01, min(j.next_due for j in jobs) - clock()))
