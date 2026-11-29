@@ -1,0 +1,51 @@
+# Static threshold rules for the analyzer (see docs/rules.md). Validated at startup:
+# an invalid file makes the analyzer refuse to start.
+#
+# A rule fires only when EVERY sample over the last `for_seconds` breaches the threshold
+# (continuous, no gaps). It resolves after `clear_for_seconds` of continuous non-breach.
+# message_uz placeholders: {server} {label} {value} {threshold} {for_seconds}
+rules:
+  - key: cpu_high
+    metric: cpu.percent
+    op: ">"
+    threshold: 90
+    for_seconds: 60
+    clear_for_seconds: 60
+    severity: warning
+    message_uz: "CPU yuklanishi yuqori: {value:.0f}% (> {threshold:.0f}%, {for_seconds} s)"
+
+  - key: mem_high
+    metric: mem.percent
+    op: ">"
+    threshold: 90
+    for_seconds: 60
+    clear_for_seconds: 60
+    severity: warning
+    message_uz: "Xotira (RAM) yuqori: {value:.0f}% (> {threshold:.0f}%, {for_seconds} s)"
+
+  - key: disk_warn
+    metric: disk.used_percent
+    op: ">"
+    threshold: 85
+    for_seconds: 30
+    clear_for_seconds: 60
+    severity: warning
+    message_uz: "Disk {label} to'layapti: {value:.0f}% (> {threshold:.0f}%)"
+
+  - key: disk_crit
+    metric: disk.used_percent
+    op: ">"
+    threshold: 95
+    for_seconds: 30
+    clear_for_seconds: 60
+    severity: critical
+    message_uz: "Disk {label} deyarli to'lgan: {value:.0f}% (> {threshold:.0f}%)"
+
+  - key: service_down
+    metric: service.up
+    op: "=="
+    threshold: 0
+    for_seconds: 30
+    clear_for_seconds: 30
+    severity: critical
+    message_uz: "{label} xizmati ishlamayapti ({for_seconds} s)"

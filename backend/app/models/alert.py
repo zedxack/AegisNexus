@@ -42,6 +42,7 @@ class Alert(Base):
     threshold_value: Mapped[float | None] = mapped_column(Double)
     fingerprint: Mapped[str]
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    first_breach_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     incident_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("incidents.id", ondelete="SET NULL")

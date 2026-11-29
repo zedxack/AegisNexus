@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import computed_field
+from pydantic import SecretStr, computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -23,6 +23,33 @@ class Settings(BaseSettings):
     retention_days: int = 30
     offline_after_seconds: float = 60
     offline_check_interval_seconds: float = 15
+
+    # Analyzer process (python -m app.analyzer)
+    rules_file: Path = _ENV_FILE.parent / "deploy" / "rules" / "static.yml"
+    analyzer_interval_seconds: float = 15
+    # Max distance between consecutive samples inside one run, and max age of the newest sample.
+    # Agents report every 15 s, so 40 s tolerates one lost/late sample but not two.
+    sample_gap_seconds: float = 40
+    # An incident resolves when all its alerts have been resolved for this long.
+    incident_resolve_after_seconds: float = 300
+
+    # Telegram notifier (inside the analyzer). Unset token/chat id => rows become `disabled`.
+    telegram_bot_token: SecretStr | None = None
+    telegram_chat_id: str | None = None
+    telegram_api_base: str = "https://api.telegram.org"
+    notify_max_attempts: int = 5
+    notify_backoff_base_seconds: float = 5  # delay after attempt n = base * 2**(n-1)
+    notify_poll_seconds: float = 5
+    notify_http_timeout_seconds: float = 10
+
+    @field_validator("telegram_bot_token", "telegram_chat_id", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
+
+    @property
+    def telegram_configured(self) -> bool:
+        return self.telegram_bot_token is not None and self.telegram_chat_id is not None
 
     postgres_host: str = "localhost"
     postgres_port: int = 5432

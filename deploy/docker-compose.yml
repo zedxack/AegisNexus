@@ -55,5 +55,26 @@ services:
       retries: 5
       start_period: 10s
 
+  # Same image as the backend, different command. One instance only (advisory lock).
+  analyzer:
+    image: aegisnexus-backend
+    command: ["python", "-m", "app.analyzer"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      RULES_FILE: /etc/aegis/rules/static.yml
+      # Empty/unset => notifications are marked `disabled` (analyzer still runs).
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    volumes:
+      - ./rules:/etc/aegis/rules:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:

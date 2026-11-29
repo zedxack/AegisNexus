@@ -1,13 +1,14 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 from app.models._common import created_at_col, in_check, updated_at_col, uuid_pk
 
 SEVERITIES = ("info", "warning", "critical")
+OPEN_STATUSES = ("open", "acknowledged", "mitigating")
 INCIDENT_STATUSES = ("open", "acknowledged", "mitigating", "resolved", "closed")
 
 
@@ -16,6 +17,12 @@ class Incident(Base):
     __table_args__ = (
         CheckConstraint(in_check("severity", SEVERITIES), name="ck_incidents_severity"),
         CheckConstraint(in_check("status", INCIDENT_STATUSES), name="ck_incidents_status"),
+        Index(
+            "uq_incidents_one_open_per_server",
+            "server_id",
+            unique=True,
+            postgresql_where=text("status IN ('open', 'acknowledged', 'mitigating')"),
+        ),
     )
 
     id: Mapped[UUID] = uuid_pk()
