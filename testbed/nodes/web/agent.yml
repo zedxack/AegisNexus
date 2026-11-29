@@ -1,0 +1,7 @@
+# Testbed uses plain http inside the docker network (no TLS); see agent/README.md for https.
+backend_url: http://backend:8000
+hostname: web-01
+interval_seconds: 15
+services:
+  - {name: nginx, type: process, process: nginx}
+  - {name: http, type: tcp, host: 127.0.0.1, port: 80}

@@ -1,0 +1,37 @@
+# Testbed: 3 nodes (service + agent in one container each), attached to the main stack's network.
+# Requires `make up` first (network + backend) and `make testbed-enroll` (testbed/.env tokens).
+name: aegisnexus-testbed
+
+x-node: &node
+  restart: unless-stopped
+  cpus: "0.5"
+  mem_limit: 256m
+  networks: [default]
+
+services:
+  web-01:
+    <<: *node
+    build: { context: .., dockerfile: testbed/Dockerfile, target: web }
+    hostname: web-01
+    environment:
+      AGENT_TOKEN: ${WEB_01_TOKEN:?run `make testbed-enroll` first}
+
+  db-01:
+    <<: *node
+    build: { context: .., dockerfile: testbed/Dockerfile, target: db }
+    hostname: db-01
+    environment:
+      AGENT_TOKEN: ${DB_01_TOKEN:?run `make testbed-enroll` first}
+
+  file-01:
+    <<: *node
+    build: { context: .., dockerfile: testbed/Dockerfile, target: file }
+    hostname: file-01
+    environment:
+      AGENT_TOKEN: ${FILE_01_TOKEN:?run `make testbed-enroll` first}
+
+networks:
+  default:
+    # The compose network of the main stack (project "aegisnexus"); `backend` resolves there.
+    external: true
+    name: aegisnexus_default

@@ -1,0 +1,9 @@
+# Whitelist: the testbed images only need the agent sources and testbed files.
+**
+!agent/pyproject.toml
+!agent/uv.lock
+!agent/.python-version
+!agent/aegis_agent/**
+!testbed/entrypoint.sh
+!testbed/nodes/**
+**/__pycache__
