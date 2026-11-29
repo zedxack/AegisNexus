@@ -1,0 +1,2 @@
+# False positive: a docstring sentence about key derivation in the first Stage 6 commit (no secret).
+9efe4494a701303f1b12be7e722b13955479b353:backend/app/responder/approvals.py:generic-api-key:4
