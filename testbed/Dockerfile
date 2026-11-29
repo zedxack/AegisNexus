@@ -1,6 +1,6 @@
 # One image per testbed node: a real service + the AegisNexus agent in ONE container.
 # Build context = repository root (needs agent/).
-FROM python:3.12-alpine AS base
+FROM python:3.15-alpine AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
 RUN apk add --no-cache tini su-exec \
