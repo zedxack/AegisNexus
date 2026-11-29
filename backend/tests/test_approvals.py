@@ -175,7 +175,8 @@ async def test_forged_or_foreign_callbacks_are_ignored_audited_and_change_nothin
             await conn.execute(
                 text(
                     "INSERT INTO users (username, password_hash, role, telegram_chat_id, "
-                    "is_active) VALUES ('v', 'x', 'viewer', 901, true), ('i', 'x', 'operator', 902, false)"
+                    "is_active) VALUES ('v', 'x', 'viewer', 901, true), "
+                    "('i', 'x', 'operator', 902, false)"
                 )
             )
         good = make_callback_data(key, "a", a.id)
