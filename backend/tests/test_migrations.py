@@ -19,6 +19,7 @@ EXPECTED_TABLES = {
     "commands",
     "experiment_runs",
     "fault_injections",
+    "detector_state",
 }
 
 

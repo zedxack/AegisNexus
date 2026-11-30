@@ -18,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.analyzer import messages
+from app.analyzer.adaptive.config import AdaptiveConfig
 from app.analyzer.rules import HEARTBEAT_RULE_KEY, StaticRule
 from app.analyzer.window import should_fire, should_resolve, trailing_run
 from app.core.config import Settings
@@ -107,6 +108,7 @@ async def _fire_alert(
     observed: float,
     threshold: float | None,
     first_breach_at: datetime,
+    detector: str = "static",
 ) -> NewAlert | None:
     """Insert a firing alert; None when one with the same fingerprint is already firing (dedup,
     enforced by the partial unique index)."""
@@ -115,7 +117,7 @@ async def _fire_alert(
             text(
                 "INSERT INTO alerts (server_id, rule_key, metric, label, severity, detector, "
                 "state, message, observed_value, threshold_value, fingerprint, started_at, "
-                "first_breach_at) VALUES (:sid, :rk, :m, :l, :sev, 'static', 'firing', :msg, "
+                "first_breach_at) VALUES (:sid, :rk, :m, :l, :sev, :det, 'firing', :msg, "
                 ":obs, :thr, :fp, :now, :fb) "
                 "ON CONFLICT (fingerprint) WHERE state = 'firing' DO NOTHING RETURNING id"
             ),
@@ -125,6 +127,7 @@ async def _fire_alert(
                 "m": metric,
                 "l": label,
                 "sev": severity,
+                "det": detector,
                 "msg": message,
                 "obs": observed,
                 "thr": threshold,
@@ -147,6 +150,7 @@ async def _fire_alert(
             "rule": rule_key,
             "label": label,
             "severity": severity,
+            "detector": detector,
             "message": message,
             "observed": observed,
             "first_breach_at": first_breach_at,
@@ -181,7 +185,7 @@ async def _resolve_alert(
 
 async def _resolve_stale_alerts(
     conn: AsyncConnection,
-    rule: StaticRule,
+    rule_key: str,
     settings: Settings,
     now: datetime,
     result: CycleResult,
@@ -199,10 +203,10 @@ async def _resolve_stale_alerts(
             "  SELECT 1 FROM metric_samples m WHERE m.server_id = a.server_id "
             "  AND m.metric = a.metric AND m.label = a.label AND m.ts >= :cutoff)"
         ),
-        {"rk": rule.key, "cutoff": cutoff},
+        {"rk": rule_key, "cutoff": cutoff},
     )
     for r in rows.all():
-        await _resolve_alert(conn, now, r.id, r.hostname, rule.key, r.label, reason="no_data")
+        await _resolve_alert(conn, now, r.id, r.hostname, rule_key, r.label, reason="no_data")
         result.resolved += 1
 
 
@@ -268,7 +272,7 @@ async def _evaluate_rule(
         elif should_resolve(run, rule.clear_for_seconds, settings.window_tolerance_seconds):
             await _resolve_alert(conn, now, alert_id, hostname, rule.key, label)
             result.resolved += 1
-    await _resolve_stale_alerts(conn, rule, settings, now, result)
+    await _resolve_stale_alerts(conn, rule.key, settings, now, result)
 
 
 async def _evaluate_heartbeat(
@@ -487,6 +491,7 @@ async def run_cycle(
     rules: list[StaticRule],
     settings: Settings,
     now: datetime | None = None,
+    adaptive: "AdaptiveConfig | None" = None,
 ) -> CycleResult:
     now = now or datetime.now(UTC)
     result = CycleResult()
@@ -494,6 +499,11 @@ async def run_cycle(
     async with engine.begin() as conn:
         for rule in rules:
             await _evaluate_rule(conn, rule, settings, now, new_alerts, result)
+        if adaptive is not None:
+            # Imported here: the runner reuses this module's alert helpers (circular otherwise).
+            from app.analyzer.adaptive.runner import run_adaptive
+
+            await run_adaptive(conn, adaptive, settings, now, new_alerts, result)
         await _evaluate_heartbeat(conn, settings, now, new_alerts, result)
         # Most severe first, so one cycle opens ONE incident at the right severity instead of
         # opening a warning and immediately escalating it.
