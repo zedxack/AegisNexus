@@ -33,6 +33,17 @@ services:
     environment:
       AGENT_TOKEN: ${FILE_01_TOKEN:?run `make testbed-enroll` first}
 
+  # Background workload (Stage 7, ADR 0007). Profile: idle|normal|busy; the experiment runner
+  # switches it at runtime via /run/loadgen/profile. Light: see docs/experiments.md for its cost.
+  loadgen:
+    build: { context: ../testbed/loadgen }
+    restart: unless-stopped
+    cpus: "0.25"
+    mem_limit: 64m
+    environment:
+      LOADGEN_PROFILE: ${LOADGEN_PROFILE:-normal}
+    depends_on: [web-01, db-01, file-01]
+
 networks:
   default:
     # The compose network of the main stack (project "aegisnexus"); `backend` resolves there.
