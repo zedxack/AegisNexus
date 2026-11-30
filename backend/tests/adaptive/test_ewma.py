@@ -188,3 +188,14 @@ def test_state_survives_json_roundtrip_mid_stream() -> None:
         (v.breaching, round(v.baseline, 9), round(v.threshold, 9)) for v in vb
     ]
     assert math.isclose(a.main.mean, b.main.mean)
+
+
+def test_non_finite_samples_are_ignored() -> None:
+    cfg = ewma_cfg()
+    st = SeriesState()
+    feed(cfg, st, [20.0] * 5)
+    n = st.main.n
+    for bad in (float("nan"), float("inf")):
+        t = st.last_ts + timedelta(seconds=15)  # type: ignore[operator]
+        assert step(cfg, st, t, bad, alert_firing=False, max_gap=GAP, max_freeze=MAX_FREEZE) is None
+    assert st.main.n == n and math.isfinite(st.main.mean)

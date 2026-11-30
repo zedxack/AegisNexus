@@ -34,8 +34,18 @@ async def run_adaptive(
     result: core.CycleResult,
 ) -> None:
     for det in cfg.enabled():
-        await _run_detector(conn, det, cfg.max_freeze_seconds, settings, now, new_alerts, result)
-        await core._resolve_stale_alerts(conn, det.key, settings, now, result)
+        # Savepoint + catch: a bug or bad state row in ONE adaptive detector must never roll back
+        # the cycle and silence the static rules (and the other detectors).
+        try:
+            async with conn.begin_nested():
+                await _run_detector(
+                    conn, det, cfg.max_freeze_seconds, settings, now, new_alerts, result
+                )
+                await core._resolve_stale_alerts(conn, det.key, settings, now, result)
+        except Exception:
+            log.exception(
+                "adaptive detector %s failed this cycle; static rules unaffected", det.key
+            )
 
 
 async def fetch_samples(

@@ -37,6 +37,15 @@ async def load_states(
     out: dict[SeriesKey, SeriesState] = {}
     for key, main in mains.items():
         if main.get("sig") != sig:
+            # Drop the whole series (main + bucket rows): leftover buckets would be re-loaded
+            # next cycle under the new signature with their OLD meaning.
+            await conn.execute(
+                text(
+                    "DELETE FROM detector_state WHERE server_id = :s AND metric = :m "
+                    "AND label = :l AND detector = :d"
+                ),
+                {"s": key[0], "m": metric, "l": key[1], "d": detector},
+            )
             continue
         out[key] = SeriesState.from_rows(main, buckets.get(key, {}))
         out[key].sig = sig

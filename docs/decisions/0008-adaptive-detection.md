@@ -68,6 +68,14 @@ boshlanmaydi. Holati yo'q qator uchun `adaptive_backfill_seconds` (2 soat) tarix
 **Cheklov:** warm-up paytida nosozlik bo'lsa, u bazaga kirib ketadi (hali nima normal ekanini
 bilmaymiz). Warm-up oynasini yoki rebuild'ni nosozliksiz davrda ishlatish tavsiya etiladi.
 
+**Rebuild cheklovi:** `detectors rebuild` tarixni qayta o'ynaganda maintenance holati va yonib turgan
+alertlarni bilmaydi; faqat anomaliya aniqlash (warm-up'dan keyin) himoya qiladi. Tarixning birinchi
+soatidagi nosozlik bazaga kiradi.
+**Kech kelgan namunalar:** `ts ≤ last_ts` namunalar o'tkazib yuboriladi (statik qoidalar oynani qayta
+o'qiydi, adaptiv esa oqim bo'yicha ishlaydi). Agent namunalarni tartibsiz yubormasa muammo emas.
+**Izolyatsiya:** har bir adaptiv aniqlovchi savepoint ichida ishlaydi; uning xatosi statik
+qoidalarni to'xtatmaydi.
+
 ## 4. Baza zaharlanishidan (poisoning) himoya
 Anomal namuna yoki shu qatorda **yonib turgan alert** bor ekan, baza **yangilanmaydi** (muzlatiladi);
 maintenance rejimidagi server ham o'rganilmaydi. Aks holda nosozlik "normal" bo'lib o'rganilib,

@@ -8,6 +8,7 @@ firing alert (otherwise the fault would teach the detector that the fault is nor
 is bounded by ``max_freeze_seconds`` so a permanent level change is eventually accepted.
 """
 
+import math
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -164,6 +165,8 @@ def step(
     """Feed one sample. Returns None for a duplicate / out-of-order sample (ignored)."""
     if st.last_ts is not None and ts <= st.last_ts:
         return None
+    if not math.isfinite(x):
+        return None  # NaN/inf would poison the baseline (and cannot be stored as jsonb)
     if isinstance(cfg, EwmaDetector):
         v = step_ewma(cfg, st, ts, x, alert_firing, max_freeze)
     elif isinstance(cfg, CusumDetector):

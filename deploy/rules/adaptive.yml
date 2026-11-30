@@ -33,7 +33,7 @@ adaptive:
       clear_for_seconds: 60
       severity: warning
       # Period of the testbed loadgen "day" (testbed/loadgen/loadgen.py, profile normal:
-      # period_s = 900); production: 86400. tests/test_adaptive_config.py keeps them in sync.
+      # period_s = 900); production: 86400. tests/adaptive/test_config_run_safety.py keeps them in sync.
       seasonality:
         period_seconds: 900
         buckets: 24
@@ -75,7 +75,7 @@ adaptive:
       metric: mem.percent
       alpha_slow: 0.002 # baseline time constant ~500 samples = 2 h: a 10-min ramp is not absorbed
       allowance: 0.5 # sigmas of drift tolerated per sample without accumulating
-      h: 12.0 # synthetic N(0,1): h=8 -> 11 % of 12.5 h runs raise a false breach, h=12 -> 0 of 200
+      h: 12.0 # synthetic N(0,1): tests/adaptive/test_cusum_arl.py: h=8 -> 11 % of 12.5 h runs raise a false breach, h=12 -> 0 of 200
       min_sigma: 1.0
       min_value: 30
       warmup_samples: 240
