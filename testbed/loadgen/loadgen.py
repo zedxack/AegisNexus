@@ -2,7 +2,8 @@
 
 Realistic noise so that detection is not trivially easy:
   * web-01 : HTTP requests, rate = base * (1 + amp * sin(2*pi*t/period)) (compressed day/night)
-             plus random bursts (Poisson arrivals, bounded length)
+             plus random bursts (Poisson arrivals, bounded length). Two kinds: cheap `GET /` and
+             CPU-costly `GET /report` (nginx gzips ~100 KB per request)
   * db-01  : periodic SELECTs of varying size
   * file-01: periodic downloads of /sample.bin
 
@@ -29,7 +30,8 @@ FILE = (os.environ.get("LOADGEN_FILE_HOST", "file-01"), 8080)
 
 @dataclass(frozen=True)
 class Profile:
-    web_rps: float  # mean request rate at the middle of the day/night cycle
+    web_rps: float  # mean `GET /` rate at the middle of the day/night cycle
+    report_rps: float  # mean `GET /report` (gzip, CPU-costly on the server) rate, same shape
     amplitude: float  # 0..1 relative swing of the sine
     period_s: float  # compressed "day" length
     burst_per_min: float  # Poisson rate of random bursts
@@ -41,9 +43,9 @@ class Profile:
 
 
 PROFILES: dict[str, Profile] = {
-    "idle": Profile(0.5, 0.0, 600, 0.0, (5, 10), 1.0, 0.05, (1_000, 5_000), 0.2),
-    "normal": Profile(60, 0.5, 900, 0.5, (8, 25), 3.0, 0.5, (20_000, 150_000), 3.0),
-    "busy": Profile(200, 0.3, 900, 0.5, (8, 25), 2.0, 1.5, (100_000, 400_000), 10.0),
+    "idle": Profile(0.5, 0.05, 0.0, 600, 0.0, (5, 10), 1.0, 0.05, (1_000, 5_000), 0.2),
+    "normal": Profile(22, 3.3, 0.5, 900, 0.5, (8, 25), 2.5, 0.4, (50_000, 300_000), 20.0),
+    "busy": Profile(47, 7, 0.3, 900, 0.5, (8, 25), 1.8, 1.0, (150_000, 600_000), 40.0),
 }
 
 
@@ -59,11 +61,16 @@ class State:
     def profile(self) -> Profile:
         return PROFILES[self.profile_name]
 
-    def web_rate(self) -> float:
+    def web_rate(self, base: float | None = None) -> float:
         p = self.profile
         t = time.monotonic() - self.t0
-        rate = p.web_rps * (1 + p.amplitude * math.sin(2 * math.pi * t / p.period_s))
+        rate = (p.web_rps if base is None else base) * (
+            1 + p.amplitude * math.sin(2 * math.pi * t / p.period_s)
+        )
         return rate * (self.burst_mult if time.monotonic() < self.burst_until else 1.0)
+
+    def report_rate(self) -> float:
+        return self.web_rate(self.profile.report_rps)
 
 
 async def control_loop(st: State) -> None:
@@ -100,12 +107,15 @@ async def burst_loop(st: State) -> None:
             st.burst_mult = p.burst_mult
 
 
-async def web_worker(st: State, workers: int) -> None:
-    req = f"GET / HTTP/1.1\r\nHost: {WEB[0]}\r\nConnection: keep-alive\r\n\r\n".encode()
+async def web_worker(st: State, workers: int, path: str = "/", report: bool = False) -> None:
+    extra = "Accept-Encoding: gzip\r\n" if report else ""
+    req = (
+        f"GET {path} HTTP/1.1\r\nHost: {WEB[0]}\r\n{extra}Connection: keep-alive\r\n\r\n"
+    ).encode()
     reader: asyncio.StreamReader | None = None
     writer: asyncio.StreamWriter | None = None
     while True:
-        rate = st.web_rate()
+        rate = st.report_rate() if report else st.web_rate()
         await asyncio.sleep(random.expovariate(rate / workers) if rate > 0.01 else 1.0)
         try:
             if writer is None or reader is None:
@@ -113,11 +123,19 @@ async def web_worker(st: State, workers: int) -> None:
             writer.write(req)
             await writer.drain()
             head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 3)
-            length = 0
-            for line in head.split(b"\r\n"):
-                if line.lower().startswith(b"content-length:"):
+            length, chunked = 0, False
+            for line in head.lower().split(b"\r\n"):
+                if line.startswith(b"content-length:"):
                     length = int(line.split(b":")[1])
-            if length:
+                elif line.startswith(b"transfer-encoding:") and b"chunked" in line:
+                    chunked = True
+            if chunked:  # gzip responses of /report
+                while True:
+                    size = int((await asyncio.wait_for(reader.readuntil(b"\r\n"), 3)).strip(), 16)
+                    await asyncio.wait_for(reader.readexactly(size + 2), 3)  # data + CRLF
+                    if size == 0:
+                        break
+            elif length:
                 await asyncio.wait_for(reader.readexactly(length), 3)
             st.counts["web"] += 1
         except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, ValueError):
@@ -178,6 +196,7 @@ async def reporter(st: State) -> None:
         await asyncio.sleep(60)
         print(
             f"profile={st.profile_name} web_rate={st.web_rate():.0f}/s "
+            f"report_rate={st.report_rate():.1f}/s "
             + " ".join(f"{k}={v}" for k, v in st.counts.items()),
             flush=True,
         )
@@ -197,6 +216,7 @@ async def main() -> None:
         download_worker(st),
         reporter(st),
         *(web_worker(st, workers) for _ in range(workers)),
+        *(web_worker(st, 2, "/report", True) for _ in range(2)),
     )
 
 

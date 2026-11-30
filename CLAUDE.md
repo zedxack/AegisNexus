@@ -12,7 +12,7 @@ incident response for enterprise IT infrastructure.
 6. Testbed: 3 Docker containers (web, db, file) + fault injection; measure MTTD/MTTR.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
-Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 6 (responder / playbooks: ADR 0006, docs/playbooks.md). Next: Stage 7 (evaluation framework).
+Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 7 (evaluation framework: ADR 0007, docs/experiments.md). Next: Stage 8 (adaptive detection).
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)
@@ -26,9 +26,11 @@ Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 6 (responder / playbook
 ```
 backend/   app/{analyzer,api,core,db,models,schemas,services}, alembic/, tests/, Dockerfile, pyproject.toml
 backend/app/responder/  (python -m app.responder: playbooks, engine, approvals, telegram)
+backend/app/experiments/  (python -m app.experiments: HOST-side runner, injector, matching/metrics, report)
+experiments/  plans/*.yml, results/<run>/ (committed baseline summaries), .generated/ + logs/ (ignored)
 agent/     aegis_agent/ (psutil + httpx), tests/, own pyproject.toml/uv.lock
-testbed/   Dockerfile (nodes: web/db/file), entrypoint.sh, nodes/*/agent.yml, .env (tokens, gitignored)
-deploy/    docker-compose.yml (db, migrate, backend, analyzer, responder), docker-compose.testbed.yml, rules/static.yml, playbooks/*.yml
+testbed/   Dockerfile (nodes: web/db/file), entrypoint.sh, nodes/*/agent.yml, loadgen/, .env (tokens, gitignored)
+deploy/    docker-compose.yml (db, migrate, backend, analyzer, responder), docker-compose.testbed.yml (+loadgen), docker-compose.eval.yml (experiments only), rules/static.yml, playbooks/*.yml
 docs/      architecture.md, roadmap.md, decisions/ (ADRs)
 scripts/   testbed-enroll.sh, fault.sh
 ```
@@ -44,6 +46,7 @@ Do not create modules/ (security) or other future-stage folders before their sta
 - Command channel: `python -m app.cli commands send --hostname H --type T --params JSON [--dry-run] [--timeout S] [--expires-in S]`, `commands list|show`. Agent policy lives in `testbed/nodes/*/agent.yml` (`actions:`, default-deny); never add a shell/arbitrary-command action.
 - Operator CLI also: `python -m app.cli alerts list [--state firing]`, `incidents list [--status open]`, `incidents show <id>`
 - Responder: compose service `responder` (`python -m app.responder`, one instance via advisory lock); playbooks in `deploy/playbooks/*.yml` (invalid file => refuses to start; restart responder after editing); kill switch `AUTOREMEDIATION_ENABLED=false`; L3 approval buttons signed with `RESPONDER_HMAC_KEY` (required when Telegram is set; never print it). CLI: `playbooks list|show|enable|disable`, `actions list|show|approve|reject`, `servers resume-auto --hostname H`, `commands cancel ID`, `incidents timeline [ID]`. Never add a step that is not a registered command type; never lower a risk level below the type's floor.
+- Experiments (host-side, `cd backend`): `make experiment PLAN=baseline REPEAT=5 MODE=detection|full` (background, log in experiments/logs/), `make experiment-baseline` (both modes), `python -m app.experiments list|resume ID|report ID`. One runner at a time; the runner recreates analyzer+responder with deploy/docker-compose.eval.yml (Telegram OFF, relaxed playbook cooldown) and restores the defaults at the end. Never edit `experiments/plans/baseline.yml` casually (Stages 8-9 reuse it).
 - `make lint` / `make fmt` — ruff; `make typecheck` — mypy strict (backend + agent); `make hooks` — install pre-commit; `make fault NODE=web-01 KIND=cpu SECONDS=60`
 - Claude Code: `/verify` (lint+mypy+test), subagent `reviewer` (read-only diff review). Workflow: docs/workflow.md
 - `make migrate` — alembic upgrade head (in container); `make up` also runs it via the one-shot `migrate` service

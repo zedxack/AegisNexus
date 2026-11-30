@@ -22,7 +22,8 @@ scenarios:
   - {key: web_disk_full, node: web-01, kind: disk, duration_seconds: 240, expected_rules: [disk_warn, disk_crit]}
   - {key: db_stop_service, node: db-01, kind: stop-service, duration_seconds: 240, expected_rules: [service_down]}
   # --- subtle: static thresholds are expected to MISS (some of) these
-  - {key: file_cpu_sustained, node: file-01, kind: cpu-sustained, duration_seconds: 360, subtle: true, params: {target_percent: 60}}
+  # (cpu-sustained adds a ~35% duty-cycle burner on top of the ~32% mean web load (profile normal) => ~65-70% total)
+  - {key: web_cpu_sustained, node: web-01, kind: cpu-sustained, duration_seconds: 360, subtle: true, params: {target_percent: 35}}
   - {key: db_mem_leak, node: db-01, kind: mem-leak, duration_seconds: 480, subtle: true, params: {target_percent: 80}}
   - {key: file_disk_trend, node: file-01, kind: disk-trend, duration_seconds: 480, subtle: true, params: {target_percent: 80}}
   - {key: db_service_flap, node: db-01, kind: service-flap, duration_seconds: 240, subtle: true, params: {down_seconds: 20, up_seconds: 20}}

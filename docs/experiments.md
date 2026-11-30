@@ -62,13 +62,13 @@ ushlab turiladi (responder jarayonni o'ldirgan bo'lsa ham).
 (`cpus: 0.25`, `mem_limit: 64m`). Profil `/run/loadgen/profile` faylidan har soniyada o'qiladi
 (runner yozadi); standart `LOADGEN_PROFILE=normal`. Parametrlar (`loadgen.py: PROFILES`):
 
-| Profil | web rps (o'rtacha) | sinus amplituda / davr | burst | db qps | yuklab olish/min |
-|---|---|---|---|---|---|
-| idle | 0.5 | 0 / 600 s | yo'q | 0.05 | 0.2 |
-| normal | 60 | 0.5 / 900 s | 0.5/min, 8–25 s, ×3 | 0.5 | 3 |
-| busy | 200 | 0.3 / 900 s | 0.5/min, 8–25 s, ×2 | 1.5 | 10 |
+| Profil | `GET /` rps | `GET /report` rps (nginx gzip, ~100 KB) | sinus amplituda / davr | burst | db qps (qator) | yuklab olish/min |
+|---|---|---|---|---|---|---|
+| idle | 0.5 | 0.05 | 0 / 600 s | yo'q | 0.05 (1k–5k) | 0.2 |
+| normal | 22 | 3.3 | 0.5 / 900 s | 0.5/min, 8–25 s, ×2.5 | 0.4 (50k–300k) | 20 |
+| busy | 47 | 7 | 0.3 / 900 s | 0.5/min, 8–25 s, ×1.8 | 1.0 (150k–600k) | 40 |
 
-CPU narxi o'lchovlari: `docs/thesis/07-evaluation-baseline.md` ("Yuklama narxi").
+O'lchangan CPU narxi va node yuklamalari: `docs/thesis/07-evaluation-baseline.md` ("Fon yuklamasi").
 Benign burst'lar 25 s dan oshmaydi: qoidalar `for_seconds ≥ 30–60 s` uzluksiz buzilishni talab qiladi.
 
 ## Natijalar (`report`)

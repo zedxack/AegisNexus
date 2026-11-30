@@ -21,6 +21,8 @@ ENTRYPOINT ["/sbin/tini", "--", "/entrypoint.sh"]
 FROM base AS web
 RUN apk add --no-cache nginx
 COPY testbed/nodes/web/nginx.conf /etc/nginx/nginx.conf
+# ~100 KB of base64 text (compresses poorly => gzip costs real CPU); used by the loadgen /report
+RUN mkdir -p /srv/www && head -c 75000 /dev/urandom | base64 > /srv/www/report.txt
 COPY testbed/nodes/web/agent.yml /etc/aegis-agent/agent.yml
 ENV NODE_SERVICE=nginx
 

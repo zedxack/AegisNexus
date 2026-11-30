@@ -19,6 +19,10 @@ start_service() {
       if [ ! -s "$PGDATA/PG_VERSION" ]; then
         su-exec postgres initdb -D "$PGDATA" --auth=trust >/dev/null
       fi
+      # The loadgen container (Stage 7) queries this server over the isolated testbed network:
+      # allow trust auth from the directly attached subnet only (not from the internet).
+      grep -q '^host all all samenet trust' "$PGDATA/pg_hba.conf" \
+        || echo 'host all all samenet trust' >> "$PGDATA/pg_hba.conf"
       su-exec postgres postgres -D "$PGDATA" -c listen_addresses='*' &
       ;;
     httpd)

@@ -6,6 +6,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
+### Added
+- **Evaluation framework** (ADR 0007): `python -m app.experiments run|resume|report|list` (host-side, drives the
+  testbed through `docker exec`). Plans in `experiments/plans/*.yml` (`baseline.yml` official, `smoke.yml`),
+  modes `detection` (kill switch on) and `full` (responder on, evaluation profile), resumable (state in the DB,
+  `resume RUN_ID`), one runner at a time (advisory lock), isolation wait (no firing alert / open incident on the node),
+  randomised-but-seeded scenario order, simulated operator for L3 approvals (full mode).
+- Migration 0006: ground-truth tables `experiment_runs` and `fault_injections`.
+- Fault catalogue (`app/experiments/injector.py`): stop-service, cpu, mem, disk (obvious); cpu-sustained, mem-leak,
+  disk-trend, service-flap (subtle); `none` (negative, optional forced benign bursts).
+- `loadgen` testbed service (`testbed/loadgen/`): idle / normal / busy profiles, day/night sine + random benign bursts
+  on web-01, periodic queries on db-01, downloads from file-01.
+- Metrics (pure, unit-tested): matching rules, recall (Wilson 95%), MTTD / MTTR (n, mean, median, p95, std, bootstrap
+  95% CI), precision, FP per hour, auto-remediation success rate, skipped actions by reason.
+- `report`: `results.csv`, `summary.md` (Uzbek), PNG charts (matplotlib, dev dependency).
+- `deploy/docker-compose.eval.yml` (evaluation profile: playbook cooldown/rate limit relaxed, Telegram off) -
+  used only by the runner; defaults unchanged. `make experiment`, `make experiment-baseline`, `make experiment-report`.
+- Docs: ADR 0007, `docs/experiments.md`, `docs/thesis/07-evaluation-baseline.md`.
+
 ## [0.6.0] - 2026-11-29
 
 ### Added
