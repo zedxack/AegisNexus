@@ -26,3 +26,4 @@ coverage.xml
 # Experiments: generated eval playbooks (see ADR 0007)
 experiments/.generated/
 experiments/logs/
+experiments/results/smoke-*/

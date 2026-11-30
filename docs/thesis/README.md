@@ -13,6 +13,8 @@ to'qilmaydi. Hali o'lchanmagan narsa "o'lchanmagan" deb yoziladi.
 | `03-static-detection.md` | Statik aniqlash, alert/insident, MTTD | 2-bob (usullar), 3-bob, 4-bob |
 | `04-quality-foundation.md` | Sifat poydevori: CI, tiplar, qayta ishlab chiqarish | 3-bob (muhandislik amaliyoti) |
 | `05-command-channel.md` | Agent buyruq kanali: pull, at-most-once, ikki qavatli allowlist | 2-bob (usullar), 3-bob, 4-bob |
+| `06-playbooks.md` | Playbook engine, risk darajalari, tasdiqlash | 2-bob (usullar), 3-bob |
+| `07-evaluation-baseline.md` | Baholash freymvorki, metrikalar, baseline | 4-bob (eksperimentlar) |
 
 Rejalashtirilgan bob tuzilmasi:
 
