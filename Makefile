@@ -3,7 +3,7 @@ UV = uv run --directory backend
 UV_AGENT = uv run --directory agent
 TESTBED = docker compose -p aegisnexus-testbed --env-file testbed/.env -f deploy/docker-compose.testbed.yml
 
-.PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck
+.PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report
 
 up: deploy/.env
 	$(COMPOSE) up -d --build
@@ -62,3 +62,27 @@ KIND ?= cpu
 SECONDS ?= 60
 fault:
 	./scripts/fault.sh $(NODE) $(KIND) $(SECONDS)
+
+# Experiments (Stage 7, docs/experiments.md). Runs in the BACKGROUND (nohup), log in experiments/logs/.
+#   make experiment PLAN=baseline REPEAT=5 MODE=detection
+#   make experiment-baseline          (detection, then full, one after the other)
+#   make experiment-report RUN=<run id>
+PLAN ?= smoke
+REPEAT ?= 1
+MODE ?= detection
+EXPERIMENTS = cd backend && uv run python -m app.experiments
+experiment:
+	@mkdir -p experiments/logs
+	@log=experiments/logs/$(PLAN)-$(MODE)-$$(date -u +%Y%m%dT%H%M%SZ).log; \
+	nohup setsid sh -c '$(EXPERIMENTS) run --plan $(PLAN) --repeat $(REPEAT) --mode $(MODE)' > $$PWD/$$log 2>&1 & \
+	echo "started in background; follow with: tail -f $$log"
+
+experiment-baseline:
+	@mkdir -p experiments/logs
+	@log=experiments/logs/baseline-both-$$(date -u +%Y%m%dT%H%M%SZ).log; \
+	nohup setsid sh -c '$(EXPERIMENTS) run --plan baseline --repeat 5 --mode detection; $(EXPERIMENTS) run --plan baseline --repeat 5 --mode full' > $$PWD/$$log 2>&1 & \
+	echo "started in background; follow with: tail -f $$log"
+
+RUN ?=
+experiment-report:
+	$(EXPERIMENTS) report $(RUN)
