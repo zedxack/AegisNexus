@@ -51,4 +51,3 @@ MTTD faqat aniqlangan injeksiyalar bo'yicha (n = aniqlanganlar soni); aniqlanmag
 ![mttd_distribution.png](mttd_distribution.png)
 
 ![timeline_example.png](timeline_example.png)
-

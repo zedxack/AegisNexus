@@ -31,11 +31,15 @@ FILE = (os.environ.get("LOADGEN_FILE_HOST", "file-01"), 8080)
 @dataclass(frozen=True)
 class Profile:
     web_rps: float  # mean `GET /` rate at the middle of the day/night cycle
-    report_rps: float  # mean `GET /report` (gzip, CPU-costly on the server) rate, same shape
+    report_rps: (
+        float  # mean `GET /report` (gzip, CPU-costly on the server) rate, same shape
+    )
     amplitude: float  # 0..1 relative swing of the sine
     period_s: float  # compressed "day" length
     burst_per_min: float  # Poisson rate of random bursts
-    burst_s: tuple[float, float]  # burst length range (benign: must stay below the rule windows)
+    burst_s: tuple[
+        float, float
+    ]  # burst length range (benign: must stay below the rule windows)
     burst_mult: float  # rate multiplier while a burst is on
     db_qps: float
     db_rows: tuple[int, int]
@@ -44,7 +48,9 @@ class Profile:
 
 PROFILES: dict[str, Profile] = {
     "idle": Profile(0.5, 0.05, 0.0, 600, 0.0, (5, 10), 1.0, 0.05, (1_000, 5_000), 0.2),
-    "normal": Profile(22, 3.3, 0.5, 900, 0.5, (8, 25), 2.5, 0.4, (50_000, 300_000), 20.0),
+    "normal": Profile(
+        22, 3.3, 0.5, 900, 0.5, (8, 25), 2.5, 0.4, (50_000, 300_000), 20.0
+    ),
     "busy": Profile(47, 7, 0.3, 900, 0.5, (8, 25), 1.8, 1.0, (150_000, 600_000), 40.0),
 }
 
@@ -55,7 +61,14 @@ class State:
         self.profile_name = os.environ.get("LOADGEN_PROFILE", "normal")
         self.burst_until = 0.0
         self.burst_mult = 1.0
-        self.counts = {"web": 0, "web_err": 0, "db": 0, "db_err": 0, "dl": 0, "dl_err": 0}
+        self.counts = {
+            "web": 0,
+            "web_err": 0,
+            "db": 0,
+            "db_err": 0,
+            "dl": 0,
+            "dl_err": 0,
+        }
 
     @property
     def profile(self) -> Profile:
@@ -107,7 +120,9 @@ async def burst_loop(st: State) -> None:
             st.burst_mult = p.burst_mult
 
 
-async def web_worker(st: State, workers: int, path: str = "/", report: bool = False) -> None:
+async def web_worker(
+    st: State, workers: int, path: str = "/", report: bool = False
+) -> None:
     extra = "Accept-Encoding: gzip\r\n" if report else ""
     req = (
         f"GET {path} HTTP/1.1\r\nHost: {WEB[0]}\r\n{extra}Connection: keep-alive\r\n\r\n"
@@ -119,7 +134,9 @@ async def web_worker(st: State, workers: int, path: str = "/", report: bool = Fa
         await asyncio.sleep(random.expovariate(rate / workers) if rate > 0.01 else 1.0)
         try:
             if writer is None or reader is None:
-                reader, writer = await asyncio.wait_for(asyncio.open_connection(*WEB), 3)
+                reader, writer = await asyncio.wait_for(
+                    asyncio.open_connection(*WEB), 3
+                )
             writer.write(req)
             await writer.drain()
             head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 3)
@@ -131,14 +148,19 @@ async def web_worker(st: State, workers: int, path: str = "/", report: bool = Fa
                     chunked = True
             if chunked:  # gzip responses of /report
                 while True:
-                    size = int((await asyncio.wait_for(reader.readuntil(b"\r\n"), 3)).strip(), 16)
-                    await asyncio.wait_for(reader.readexactly(size + 2), 3)  # data + CRLF
+                    size = int(
+                        (await asyncio.wait_for(reader.readuntil(b"\r\n"), 3)).strip(),
+                        16,
+                    )
+                    await asyncio.wait_for(
+                        reader.readexactly(size + 2), 3
+                    )  # data + CRLF
                     if size == 0:
                         break
             elif length:
                 await asyncio.wait_for(reader.readexactly(length), 3)
             st.counts["web"] += 1
-        except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, ValueError):
+        except (TimeoutError, OSError, asyncio.IncompleteReadError, ValueError):
             st.counts["web_err"] += 1
             if writer is not None:
                 with contextlib.suppress(Exception):
@@ -157,14 +179,21 @@ async def db_worker(st: State) -> None:
         try:
             if conn is None or conn.is_closed():
                 conn = await asyncpg.connect(
-                    host=DB[0], port=DB[1], user="loadgen", database="postgres", timeout=3
+                    host=DB[0],
+                    port=DB[1],
+                    user="loadgen",
+                    database="postgres",
+                    timeout=3,
                 )
             n = random.randint(*p.db_rows)
             await asyncio.wait_for(
-                conn.fetchval("SELECT count(*) + sum(g) FROM generate_series(1, $1) g", n), 10
+                conn.fetchval(
+                    "SELECT count(*) + sum(g) FROM generate_series(1, $1) g", n
+                ),
+                10,
             )
             st.counts["db"] += 1
-        except Exception:
+        except Exception:  # noqa: BLE001 - a load generator must survive any target failure
             st.counts["db_err"] += 1
             if conn is not None:
                 with contextlib.suppress(Exception):
@@ -177,7 +206,9 @@ async def download_worker(st: State) -> None:
     req = f"GET /sample.bin HTTP/1.0\r\nHost: {FILE[0]}\r\n\r\n".encode()
     while True:
         p = st.profile
-        await asyncio.sleep(random.expovariate(p.dl_per_min / 60) if p.dl_per_min > 0 else 1.0)
+        await asyncio.sleep(
+            random.expovariate(p.dl_per_min / 60) if p.dl_per_min > 0 else 1.0
+        )
         try:
             reader, writer = await asyncio.wait_for(asyncio.open_connection(*FILE), 3)
             writer.write(req)
@@ -186,7 +217,7 @@ async def download_worker(st: State) -> None:
                 pass
             writer.close()
             st.counts["dl"] += 1
-        except (OSError, asyncio.TimeoutError):
+        except (TimeoutError, OSError):
             st.counts["dl_err"] += 1
             await asyncio.sleep(1)
 
@@ -206,7 +237,9 @@ async def main() -> None:
     CONTROL_DIR.mkdir(parents=True, exist_ok=True)
     st = State()
     if st.profile_name not in PROFILES:
-        raise SystemExit(f"unknown LOADGEN_PROFILE {st.profile_name!r}; one of {sorted(PROFILES)}")
+        raise SystemExit(
+            f"unknown LOADGEN_PROFILE {st.profile_name!r}; one of {sorted(PROFILES)}"
+        )
     workers = 4
     print(f"loadgen start, profile={st.profile_name}", flush=True)
     await asyncio.gather(

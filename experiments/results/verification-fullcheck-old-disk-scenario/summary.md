@@ -63,4 +63,3 @@ MTTR = oxirgi mos alertning `resolved_at` − `injected_at`, faqat nosozlik hali
 ![mttd_distribution.png](mttd_distribution.png)
 
 ![timeline_example.png](timeline_example.png)
-
