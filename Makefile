@@ -70,7 +70,10 @@ fault:
 PLAN ?= smoke
 REPEAT ?= 1
 MODE ?= detection
-EXPERIMENTS = cd backend && uv run python -m app.experiments
+# Keep the laptop awake while an experiment runs (a suspend invalidates the running injection;
+# the runner also detects it and re-queues, but sleeping wastes hours).
+INHIBIT := $(shell command -v systemd-inhibit >/dev/null 2>&1 && echo systemd-inhibit --what=sleep:idle:handle-lid-switch --who=aegisnexus --why=experiment)
+EXPERIMENTS = $(INHIBIT) uv run --directory backend python -m app.experiments
 experiment:
 	@mkdir -p experiments/logs
 	@log=experiments/logs/$(PLAN)-$(MODE)-$$(date -u +%Y%m%dT%H%M%SZ).log; \

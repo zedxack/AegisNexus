@@ -43,6 +43,16 @@ cleared_at, expected_rules, status)`.
 * `status`: `pending → running → done | failed | aborted`. `aborted` (runner qulagan/to'xtatilgan
   injeksiya) hisobotda **chiqarib tashlanadi**: uning oynasidagi alertlar na TP, na FP.
 
+### Nosozlik stsenariylarining ta'rifi (muhim qarorlar)
+* `disk` — `/data` (32 MB tmpfs) `aegis-fault.log` fayli bilan 100% to'ldiriladi va fayl `mtime` i 2 soat
+  orqaga suriladi (to'planib qolgan eski log). Sabab: `cleanup_old_logs` faqat 60 daqiqadan eski `*.log`
+  ni o'chiradi; yangi to'lib borayotgan faylni o'chirmaslik — **ataylab** xavfsizlik qarori, shuning
+  uchun "faol log to'lishi" bu playbook bilan tuzatilmaydi (alohida kuzatuv, tezis 07).
+* cpu/mem/disk playbook'lari faqat `web` roli uchun (`applies_to_roles`), shuning uchun tuzatish
+  o'lchanadigan stsenariylar `web-01` da; `service.restart` har node uchun mavjud.
+* Obvious L3 stsenariylari (cpu, mem) 360 s: aniqlash (~85 s) + operator (60 s) + amal + alert yopilishi
+  (60 s) ≈ 220 s o'lchandi; qisqa davomiylik tuzatilgan holatni "tiklanmadi" deb noto'g'ri belgilardi.
+
 ## 4. Moslashtirish qoidalari
 
 `tol` = `tolerance_seconds` (plan; baseline: 60 s).
@@ -75,6 +85,7 @@ Belgilar: `D` — aniqlangan injeksiyalar, `N_f` — nosozlik (negativ emas) inj
 | MTTR (full rejim) | `max(a.resolved_at : a mos) − injected_at`, faqat `auto_resolved` injeksiyalar uchun |
 | `auto_resolved` | barcha mos alertlar `resolved_at ≤ scheduled_end` bilan yopilgan, ya'ni nosozlik hali **faol** vaqtda tizim holatni tikladi (injector tozalagani uchun emas) |
 | Avto-tuzatish muvaffaqiyati | `|auto_resolved| / |D|` (full rejim); alohida: amallar bo'yicha `succeeded / (bajarilgan, ya'ni skipped emas)` |
+| Bajarilgan amal | faqat **tuzatuvchi** playbook'lar (kamida bitta qadam `diagnostics.collect` dan boshqa); `collect_diagnostics` hech narsani tuzata olmagani uchun hisobga olinmaydi |
 | Xavfsizlik chegarasi bilan o'tkazilgan amallar | mos alertlarga bog'langan `actions` ning `status = skipped` sababi bo'yicha soni (`kill_switch`, `cooldown`, `rate_limit`, `circuit_breaker`, …) |
 
 MTTR alert `resolved_at` ga tayanadi, bu qoidaning `clear_for_seconds` (30–60 s) kechikishini ham
@@ -101,9 +112,13 @@ Har bir injeksiyadan oldin runner:
 3. Circuit breaker (`auto_remediation_paused`) ishga tushgan bo'lsa, qayd etib, tiklaydi
    (aks holda keyingi stsenariylar "responder o'chiq" holatda o'lchanardi).
 
-Stsenariylar tartibi har takrorlashda **tasodifiy** (seed = `run nomi + repetition`, config'da
+Stsenariylar tartibi har takrorlashda **tasodifiy** (seed = reja sha256 + repetition, config'da
 saqlanadi): doimiy tartib tizimli xatoga (oldingi stsenariyning qoldiq ta'siri) olib kelmasligi uchun.
-Tartib ham DB'da (`seq`) — qayta tiklashda aynan shu tartib.
+Cheklov: ketma-ket ikki injeksiya imkon qadar **bir xil node'da bo'lmaydi** (takrorlashlar chegarasida ham),
+shunda bir node'ning insidenti (~5 daqiqada yopiladi) boshqa node'dagi stsenariy davomida yopiladi va
+izolyatsiya kutishi run'ni cho'zmaydi. Izolyatsiya baribir **node bo'yicha** (faqat o'sha node'dagi
+alert/insident hisobga olinadi); nosozliklar bir vaqtda emas, ketma-ket bajariladi. Tartib ham
+DB'da (`seq`) — qayta tiklashda aynan shu tartib.
 
 ## 7. Shovqin modeli (fon yuklamasi)
 
@@ -133,10 +148,12 @@ static.yml` sha256, `deploy/playbooks/*.yml` sha256 (asl va eval-profil), detekt
 (`static`: qoidalar sha; `adaptive/ml/forecast`: hali yo'q), git commit (+ dirty belgisi),
 `app_version`, loadgen profili, sinxron soat manbai.
 
-**Eval-profil (faqat eksperiment uchun).** Full rejimda runner `deploy/playbooks/*.yml` dan
+**Eval-profil (faqat eksperiment uchun).** Ikkala rejimda runner `deploy/playbooks/*.yml` dan
 `experiments/.generated/playbooks/` ni hosil qiladi: faqat `cooldown_seconds → 0` va
 `max_runs_per_hour → 100` almashtiriladi (boshqa hech narsa, xavf darajasi ham emas), responder
-`deploy/docker-compose.eval.yml` bilan shu katalogni o'qiydi. Asl fayllar va standart qiymatlar
+`deploy/docker-compose.eval.yml` bilan shu katalogni o'qiydi; shu faylda analyzer va responder uchun
+**Telegram o'chiriladi** (yuzlab eksperiment alertlari haqiqiy chatni to'ldirmasligi uchun; L3 tasdig'i
+quyidagi simulyatsiya qilingan operator orqali). Asl fayllar va standart qiymatlar
 **o'zgarmaydi**; run tugagach responder standart konfiguratsiyaga qaytariladi. Sabab: bir xil
 node'da ketma-ket takrorlashlar 120–600 s cooldown/soatiga 2–3 limitga urilib, o'lchovni
 "xavfsizlik chegarasi" shovqiniga aylantirardi. (Chegaralarning o'zi alohida o'lchanadi: Stage 6

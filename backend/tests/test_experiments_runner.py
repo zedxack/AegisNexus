@@ -168,3 +168,26 @@ async def test_isolation_waits_for_alert_and_incident(engine: AsyncEngine, tmp_p
         await conn.execute(text("UPDATE incidents SET status = 'open'"))
     with pytest.raises(runner.RunnerError, match="isolation timeout"):
         await runner.wait_until_clean(engine, plan, "web-01", poll=0.05)
+
+
+async def test_suspend_aborts_and_requeues_injection(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A wall-clock jump (laptop suspend) during an injection aborts it; it is re-queued and the
+    run still completes. The jump is SIMULATED by shifting the clock the watchdog reads."""
+    from datetime import UTC, datetime, timedelta
+
+    t0 = asyncio.get_running_loop().time()
+
+    def jumping_wall() -> datetime:
+        jumped = asyncio.get_running_loop().time() - t0 > 0.3
+        return datetime.now(UTC) + (timedelta(seconds=600) if jumped else timedelta(0))
+
+    monkeypatch.setattr(runner, "_wall", jumping_wall)
+    monkeypatch.setattr(runner, "WATCHDOG_PERIOD", 0.1)
+    env = SimulatedEnvironment(hold=1.0)
+    run_id, code = await runner.run_plan(engine, env, write_plan(tmp_path), "detection", 1)
+    assert code == 0
+    counts = await runner.progress(engine, run_id)
+    assert counts == {"done": 3, "aborted": 1}  # first attempt aborted, then re-queued and done
+    assert len(env.calls) == 4

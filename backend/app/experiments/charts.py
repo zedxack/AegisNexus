@@ -74,7 +74,7 @@ def chart_mttd(rep: Report, path: Path) -> None:
     for y, s in enumerate(sc):
         vals = by.get(s.key, [])
         if vals:
-            bp = ax.boxplot([vals], positions=[y], vert=False, widths=0.5, showfliers=False,
+            bp = ax.boxplot([vals], positions=[y], orientation="horizontal", widths=0.5, showfliers=False,
                             patch_artist=True, manage_ticks=False)  # fmt: skip
             for b in bp["boxes"]:
                 b.set(facecolor="none", edgecolor=_color(s))

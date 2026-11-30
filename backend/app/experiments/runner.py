@@ -29,6 +29,7 @@ from app.responder.approvals import decide
 
 log = logging.getLogger("aegisnexus.experiments")
 
+WATCHDOG_PERIOD = 5.0
 EXPERIMENT_LOCK_KEY = 0x41656769734E7A  # one per process kind (analyzer ..4E78, responder ..4E79)
 OPEN_INCIDENT = ("open", "acknowledged", "mitigating")
 
@@ -392,6 +393,7 @@ async def execute_injection(
     try:
         await env.inject(sc)
     except asyncio.CancelledError:
+        error = "cancelled"  # signal / suspend watchdog: the row becomes `failed`, resume re-queues
         raise
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
@@ -414,6 +416,94 @@ async def execute_injection(
         raise RunnerError(f"injection {sc.key} failed: {error}")
 
 
+# ---------------------------------------------------------------------------- suspend watchdog
+
+
+class SuspendDetected(RunnerError):
+    pass
+
+
+def _wall() -> datetime:  # indirection so that tests can simulate a wall-clock jump
+    return datetime.now(UTC)
+
+
+async def suspend_watchdog(period: float | None = None, threshold: float = 20.0) -> None:
+    """Raises SuspendDetected when the machine slept: CLOCK_MONOTONIC does not advance during
+    suspend on Linux while the wall clock does. An injection that spans a suspend is invalid
+    (rules/agents saw a gap), so it is aborted and re-queued (ADR 0007 section 11)."""
+    loop = asyncio.get_running_loop()
+    last_mono, last_wall = loop.time(), _wall()
+    while True:
+        await asyncio.sleep(WATCHDOG_PERIOD if period is None else period)
+        mono, wall = loop.time(), _wall()
+        skew = (wall - last_wall).total_seconds() - (mono - last_mono)
+        if skew > threshold:
+            raise SuspendDetected(f"system suspended (~{skew:.0f}s wall-clock jump)")
+        last_mono, last_wall = mono, wall
+
+
+async def run_guarded(coro: Any) -> None:
+    """Run `coro` (one injection) under the suspend watchdog."""
+    work = asyncio.ensure_future(coro)
+    dog = asyncio.create_task(suspend_watchdog())
+    try:
+        await asyncio.wait({work, dog}, return_when=asyncio.FIRST_COMPLETED)
+    except asyncio.CancelledError:
+        work.cancel()
+        dog.cancel()
+        raise
+    if work.done():
+        dog.cancel()
+        work.result()  # re-raises the injection's own error
+        return
+    work.cancel()  # the watchdog fired
+    try:
+        await work
+    except (asyncio.CancelledError, RunnerError):
+        pass
+    dog.result()  # raises SuspendDetected
+
+
+async def requeue_aborted(
+    engine: AsyncEngine, run_id: UUID, statuses: tuple[str, ...]
+) -> list[str]:
+    """Mark unfinished injections (`statuses`) `aborted` and append each as a NEW pending row
+    (new seq) so every (scenario, repetition) is eventually measured. Returns the nodes touched."""
+    async with engine.begin() as conn:
+        stale = (
+            await conn.execute(
+                text(
+                    "UPDATE fault_injections SET status = 'aborted', "
+                    "cleared_at = COALESCE(cleared_at, now()), "
+                    "error = COALESCE(error, 'aborted and re-queued') "
+                    "WHERE run_id = :r AND status = ANY(:st) "
+                    "RETURNING scenario_key, repetition, node, kind, params, subtle, "
+                    "duration_seconds, expected_rules"
+                ),
+                {"r": run_id, "st": list(statuses)},
+            )
+        ).all()
+        seq = await conn.scalar(
+            text("SELECT COALESCE(max(seq), 0) FROM fault_injections WHERE run_id = :r"),
+            {"r": run_id},
+        )
+        for st in stale:
+            seq += 1
+            await conn.execute(
+                text(
+                    "INSERT INTO fault_injections (run_id, seq, scenario_key, repetition, node, "
+                    "kind, params, subtle, duration_seconds, expected_rules) VALUES (:r, :q, :k, "
+                    ":rep, :node, :kind, CAST(:p AS jsonb), :sub, :d, :exp)"
+                ),
+                {
+                    "r": run_id, "q": seq, "k": st.scenario_key, "rep": st.repetition,
+                    "node": st.node, "kind": st.kind, "p": json.dumps(st.params),
+                    "sub": st.subtle, "d": st.duration_seconds, "exp": st.expected_rules,
+                },
+            )  # fmt: skip
+    return [st.node for st in stale]
+
+
 # ---------------------------------------------------------------------------- run / resume
 
 
@@ -427,7 +517,13 @@ async def _loop(engine: AsyncEngine, env: Environment, run_id: UUID) -> None:
     mode: str = row.mode
     plan = plan_from_text(row.config["plan_text"])
     while (p := await next_pending(engine, run_id)) is not None:
-        await execute_injection(engine, env, plan, mode, p)
+        try:
+            await run_guarded(execute_injection(engine, env, plan, mode, p))
+        except SuspendDetected as e:
+            log.warning("[%d] %s: %s - injection aborted and re-queued", p.seq, p.scenario_key, e)
+            for node in await requeue_aborted(engine, run_id, ("running", "failed")):
+                await env.cleanup(node)
+            await asyncio.sleep(plan.settle_seconds)  # let the agents/analyzer catch up
         counts = await progress(engine, run_id)
         log.info("progress: %s", counts)
     # Let the last alerts/incidents settle so that late alerts are attributed correctly.
@@ -502,41 +598,10 @@ async def resume_run(engine: AsyncEngine, env: Environment, run_id: UUID) -> int
         log.error("another experiment runner holds the lock; exiting")
         return 3
     await lock_probe.close()  # _guarded takes it again; this was only a fast pre-check
-    async with engine.begin() as conn:
-        stale = (
-            await conn.execute(
-                text(
-                    "UPDATE fault_injections SET status = 'aborted', "
-                    "cleared_at = COALESCE(cleared_at, now()), "
-                    "error = COALESCE(error, 'aborted by resume') "
-                    "WHERE run_id = :r AND status IN ('running', 'failed') "
-                    "RETURNING scenario_key, repetition, node, kind, params, subtle, "
-                    "duration_seconds, expected_rules"
-                ),
-                {"r": run_id},
-            )
-        ).all()
-        seq = await conn.scalar(
-            text("SELECT COALESCE(max(seq), 0) FROM fault_injections WHERE run_id = :r"),
-            {"r": run_id},
-        )
-        for s in stale:  # re-queue each aborted injection as a NEW pending row (ADR 0007 s.11)
-            seq += 1
-            await conn.execute(
-                text(
-                    "INSERT INTO fault_injections (run_id, seq, scenario_key, repetition, node, "
-                    "kind, params, subtle, duration_seconds, expected_rules) VALUES (:r, :q, :k, "
-                    ":rep, :node, :kind, CAST(:p AS jsonb), :sub, :d, :exp)"
-                ),
-                {
-                    "r": run_id, "q": seq, "k": s.scenario_key, "rep": s.repetition,
-                    "node": s.node, "kind": s.kind, "p": json.dumps(s.params), "sub": s.subtle,
-                    "d": s.duration_seconds, "exp": s.expected_rules,
-                },
-            )  # fmt: skip
-    if stale:
-        log.warning("resume: %d unfinished injection(s) marked aborted and re-queued", len(stale))
-    for node in {s.node for s in stale}:
+    nodes = await requeue_aborted(engine, run_id, ("running", "failed"))
+    if nodes:
+        log.warning("resume: %d unfinished injection(s) marked aborted and re-queued", len(nodes))
+    for node in set(nodes):
         await env.cleanup(node)
     return await _guarded(engine, env, run_id, plan, row.mode)
 
