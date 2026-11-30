@@ -147,12 +147,20 @@ def match(
     tolerance: timedelta,
     run_start: datetime,
     run_end: datetime,
-    aborted_windows: Sequence[tuple[datetime, datetime]] = (),
+    aborted_windows: Sequence[tuple[datetime, datetime, str | None]] = (),
 ) -> MatchOutcome:
     """Apply rules 1-5. `alerts` may contain anything; only those started in
-    [run_start, run_end] and outside aborted windows are evaluated."""
+    [run_start, run_end] and outside aborted windows (per node; node None = all nodes)
+    are evaluated."""
     in_run = [a for a in alerts if run_start <= a.started_at <= run_end]
-    excluded = [a for a in in_run if any(lo <= a.started_at <= hi for lo, hi in aborted_windows)]
+    excluded = [
+        a
+        for a in in_run
+        if any(
+            lo <= a.started_at <= hi and (node is None or node == a.node)
+            for lo, hi, node in aborted_windows
+        )
+    ]
     excluded_ids = {a.id for a in excluded}
     evaluated = [a for a in in_run if a.id not in excluded_ids]
 

@@ -86,7 +86,7 @@ def test_alerts_outside_run_and_inside_aborted_windows_are_excluded() -> None:
     i = inj("a", "web-01", 100, 150)
     before = alert("web-01", -500)  # before the run
     in_aborted = alert("db-01", 700)
-    out = run([i], [before, in_aborted, alert("web-01", 170)], aborted=[(s(600), s(800))])
+    out = run([i], [before, in_aborted, alert("web-01", 170)], aborted=[(s(600), s(800), "db-01")])
     assert len(out.true_positive_alerts) == 1
     assert not out.false_positives
     assert [a.id for a in out.excluded_alerts] == [in_aborted.id]
@@ -137,3 +137,14 @@ def test_hours_between() -> None:
     assert m.hours_between(s(0), s(7200), [(s(0), s(1800)), (s(7000), s(9000))]) == pytest.approx(
         (7200 - 1800 - 200) / 3600
     )
+
+
+def test_aborted_window_is_node_specific_and_extended_by_tolerance() -> None:
+    i = inj("a", "web-01", 100, 150)
+    late_same_node = alert("db-01", 830)  # aborted db-01 window [600, 800 + 60 tolerance]
+    other_node = alert("web-01", 700)  # same time, different node: still evaluated (FP)
+    out = run([i], [late_same_node, other_node], aborted=[(s(600), s(860), "db-01")])
+    assert [a.id for a in out.excluded_alerts] == [late_same_node.id]
+    assert [a.id for a in out.false_positives] == [other_node.id]
+    gap = run([i], [other_node], aborted=[(s(600), s(800), None)])  # runner-down gap: all nodes
+    assert not gap.false_positives and len(gap.excluded_alerts) == 1

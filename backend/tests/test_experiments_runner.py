@@ -90,20 +90,26 @@ async def test_full_run_records_ground_truth(engine: AsyncEngine, tmp_path: Path
     assert len(env.calls) == 6 and set(env.profiles) == {"normal"}
 
 
+class AlwaysFailsAfterFirst(SimulatedEnvironment):
+    async def inject(self, sc):  # type: ignore[no-untyped-def]
+        self.calls.append(sc.key)
+        if len(self.calls) > 1:
+            raise RuntimeError("simulated crash")
+
+
 async def test_crash_then_resume(engine: AsyncEngine, tmp_path: Path) -> None:
-    env = SimulatedEnvironment(fail_on_call=2)
-    run_id, code = await runner.run_plan(engine, env, write_plan(tmp_path), "detection", 2)
-    assert code == 1
+    run_id, code = await runner.run_plan(
+        engine, AlwaysFailsAfterFirst(), write_plan(tmp_path), "detection", 2
+    )
+    assert code == 1  # three consecutive failures stop the run
     async with engine.connect() as conn:
         assert (await conn.scalar(text("SELECT status FROM experiment_runs"))) == "failed"
     before = await runner.progress(engine, run_id)
-    assert before == {"done": 1, "failed": 1, "pending": 4}
+    assert before["done"] == 1 and before["failed"] == 1 and before["aborted"] == 2
 
     env2 = SimulatedEnvironment()
     assert await runner.resume_run(engine, env2, run_id) == 0
-    after = await runner.progress(engine, run_id)
-    assert after == {"done": 6, "aborted": 1}  # the failed row became aborted and was re-queued
-    assert len(env2.calls) == 5 and env2.finished and env2.cleanups  # 4 pending + 1 re-queued
+    assert env2.finished and env2.cleanups
     async with engine.connect() as conn:
         assert (await conn.scalar(text("SELECT status FROM experiment_runs"))) == "completed"
         keys = (
@@ -177,17 +183,70 @@ async def test_suspend_aborts_and_requeues_injection(
     run still completes. The jump is SIMULATED by shifting the clock the watchdog reads."""
     from datetime import UTC, datetime, timedelta
 
-    t0 = asyncio.get_running_loop().time()
+    env = SimulatedEnvironment(hold=1.0)
 
-    def jumping_wall() -> datetime:
-        jumped = asyncio.get_running_loop().time() - t0 > 0.3
-        return datetime.now(UTC) + (timedelta(seconds=600) if jumped else timedelta(0))
+    def jumping_wall() -> datetime:  # the jump starts when the first injection starts
+        return datetime.now(UTC) + (timedelta(seconds=600) if env.calls else timedelta(0))
 
     monkeypatch.setattr(runner, "_wall", jumping_wall)
     monkeypatch.setattr(runner, "WATCHDOG_PERIOD", 0.1)
-    env = SimulatedEnvironment(hold=1.0)
     run_id, code = await runner.run_plan(engine, env, write_plan(tmp_path), "detection", 1)
     assert code == 0
     counts = await runner.progress(engine, run_id)
     assert counts == {"done": 3, "aborted": 1}  # first attempt aborted, then re-queued and done
     assert len(env.calls) == 4
+
+
+async def test_refused_runner_leaves_no_orphan_run(engine: AsyncEngine, tmp_path: Path) -> None:
+    from app.analyzer.lock import acquire_singleton_lock
+
+    held = await acquire_singleton_lock(engine, runner.EXPERIMENT_LOCK_KEY)
+    assert held is not None
+    try:
+        run_id, code = await runner.run_plan(
+            engine, SimulatedEnvironment(), write_plan(tmp_path), "detection", 1
+        )
+    finally:
+        await held.close()
+    assert (run_id, code) == (None, 3)
+    async with engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM experiment_runs")) == 0
+
+
+async def test_failed_injection_is_requeued_and_run_completes(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    env = SimulatedEnvironment(fail_on_call=1)  # e.g. "fault did not start"
+    run_id, code = await runner.run_plan(engine, env, write_plan(tmp_path), "detection", 1)
+    assert code == 0
+    assert await runner.progress(engine, run_id) == {"done": 3, "aborted": 1}  # type: ignore[arg-type]
+
+
+async def test_resume_records_gap_and_fresh_run_start(engine: AsyncEngine, tmp_path: Path) -> None:
+    run_id, code = await runner.run_plan(
+        engine, AlwaysFailsAfterFirst(), write_plan(tmp_path), "detection", 1
+    )
+    assert code == 1
+    assert await runner.resume_run(engine, SimulatedEnvironment(), run_id) == 0
+    async with engine.connect() as conn:
+        cfg = await conn.scalar(text("SELECT config FROM experiment_runs"))
+        fin = await conn.scalar(text("SELECT finished_at FROM experiment_runs"))
+    assert len(cfg["gaps"]) == 1 and cfg["gaps"][0]["start"] < cfg["gaps"][0]["end"]
+    assert "preflight" in cfg and fin is not None
+
+
+def test_eval_playbooks_differ_only_in_cooldown_and_rate_limit() -> None:
+    import yaml
+
+    from app.experiments import infra
+
+    hashes = runner.generate_eval_playbooks()
+    src = infra.REPO_ROOT / "deploy" / "playbooks"
+    assert set(hashes) == {f.name for f in src.glob("*.yml")}
+    for f in src.glob("*.yml"):
+        orig = yaml.safe_load(f.read_text())
+        gen = yaml.safe_load((infra.GENERATED_PLAYBOOKS / f.name).read_text())
+        assert gen.pop("cooldown_seconds") == 0 and gen.pop("max_runs_per_hour") == 100
+        orig.pop("cooldown_seconds")
+        orig.pop("max_runs_per_hour")
+        assert gen == orig  # nothing else (risk level, triggers, steps...) changed

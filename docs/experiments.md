@@ -26,6 +26,15 @@ Bir vaqtda faqat bitta runner (advisory lock; ikkinchisi `exit 3`). `SIGINT/SIGT
 `interrupted` bo'ladi, `resume` bilan davom ettiriladi (tugallanmagan injeksiya `aborted`
 deb belgilanadi va qaytadan navbatga qo'yiladi; node tozalanadi).
 
+## Avariyadan keyin tiklash
+Runner qattiq o'ldirilsa (SIGKILL, elektr uzilishi) analyzer/responder eval-profilda qolishi mumkin
+(Telegram o'chiq, cooldown 0, kill switch o'zgargan). Standart holatga qaytarish:
+```bash
+docker compose --env-file .env -f deploy/docker-compose.yml up -d --no-deps --force-recreate analyzer responder
+```
+Keyin `resume <RUN_ID>` (u eval-profilni qayta qo'llaydi). Noutbuk uxlab qolmasligi uchun
+`make experiment*` `systemd-inhibit` ostida ishlaydi (o'rnatilmagan bo'lsa — qo'lda uyquni o'chiring).
+
 ## Rejimlar
 * `detection` — responder konteyneri `AUTOREMEDIATION_ENABLED=false` bilan qayta yaratiladi.
 * `full` — responder yoqilgan va **eval-profil** playbook'lari (`experiments/.generated/playbooks/`,

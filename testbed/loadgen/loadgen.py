@@ -157,7 +157,7 @@ async def db_worker(st: State) -> None:
         try:
             if conn is None or conn.is_closed():
                 conn = await asyncpg.connect(
-                    host=DB[0], port=DB[1], user="postgres", database="postgres", timeout=3
+                    host=DB[0], port=DB[1], user="loadgen", database="postgres", timeout=3
                 )
             n = random.randint(*p.db_rows)
             await asyncio.wait_for(

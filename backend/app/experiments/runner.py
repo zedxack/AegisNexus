@@ -30,6 +30,7 @@ from app.responder.approvals import decide
 log = logging.getLogger("aegisnexus.experiments")
 
 WATCHDOG_PERIOD = 5.0
+MAX_CONSECUTIVE_FAILURES = 3
 EXPERIMENT_LOCK_KEY = 0x41656769734E7A  # one per process kind (analyzer ..4E78, responder ..4E79)
 OPEN_INCIDENT = ("open", "acknowledged", "mitigating")
 
@@ -516,14 +517,22 @@ async def _loop(engine: AsyncEngine, env: Environment, run_id: UUID) -> None:
         ).one()
     mode: str = row.mode
     plan = plan_from_text(row.config["plan_text"])
+    failures = 0
     while (p := await next_pending(engine, run_id)) is not None:
         try:
             await run_guarded(execute_injection(engine, env, plan, mode, p))
-        except SuspendDetected as e:
-            log.warning("[%d] %s: %s - injection aborted and re-queued", p.seq, p.scenario_key, e)
+        except (SuspendDetected, RunnerError) as e:
+            # An invalid injection (suspend, fault did not start, ...) is aborted and re-queued;
+            # three failures in a row mean something is really broken => stop the run.
+            failures += 1
+            if failures >= MAX_CONSECUTIVE_FAILURES:
+                raise
+            log.warning("[%d] %s: %s - aborted and re-queued", p.seq, p.scenario_key, e)
             for node in await requeue_aborted(engine, run_id, ("running", "failed")):
                 await env.cleanup(node)
             await asyncio.sleep(plan.settle_seconds)  # let the agents/analyzer catch up
+        else:
+            failures = 0
         counts = await progress(engine, run_id)
         log.info("progress: %s", counts)
     # Let the last alerts/incidents settle so that late alerts are attributed correctly.
@@ -542,15 +551,61 @@ async def _set_status(engine: AsyncEngine, run_id: UUID, status: str, note: str 
         )
 
 
+async def _mark_window_start(engine: AsyncEngine, run_id: UUID) -> None:
+    """After the preflight (analyzer/responder were recreated): a fresh run starts measuring NOW;
+    a resumed run records the outage gap [last activity, now] as an excluded window so that
+    alerts and hours of the gap do not skew FP / FP-per-hour (reviewer finding)."""
+    async with engine.begin() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT r.finished_at, (SELECT max(COALESCE(f.cleared_at, f.injected_at)) "
+                    "FROM fault_injections f WHERE f.run_id = r.id) AS last_activity, "
+                    "EXISTS (SELECT 1 FROM fault_injections f WHERE f.run_id = r.id "
+                    "AND f.injected_at IS NOT NULL) AS started "
+                    "FROM experiment_runs r WHERE r.id = :r"
+                ),
+                {"r": run_id},
+            )
+        ).one()
+        now = datetime.now(UTC)
+        if not row.started:
+            await conn.execute(
+                text("UPDATE experiment_runs SET started_at = :n WHERE id = :r"),
+                {"n": now, "r": run_id},
+            )
+            return
+        gap_start = row.finished_at or row.last_activity
+        if gap_start is not None:
+            gap = json.dumps([{"start": gap_start.isoformat(), "end": now.isoformat()}])
+            await conn.execute(
+                text(
+                    "UPDATE experiment_runs SET config = jsonb_set(config, '{gaps}', "
+                    "COALESCE(config->'gaps', '[]'::jsonb) || CAST(:g AS jsonb)) WHERE id = :r"
+                ),
+                {"g": gap, "r": run_id},
+            )
+
+
 async def _guarded(
-    engine: AsyncEngine, env: Environment, run_id: UUID, plan: Plan, mode: str
+    engine: AsyncEngine,
+    env: Environment,
+    run_id: UUID,
+    plan: Plan,
+    mode: str,
+    lock: AsyncConnection,
 ) -> int:
-    lock = await acquire_singleton_lock(engine, EXPERIMENT_LOCK_KEY)
-    if lock is None:
-        log.error("another experiment runner holds the lock; exiting")
-        return 3
+    """Runs the plan while holding the advisory lock `lock` (closed here)."""
     try:
-        await env.preflight(plan, mode)
+        pre = await env.preflight(plan, mode)
+        async with engine.begin() as conn:  # ADR 0007 section 9: store what preflight verified
+            await conn.execute(
+                text(
+                    "UPDATE experiment_runs SET config = config || CAST(:c AS jsonb) WHERE id = :r"
+                ),
+                {"c": json.dumps({"preflight": pre}), "r": run_id},
+            )
+        await _mark_window_start(engine, run_id)
         await _set_status(engine, run_id, "running", None)
         await _loop(engine, env, run_id)
         await _set_status(engine, run_id, "completed", None)
@@ -573,13 +628,16 @@ async def _guarded(
 async def run_plan(
     engine: AsyncEngine, env: Environment, plan_path: Path, mode: str, repeat: int,
     notes: str | None = None,
-) -> tuple[UUID, int]:  # fmt: skip
+) -> tuple[UUID | None, int]:  # fmt: skip
     plan, raw, sha = load_plan(plan_path)
-    # Acquire the lock FIRST for a clear message, then create the run in the same process.
+    lock = await acquire_singleton_lock(engine, EXPERIMENT_LOCK_KEY)  # FIRST: no orphan rows
+    if lock is None:
+        log.error("another experiment runner holds the lock; exiting")
+        return None, 3
     config = build_config(plan, raw, sha, mode, get_settings(), {})
     run_id = await create_run(engine, plan, mode, raw, sha, config, repeat, notes)
     log.info("run %s created: plan=%s mode=%s repeat=%d", run_id, plan.name, mode, repeat)
-    return run_id, await _guarded(engine, env, run_id, plan, mode)
+    return run_id, await _guarded(engine, env, run_id, plan, mode, lock)
 
 
 async def resume_run(engine: AsyncEngine, env: Environment, run_id: UUID) -> int:
@@ -593,17 +651,20 @@ async def resume_run(engine: AsyncEngine, env: Environment, run_id: UUID) -> int
     if row is None:
         raise RunnerError(f"run {run_id} not found")
     plan = plan_from_text(row.config["plan_text"])
-    lock_probe = await acquire_singleton_lock(engine, EXPERIMENT_LOCK_KEY)
-    if lock_probe is None:
+    lock = await acquire_singleton_lock(engine, EXPERIMENT_LOCK_KEY)  # held for the whole resume
+    if lock is None:
         log.error("another experiment runner holds the lock; exiting")
         return 3
-    await lock_probe.close()  # _guarded takes it again; this was only a fast pre-check
-    nodes = await requeue_aborted(engine, run_id, ("running", "failed"))
-    if nodes:
-        log.warning("resume: %d unfinished injection(s) marked aborted and re-queued", len(nodes))
-    for node in set(nodes):
-        await env.cleanup(node)
-    return await _guarded(engine, env, run_id, plan, row.mode)
+    try:
+        nodes = await requeue_aborted(engine, run_id, ("running", "failed"))
+        if nodes:
+            log.warning("resume: %d unfinished injection(s) re-queued (aborted)", len(nodes))
+        for node in set(nodes):
+            await env.cleanup(node)
+    except BaseException:
+        await lock.close()
+        raise
+    return await _guarded(engine, env, run_id, plan, row.mode, lock)
 
 
 def timedelta_s(seconds: float) -> timedelta:

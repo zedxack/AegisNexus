@@ -40,8 +40,12 @@ cleared_at, expected_rules, status)`.
   qo'shimcha ustun (`expected_rule_hit`) sifatida hisobotda.
 * **Negativ** stsenariy — `kind = none` (nosozlik yo'q, faqat yuklama). Bunday injeksiya "haqiqat
   yo'q" deb hisoblanadi: uning oynasidagi har qanday alert — false positive.
-* `status`: `pending → running → done | failed | aborted`. `aborted` (runner qulagan/to'xtatilgan
-  injeksiya) hisobotda **chiqarib tashlanadi**: uning oynasidagi alertlar na TP, na FP.
+* `status`: `pending → running → done | failed | aborted`. `aborted` (runner qulagan/to'xtatilgan yoki
+  bekor qilingan injeksiya) hisobotda **chiqarib tashlanadi**: uning **node'idagi** `[injected_at,
+  cleared_at + tol]` oynasidagi alertlar na TP, na FP (tugallanmagan `running` qatorlar ham shunday).
+  `resume` oralig'idagi uzilish (runner o'chiq turgan vaqt) `config.gaps` ga yoziladi va **barcha**
+  node'lar uchun chiqarib tashlanadi (alertlar ham, FP/soat maxraji ham). Run'ning `started_at` i
+  preflight'dan **keyin** (analyzer/responder qayta yaratilgach) belgilanadi.
 
 ### Nosozlik stsenariylarining ta'rifi (muhim qarorlar)
 * `disk` — `/data` (32 MB tmpfs) `aegis-fault.log` fayli bilan 100% to'ldiriladi va fayl `mtime` i 2 soat
@@ -181,6 +185,13 @@ Progress DB'da. `resume RUN_ID`: `running` yoki `failed` injeksiyalar `aborted` 
 node tozalanadi (`pkill`, fill fayl, servis ishga tushirilganini tekshirish), xuddi shu
 stsenariy+takrorlash uchun **yangi** pending satr (yangi `seq`) qo'shiladi, qolganlari davom etadi.
 Bir vaqtda faqat bitta runner: PostgreSQL advisory lock (`EXPERIMENT_LOCK_KEY`).
+
+**Yaroqsiz injeksiya.** Nosozlik haqiqatan boshlanganini runner 8 s dan keyin tekshiradi (jarayon/servis
+holati); boshlanmagan bo'lsa injeksiya `failed` bo'ladi (aks holda u "aniqlanmagan" deb recall'ni
+sun'iy pasaytirardi). Suspend (monotonic va devor soati farqi > 20 s) ham shunday. Bunday injeksiya
+`aborted` deb belgilanadi va yangi pending qator bilan qayta navbatga qo'yiladi; ketma-ket 3 ta
+nosozlik run'ni to'xtatadi (`resume` bilan davom ettiriladi). Cheklov: NTP soatini >20 s sakratsa,
+injeksiya xuddi suspend kabi bekor qilinadi (qayta bajariladi — zararsiz).
 
 ## 12. Validlikka tahdidlar (threats to validity)
 

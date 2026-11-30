@@ -19,10 +19,17 @@ start_service() {
       if [ ! -s "$PGDATA/PG_VERSION" ]; then
         su-exec postgres initdb -D "$PGDATA" --auth=trust >/dev/null
       fi
-      # The loadgen container (Stage 7) queries this server over the isolated testbed network:
-      # allow trust auth from the directly attached subnet only (not from the internet).
-      grep -q '^host all all samenet trust' "$PGDATA/pg_hba.conf" \
-        || echo 'host all all samenet trust' >> "$PGDATA/pg_hba.conf"
+      # The loadgen container (Stage 7) queries this server over the testbed network with a
+      # dedicated NON-superuser role `loadgen`, trust auth from the attached subnet only (the
+      # superuser `postgres` stays local-only). The role is created once the server is up.
+      grep -q '^host postgres loadgen samenet trust' "$PGDATA/pg_hba.conf" \
+        || echo 'host postgres loadgen samenet trust' >> "$PGDATA/pg_hba.conf"
+      (
+        until su-exec postgres pg_isready -q; do sleep 1; done
+        su-exec postgres psql -d postgres -qAt \
+          -c "SELECT 1 FROM pg_roles WHERE rolname = 'loadgen'" | grep -q 1 \
+          || su-exec postgres psql -d postgres -q -c "CREATE ROLE loadgen LOGIN"
+      ) &
       su-exec postgres postgres -D "$PGDATA" -c listen_addresses='*' &
       ;;
     httpd)

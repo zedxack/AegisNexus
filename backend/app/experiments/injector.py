@@ -103,7 +103,38 @@ async def _sleep_until(deadline: float) -> None:
     await asyncio.sleep(max(0.0, deadline - time.monotonic()))
 
 
+VERIFY_AFTER_S = 8.0
+
+
+async def _verify_started(sc: Scenario) -> None:
+    """A fault that never took effect must not be recorded as `done` (it would show up as a
+    missed detection). Raises InfraError so that the row becomes `failed` (reviewer finding)."""
+    await asyncio.sleep(VERIFY_AFTER_S)
+    if sc.kind in ("stop-service", "service-flap"):
+        # flapping may be in its "up" phase at this instant: only the first kill is verified
+        if sc.kind == "stop-service" and await infra.service_running(sc.node):
+            raise infra.InfraError(f"{sc.node}: service still running after the kill")
+        return
+    if sc.kind == "none":
+        return
+    p = await infra.dexec(sc.node, "pgrep", "-f", infra.MARK, max_seconds=30)
+    if p.returncode != 0:
+        raise infra.InfraError(f"{sc.node}: injected {sc.kind} process is not running")
+
+
 async def hold(sc: Scenario) -> None:
+    """Apply the fault (verified after a few seconds), keep it for the duration, return."""
+    check = asyncio.create_task(_verify_started(sc))
+    try:
+        await _hold(sc)
+    finally:
+        if not check.done():
+            check.cancel()
+    if not check.cancelled():
+        check.result()  # raises the verification error, if any
+
+
+async def _hold(sc: Scenario) -> None:
     """Apply the fault, keep it for sc.duration_seconds, return. Cleanup is the caller's job
     (infra.cleanup_node) so it also runs when this raises or is cancelled."""
     node, secs = sc.node, sc.duration_seconds

@@ -29,7 +29,7 @@ class RunData:
     started_at: datetime
     finished_at: datetime
     injections: list[m.Injection]
-    aborted: list[tuple[datetime, datetime]]
+    aborted: list[tuple[datetime, datetime, str | None]]  # (start, end, node|None=all nodes)
     alerts: list[m.AlertRec]
     actions: list[m.ActionRec]
     tolerance: timedelta
@@ -98,11 +98,16 @@ async def load_run(engine: AsyncEngine, run_id: UUID, detector: str | None = Non
         for r in inj_rows
         if r.status == "done" and r.injected_at and r.cleared_at
     ]
-    aborted = [
-        (r.injected_at, r.cleared_at or end)
+    tol = timedelta(seconds=int(run.config.get("tolerance_seconds", 60)))
+    # Unfinished/aborted injections: their faults may still raise (late) alerts => window + tolerance,
+    # restricted to their node. Resume gaps (runner down) exclude every node.
+    aborted: list[tuple[datetime, datetime, str | None]] = [
+        ((r.injected_at), (r.cleared_at or end) + tol, r.node)
         for r in inj_rows
-        if r.status in ("aborted", "failed") and r.injected_at
+        if r.status in ("aborted", "failed", "running") and r.injected_at
     ]
+    for g in run.config.get("gaps", []):
+        aborted.append((datetime.fromisoformat(g["start"]), datetime.fromisoformat(g["end"]), None))
     alerts = [
         m.AlertRec(r.id, r.hostname, r.rule_key, r.label, r.detector, r.started_at, r.resolved_at)
         for r in alert_rows
@@ -212,7 +217,7 @@ def build_report(d: RunData) -> Report:
         for r in out.results
         if r.injection.negative
     ]
-    total_h = m.hours_between(d.started_at, d.finished_at, d.aborted)
+    total_h = m.hours_between(d.started_at, d.finished_at, [(lo, hi) for lo, hi, _ in d.aborted])
     neg_h = sum((hi - lo).total_seconds() for _, lo, hi in neg_wins) / 3600
     fp_neg = _fp_in_windows(out.false_positives, neg_wins)["x"]
     subtle = [r for r in out.results if not r.injection.negative and r.injection.subtle]
@@ -328,9 +333,8 @@ def _sum_cells(s: Summary | None) -> str:
     if s is None:
         return "— | — | — | — | —"
     std = "—" if s.std is None else f"{s.std:.1f}"
-    return (
-        f"{s.mean:.1f} | {s.median:.1f} | {s.p95:.1f} | {std} | [{s.ci_low:.1f}; {s.ci_high:.1f}]"
-    )
+    ci = "—" if s.n < 2 else f"[{s.ci_low:.1f}; {s.ci_high:.1f}]"  # n=1: degenerate interval
+    return f"{s.mean:.1f} | {s.median:.1f} | {s.p95:.1f} | {std} | {ci}"
 
 
 def write_markdown(rep: Report, path: Path, charts: list[str]) -> None:

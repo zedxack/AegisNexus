@@ -61,7 +61,7 @@ async def build_synthetic(engine: AsyncEngine):  # type: ignore[no-untyped-def]
         )
         await add_injection(conn, run, 4, "file_neg", 1, "file-01", "none", at(1300), at(1600), 300)
         await add_injection(
-            conn, run, 5, "web_cpu", 3, "web-01", "cpu", at(2500), at(2600), 100, status="aborted"
+            conn, run, 5, "web_cpu", 3, "db-01", "cpu", at(2500), at(2600), 100, status="aborted"
         )
         a1 = await add_alert(conn, web, at(175), at(240))  # MTTD 75, resolved before 250 -> auto
         await add_alert(conn, web, at(590), at(700))  # MTTD 90, resolved after 650 -> not auto
@@ -104,8 +104,10 @@ async def test_report_numbers_csv_markdown_charts(engine: AsyncEngine, tmp_path:
     assert (o["alerts_total"], o["alerts_tp"], o["alerts_fp"]) == (4, 2, 2)
     assert o["precision"] == 0.5
     assert o["excluded_alerts"] == 1 and o["aborted"] == 1
-    assert o["run_hours"] == pytest.approx(3500 / 3600)  # 3600 s minus the 100 s aborted window
-    assert o["fp_per_hour"] == pytest.approx(2 / (3500 / 3600))
+    assert o["run_hours"] == pytest.approx(
+        3440 / 3600
+    )  # 3600 s minus the aborted window 2500..2600 + 60 s tolerance = 160 s
+    assert o["fp_per_hour"] == pytest.approx(2 / (3440 / 3600))
     assert o["fp_neg"] == 1 and o["neg_hours"] == pytest.approx(300 / 3600)
     assert o["auto_resolved"] == 1 and o["detected_faults"] == 2
     assert o["mttr"].mean == 140.0  # (240 - 100)
