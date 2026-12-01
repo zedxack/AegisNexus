@@ -181,7 +181,8 @@ async def _hold(sc: Scenario) -> None:
             await _sleep_until(deadline)
         case "disk":
             await infra.dexec(
-                node, "sh", "-c", DISK_FILL.format(dir="/data", secs=secs, mark=infra.MARK, py="python"),
+                node, "sh", "-c",
+                DISK_FILL.format(dir="/data", secs=secs, mark=infra.MARK, py="python"),
                 max_seconds=secs + 60,
             )  # fmt: skip
             await _sleep_until(deadline)
