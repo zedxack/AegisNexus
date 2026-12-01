@@ -137,7 +137,7 @@ metrikaning o'sish tezligi, tahlil sikli) alohida o'lchanmagan. Nozik nosozlikla
 ojiz (0/20), chunki ular chegaradan pastda qoladi; bu Stage 8 (adaptiv aniqlash, forecast) uchun asosiy
 sabab. FP = 0 faqat 0.84 soatlik negativ kuzatuvga, sintetik yuklamaga va bitta seedga nisbatan; "FP
 yo'q" deb umumlashtirilmaydi. Detection va full orasidagi MTTD farqi (masalan, `web_cpu_100` 87.0 vs
-95.8 s, CI'lar kesishmaydi) sababi o'rganilmagan: run'lar turli vaqtda, turli tasodifiy yuklama bilan
+95.8 s; CI'lar [81.7; 92.0] va [91.9; 99.6] zo'rg'a kesishadi, qiymatlar bo'yicha test o'tkazilmagan) sababi o'rganilmagan: run'lar turli vaqtda, turli tasodifiy yuklama bilan
 o'lchangan, shuning uchun rejimning ta'siri deb talqin qilinmaydi.
 
 ## 8. Validlikka tahdidlar: disk nosozligini tekshirish poygasi
@@ -150,7 +150,8 @@ running` deb xato berdi (konteynerda `pgrep -f aegis-fault` → rc=1 sifatida qa
 fault ishlagan). Tekshiruvning o'zi o'zgarmagan; o'zgargani — `disk` skripti.
 
 **Ta'siri (DB'dan).** `web_disk_full` bo'yicha: detection run `01a22a70` — 7 ta `aborted`, full run
-`01a22d68` — 6 `aborted` + 1 `failed`; hammasi shu sababdan. Bu qatorlar o'lchovga kirmaydi (aborted
+`01a22d68` — 6 `aborted` + 1 `failed` (resume uni ham `aborted` ga o'tkazgan: yakuniy holat 7 + 7); hammasi
+shu sababdan. Bu qatorlar o'lchovga kirmaydi (aborted
 oynalar hisobdan chiqariladi) va qayta navbatga qo'yilgan. Run bir xil xato bilan `MAX_CONSECUTIVE_FAILURES`
 ga yetib to'xtadi (ikkala run ham).
 
@@ -159,8 +160,9 @@ izoh emas, uzoq yashovchi `python` ushlagichning alohida argv elementi (har qand
 chidamli). `cpu` (`timeout … sh -c`) va `python -c` yo'llarida bunday poyga yo'q (jarayonning o'zi uzoq
 yashaydi). Regression test (`tests/test_experiments_injector.py`) poygani `bash -c` bilan takrorlaydi:
 eski skript markerni yo'qotadi, yangisi saqlaydi. Bu bash bilan takrorlash, Alpine ash bilan emas;
-konteynerdagi tasdiq — quyida. Shuningdek: bitta injeksiya 2 marta yiqilsa (`MAX_ATTEMPTS = 2`) u
-`aborted` bo'lib qoladi va run davom etadi; ketma-ket 3 ta *turli* injeksiya yiqilsagina run to'xtaydi.
+konteynerdagi tasdiq — quyida. Shuningdek: bitta injeksiya o'z aybi bilan 2 marta yiqilsa (`MAX_ATTEMPTS = 2`) yoki har qanday sabab bilan
+5 marta (`MAX_TOTAL_ATTEMPTS`, suspend/cancel sikllarini cheklaydi) u `aborted` bo'lib qoladi va run
+davom etadi; ketma-ket 3 ta *turli* injeksiya yiqilsagina run to'xtaydi.
 
 **Run qismlari turli kod bilan o'lchangan.** Run'lar bir necha `resume` segmentidan iborat (detection
 `01a22a70`: 3 ta uzilish oralig'i). Disk skripti uch variantda bo'ldi: (a) `sleep N # MARK` — butun
@@ -171,10 +173,12 @@ baseline run'larda bitta ham `done` qator yo'q (hammasi tekshiruvda yiqilgan). (
 yagona 2 qator — hisobotdan chiqarilgan check run'lardagi (pastga qarang). `file_disk_trend` (python)
 ta'sirlanmagan.
 
-**Yuborilgan nosozliklar haqiqiy edi.** `done` holatidagi barcha 13 ta disk/disk-trend injeksiya uchun
-`disk.used_percent{/data}` DB'dan olindi: `web_disk_full` (3 ta) 0% → 100% va `disk_warn`+`disk_crit`
-alertlari; `file_disk_trend` (10 ta) 0% → 80% (bittasida 78.3%, 15 s namuna oralig'i), `expected_rules`
-bo'sh bo'lgani uchun static alert kutilmagan va chiqmagan. Shubhali `done` qator yo'q.
+**Yuborilgan nosozliklar haqiqiy edi.** `done` holatidagi disk/disk-trend injeksiyalarning hammasi
+`disk.used_percent{/data}` va alertlar bo'yicha DB'dan tekshirildi. Baseline run'lardagi **10 ta
+`web_disk_full`** (detection 5: variant (b); full 5: variant (c)) — hammasi 0% → 100%, har birida
+`disk_warn` + `disk_crit` alertlari; **10 ta `file_disk_trend`** — 0% → 80% (bittasida 78.3%, 15 s
+namuna oralig'i), `expected_rules` bo'sh bo'lgani uchun static alert kutilmagan va chiqmagan. Ikkita
+check run'dagi (pastga qarang) 2 ta `web_disk_full` ham 0% → 100% edi. Shubhali `done` qator yo'q.
 
 **Baseline hisobotidan chiqarilgan run'lar.** `01a229c3` (`fullcheck`) va `01a229dc` (`webcheck`) —
 tekshiruv run'lari (2026-11-30 00:02–00:53 UTC), tekshiruv (`_verify_started`) paydo bo'lishidan oldin
@@ -198,7 +202,8 @@ SMOKE PASSED
 Shundan keyin `web_disk_full` ning 5/5 takrori full run'da (ushlagich bilan) `done` bo'ldi.
 
 **Boshqa uzilishlar (barcha aborted urinishlar, hech narsa jimgina chiqarilmagan).** Baseline run'larda
-18 ta `aborted` qator (detection 11, full 7):
+DB'da 18 ta `aborted` qator (detection 11, full 7). `summary.md` dagi "Aborted" 14 va 8 — shu qatorlar
++ resume uzilish oynalari (detection 3, full 1): 11+3 = 14, 7+1 = 8, ya'ni farq yo'q:
 - 14 ta `web_disk_full` — yuqoridagi tekshiruv poygasi (`injected disk process is not running`);
 - 2 ta (`db_service_flap` #2, `web_mem_high` #2, detection) — `make test` (CPU raqobati)
   2026-11-30 09:41–09:49 +05 (04:41–04:49 UTC) ga to'g'ri kelgani uchun qo'lda chiqarilgan va qayta navbatga

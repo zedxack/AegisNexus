@@ -1,4 +1,8 @@
-"""The `disk` fault must stay visible to `pgrep -f <MARK>` (the injector verifies it that way).
+"""LIMIT: this reproduces the race with the host's `bash -c` (execs the last command like the
+testbed's BusyBox 1.37 ash), not with Alpine itself; the in-container proof is
+scripts/smoke_disk_holder.py (run between experiment runs, not in CI).
+
+The `disk` fault must stay visible to `pgrep -f <MARK>` (the injector verifies it that way).
 
 Regression: the fill is instant and the shell exec()s the LAST command of `sh -c`
 (BusyBox ash, bash -c), so a `# MARK` comment vanished from the command line before the
@@ -54,7 +58,9 @@ def test_race_marker_survives_a_shell_that_execs_the_last_command(tmp_path: Path
         old.kill()
         old.wait()
     if legacy_visible:
-        pytest.skip("this shell does not exec the last command; race not reproducible here")
+        pytest.skip(
+            "this shell does not exec the last command; race not reproducible here"
+        )  # documented limit
 
     # 2. the fixed script keeps it
     script = DISK_FILL.format(

@@ -32,6 +32,7 @@ log = logging.getLogger("aegisnexus.experiments")
 WATCHDOG_PERIOD = 5.0
 MAX_CONSECUTIVE_FAILURES = 3  # DIFFERENT injections failing back to back => the setup is broken
 MAX_ATTEMPTS = 2  # one injection (scenario, repetition) is tried at most this often, then skipped
+MAX_TOTAL_ATTEMPTS = 5  # hard cap per injection for ANY reason (suspend/cancel loops included)
 EXPERIMENT_LOCK_KEY = 0x41656769734E7A  # one per process kind (analyzer ..4E78, responder ..4E79)
 OPEN_INCIDENT = ("open", "acknowledged", "mitigating")
 
@@ -510,17 +511,24 @@ async def requeue_aborted(
 # ---------------------------------------------------------------------------- run / resume
 
 
-async def failed_attempts(engine: AsyncEngine, run_id: UUID, key: str, repetition: int) -> int:
-    """How often this injection already failed for its OWN reasons (fault did not start, ...).
-    Suspends/cancellations are not the injection's fault and do not count."""
+async def failed_attempts(
+    engine: AsyncEngine, run_id: UUID, key: str, repetition: int, *, own_only: bool = True
+) -> int:
+    """How often this injection already failed. own_only: only for its OWN reasons (fault did
+    not start, ...; suspends/cancellations are not its fault). Otherwise every aborted/failed
+    row counts (the hard cap that bounds suspend/cancel loops)."""
+    own = (
+        "AND error IS NOT NULL AND error NOT IN ('cancelled', 'aborted and re-queued') "
+        "AND error NOT LIKE 'SuspendDetected%' "
+        if own_only
+        else ""
+    )
     async with engine.connect() as conn:
         return int(
             await conn.scalar(
                 text(
                     "SELECT count(*) FROM fault_injections WHERE run_id = :r AND scenario_key = :k "
-                    "AND repetition = :rep AND status IN ('failed', 'aborted') "
-                    "AND error IS NOT NULL AND error NOT IN ('cancelled', 'aborted and re-queued') "
-                    "AND error NOT LIKE 'SuspendDetected%'"
+                    "AND repetition = :rep AND status IN ('failed', 'aborted') " + own
                 ),
                 {"r": run_id, "k": key, "rep": repetition},
             )
@@ -556,6 +564,9 @@ async def _loop(engine: AsyncEngine, env: Environment, run_id: UUID) -> None:
                 not isinstance(e, SuspendDetected)
                 and await failed_attempts(engine, run_id, p.scenario_key, p.repetition)
                 >= MAX_ATTEMPTS
+            ) or (
+                await failed_attempts(engine, run_id, p.scenario_key, p.repetition, own_only=False)
+                >= MAX_TOTAL_ATTEMPTS
             )
             if give_up:
                 log.error(

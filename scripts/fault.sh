@@ -41,7 +41,10 @@ service_running() { dx sh -c "ps -o stat=,comm= | awk '\$1 !~ /^Z/ && \$2 == \"$
 cleanup() {
   case $kind in
     cpu | mem) dx pkill -f "$MARK" 2>/dev/null || true ;;
-    disk) dx rm -f /data/aegis-fault.fill 2>/dev/null || true ;;
+    disk)
+      dx pkill -f "$MARK" 2>/dev/null || true # the python holder survives a killed docker-exec client
+      dx rm -f /data/aegis-fault.fill 2>/dev/null || true
+      ;;
     stop-service)
       if ! service_running 2>/dev/null; then
         docker exec -d "$c" sh -c "$start_cmd" || true

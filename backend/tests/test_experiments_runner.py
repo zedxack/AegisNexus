@@ -296,3 +296,51 @@ async def test_different_injections_failing_in_a_row_still_stop_the_run(
         engine, AlwaysFailsAfterFirst(), write_plan(tmp_path), "detection", 2
     )
     assert code == 1 and run_id is not None
+    async with engine.connect() as conn:
+        keys = (
+            (
+                await conn.execute(
+                    text(
+                        "SELECT DISTINCT scenario_key, repetition FROM fault_injections "
+                        "WHERE status IN ('aborted', 'failed')"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(keys) >= runner.MAX_CONSECUTIVE_FAILURES  # three DIFFERENT injections failed
+
+
+ONE_SCENARIO_PLAN = """
+name: one
+profile: normal
+settle_seconds: 0
+tolerance_seconds: 0
+isolation: {scope: node, timeout_seconds: 30}
+scenarios:
+  - {key: web_cpu, node: web-01, kind: cpu, duration_seconds: 1, expected_rules: [cpu_high]}
+"""
+
+
+async def test_suspend_loop_on_one_injection_is_bounded(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Repeated clock jumps re-queue the same injection forever (suspends never count as its
+    own failures, and one injection never reaches the consecutive-failure breaker); the hard cap
+    MAX_TOTAL_ATTEMPTS gives it up so the run completes."""
+    from datetime import UTC, datetime, timedelta
+
+    env = SimulatedEnvironment(hold=1.0)
+
+    def skewed_wall() -> datetime:  # every attempt sees a NEW jump (the laptop keeps sleeping)
+        return datetime.now(UTC) + timedelta(seconds=600 * len(env.calls))
+
+    monkeypatch.setattr(runner, "_wall", skewed_wall)
+    monkeypatch.setattr(runner, "WATCHDOG_PERIOD", 0.1)
+    monkeypatch.setattr(runner, "MAX_TOTAL_ATTEMPTS", 3)
+    plan = write_plan(tmp_path, ONE_SCENARIO_PLAN)
+    run_id, code = await runner.run_plan(engine, env, plan, "detection", 1)
+    assert code == 0
+    assert await runner.progress(engine, run_id) == {"aborted": 3}  # type: ignore[arg-type]
+    assert len(env.calls) == 3
