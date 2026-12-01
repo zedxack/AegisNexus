@@ -73,3 +73,19 @@ jadvalda ko'rsatiladi. MTTD maqsadga kirmaydi (replay'da alert vaqti namuna vaqt
 tsiklda ≤ 15 s kechikadi — bu alohida eslatiladi). **Cheklov:** REPEAT=3 da R ning ruxsat etilgan
 qadami 1/12 va toza vaqt bir necha soat — natija statistik jihatdan kam ishonchli; bu hisobotda
 aytiladi, ishonch oralig'i keltiriladi.
+
+### Tuning vositasi (replay)
+* `python -m app.experiments tune RUN_ID --soak-start <ISO+UTC> [--base PATH] [--out DIR]`
+  (host tomonda, `cd backend`). Tuning yugurishining yozilgan `metric_samples` ni 243 konfiguratsiya
+  uchun detektor kodidan **DB'ga yozmasdan** o'tkazadi, yuqoridagi qoidani qo'llaydi va
+  `experiments/results/tuning-<run>/` ga `grid.csv`, `grid.md`, `selection.json`,
+  `adaptive.initial.yml` yozadi.
+* Replay va jonli analyzer bir xil `detectors.advance()` ni chaqiradi (yagona qaror nuqtasi).
+  `tests/test_adaptive_replay_live.py` bir xil namunalarni haqiqiy analyzer tsikli (DB) va replay'dan
+  o'tkazib, alertlar (qoida, qator, boshlanish/yopilish vaqti) aynan bir xilligini tekshiradi
+  (boshlang'ich va boshqa parametrlarda).
+* Farqlar (ataylab): replay'da alert vaqti = uni chaqirgan namuna vaqti (jonli: tsikl vaqti, ≤ 15 s
+  keyin); maintenance oynalari va `_resolve_stale_alerts` (jim agent) replay qilinmaydi.
+* Himoya: faqat `tuning` rejasining tugagan yugurishi qabul qilinadi; replay oynasi boshqa har qanday
+  eksperiment yugurishi (xususan `baseline` — test to'plami) bilan kesishsa, vosita rad etadi
+  (`tests/test_experiments_tuning.py`).
