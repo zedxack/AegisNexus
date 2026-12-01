@@ -118,6 +118,13 @@ async def _sleep_until(deadline: float) -> None:
 VERIFY_AFTER_S = 8.0
 
 
+async def fault_process_running(node: str) -> bool:
+    """The check that decides whether an injected fault is alive: some process in the node
+    carries the marker in its command line (shared with scripts/smoke_disk_holder.py)."""
+    p = await infra.dexec(node, "pgrep", "-f", infra.MARK, max_seconds=30)
+    return p.returncode == 0
+
+
 async def _verify_started(sc: Scenario) -> None:
     """A fault that never took effect must not be recorded as `done` (it would show up as a
     missed detection). Raises InfraError so that the row becomes `failed` (reviewer finding)."""
@@ -129,8 +136,7 @@ async def _verify_started(sc: Scenario) -> None:
         return
     if sc.kind == "none":
         return
-    p = await infra.dexec(sc.node, "pgrep", "-f", infra.MARK, max_seconds=30)
-    if p.returncode != 0:
+    if not await fault_process_running(sc.node):
         raise infra.InfraError(f"{sc.node}: injected {sc.kind} process is not running")
 
 

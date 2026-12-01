@@ -98,7 +98,56 @@ operator kechikishi kiradi.
 `experiments/results/baseline-*/summary.md` dan ko'chiriladi. Smoke natijasi (nozik cpu aniqlanmadi) —
 faraz: statik chegaralar nozik nosozliklarni o'tkazib yuboradi; n = 5 gacha tasdiqlanmagan.
 
-## 8. Cheklovlar
+## 8. Validlikka tahdidlar: disk nosozligini tekshirish poygasi
+**Nima bo'ldi.** Injektor har bir nosozlik boshlangandan ~8 s keyin `pgrep -f aegis-fault` bilan
+jarayon tirikligini tekshiradi (`_verify_started`, commit 8a18a76, 2026-11-30 08:07 +05). `disk`
+stsenariysi `sh -c "dd…; touch…; sleep N # aegis-fault"` edi. Testbed'dagi BusyBox 1.37 ash `sh -c` ning
+oxirgi buyrug'ini `exec` qiladi, shuning uchun shell `sleep N` bilan almashadi va izohdagi marker
+buyruq satridan yo'qoladi. Natijada tekshiruv fault ishlab turganda ham `injected disk process is not
+running` deb xato berdi (konteynerda `pgrep -f aegis-fault` → rc=1 sifatida qayta tiklandi; disk to'lmagan,
+fault ishlagan). Tekshiruvning o'zi o'zgarmagan; o'zgargani — `disk` skripti.
+
+**Ta'siri (DB'dan).** `web_disk_full` bo'yicha: detection run `01a22a70` — 7 ta `aborted`, full run
+`01a22d68` — 6 `aborted` + 1 `failed`; hammasi shu sababdan. Bu qatorlar o'lchovga kirmaydi (aborted
+oynalar hisobdan chiqariladi) va qayta navbatga qo'yilgan. Run bir xil xato bilan `MAX_CONSECUTIVE_FAILURES`
+ga yetib to'xtadi (ikkala run ham).
+
+**Tuzatish.** (1) `7b9f7d2`: skript oxiriga `; :` (shell `sleep` ni exec qilmaydi). (2) `6ee6e53`: marker
+izoh emas, uzoq yashovchi `python` ushlagichning alohida argv elementi (har qanday shell uchun
+chidamli). `cpu` (`timeout … sh -c`) va `python -c` yo'llarida bunday poyga yo'q (jarayonning o'zi uzoq
+yashaydi). Regression test (`tests/test_experiments_injector.py`) poygani `bash -c` bilan takrorlaydi:
+eski skript markerni yo'qotadi, yangisi saqlaydi. Bu bash bilan takrorlash, Alpine ash bilan emas;
+konteynerdagi tasdiq — quyida. Shuningdek: bitta injeksiya 2 marta yiqilsa (`MAX_ATTEMPTS = 2`) u
+`aborted` bo'lib qoladi va run davom etadi; ketma-ket 3 ta *turli* injeksiya yiqilsagina run to'xtaydi.
+
+**Run qismlari turli kod bilan o'lchangan.** Run'lar bir necha `resume` segmentidan iborat (detection
+`01a22a70`: 3 ta uzilish oralig'i). Disk skripti uch variantda bo'ldi: (a) `sleep N # MARK` — butun
+2026-12-01 05:03 +05 gacha; (b) `; :` — 2026-12-01 05:03 +05 dagi `resume` dan (detection run shu
+jarayonda tugaydi); (c) python ushlagich — keyingi qadamlarda boshlangan jarayonlar. Shu sababli
+baseline run'lardagi `web_disk_full` ning `done` qatorlari faqat (b) yoki (c) bilan o'lchangan; (a) bilan
+baseline run'larda bitta ham `done` qator yo'q (hammasi tekshiruvda yiqilgan). (a) bilan `done` bo'lgan
+yagona 2 qator — hisobotdan chiqarilgan check run'lardagi (pastga qarang). `file_disk_trend` (python)
+ta'sirlanmagan.
+
+**Yuborilgan nosozliklar haqiqiy edi.** `done` holatidagi barcha 13 ta disk/disk-trend injeksiya uchun
+`disk.used_percent{/data}` DB'dan olindi: `web_disk_full` (3 ta) 0% → 100% va `disk_warn`+`disk_crit`
+alertlari; `file_disk_trend` (10 ta) 0% → 80% (bittasida 78.3%, 15 s namuna oralig'i), `expected_rules`
+bo'sh bo'lgani uchun static alert kutilmagan va chiqmagan. Shubhali `done` qator yo'q.
+
+**Baseline hisobotidan chiqarilgan run'lar.** `01a229c3` (`fullcheck`) va `01a229dc` (`webcheck`) —
+tekshiruv run'lari (2026-11-30 00:02–00:53 UTC), tekshiruv (`_verify_started`) paydo bo'lishidan oldin
+o'tgan; ularning `web_disk_full` qatorlari ham haqiqiy edi (100%, alertlar bor), lekin ular baseline
+emas va **baseline hisobotiga kiritilmaydi**. Baseline hisoboti faqat `01a22a70` (detection) va
+`01a22d68` (full) uchun, run ID bilan alohida yaratiladi.
+
+**Tekshirilgan va uzilish topilmagan.** Ingestion 2026-12-01 00:00 UTC (kun almashishi) atrofida
+uzilmagan: 23:50–00:15 UTC da har bir server uchun har daqiqada 4 ta namuna (15 s interval), partitsiyalar
+`metric_samples_p20261130..p20261204` mavjud. (Test bazasidagi `test_analyzer` yiqilishi — alohida,
+vaqtga bog'liq, hal qilinmagan masala.)
+
+**Python ushlagich konteynerda** (smoke tekshiruv, run'lar orasida): _natija quyida to'ldiriladi_.
+
+## 9. Cheklovlar
 Kichik n (5), sintetik nosozliklar (men loyihalaganman), bitta laptop (raqobat), 15 s granulyarlik,
 simulyatsiya qilingan operator, eval-profil (cooldown/rate-limit yumshatilgan), qoida kaliti hisobga
 olinmaydi, tasodifiy yuklama bitta seed bilan ham aynan takrorlanmaydi. Batafsil: ADR 0007, 12-bo'lim.
