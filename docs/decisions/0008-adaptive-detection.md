@@ -41,10 +41,10 @@ Faza = `(epoch mod period) / period`, `buckets` ta bo'lakka bo'linadi. Har bucke
 σ ni bucket'dan emas, qoldiqdan olamiz). Bucket kamida `min_bucket_samples` namunaga ega bo'lmaguncha
 **global** baza ishlatiladi (fallback). Davr: real muhitda 24 soat; testbed'da loadgen "kuni" —
 `testbed/loadgen/loadgen.py` dagi `period_s = 900` (testlar `adaptive.yml` bilan mosligini tekshiradi).
-**Cheklov:** loadgen fazasi o'z jarayoni boshlangan paytdan (monotonic), `epoch mod period` esa
-soatga bog'liq. Loadgen qayta ishga tushsa faza siljiydi va bucket'lar noto'g'ri bo'lib qoladi
-(global σ va freeze himoyasi buni yumshatadi, lekin yo'qotmaydi). 2-fazada loadgen'ni epoch'ga
-bog'lash (yoki fazani o'lchash) kerak — foydalanuvchi bilan kelishiladi.
+**Loadgen fazasi (2-faza, hal qilindi):** loadgen sinusi endi `epoch mod period` bo'yicha hisoblanadi
+(`cycle_angle`), ya'ni analyzer bucket'lari bilan bir xil faza; loadgen qayta ishga tushsa ham bucket'lar
+mos qoladi (`tests/adaptive/test_loadgen_phase.py`). Eslatma: o'zgarishdan oldingi (monotonic faza)
+namunalar mavsumiy bucket'lar uchun yaroqsiz — tuning/baholash faqat o'zgarishdan keyingi ma'lumot bilan.
 
 ### 2.3 CUSUM (drift)
 `z = (x − μ_slow)/max(σ_slow, min_sigma)`, `S = clip(S + z − allowance, 0, cap·h)`, anomaliya `S > h`.

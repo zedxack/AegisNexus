@@ -55,9 +55,16 @@ PROFILES: dict[str, Profile] = {
 }
 
 
+def cycle_angle(epoch_seconds: float, period_s: float) -> float:
+    """Phase of the compressed "day" in radians, tied to the wall clock: (epoch mod period).
+
+    The analyzer's seasonal buckets use the same definition (adaptive.detectors.bucket_of), so
+    the load cycle stays aligned with them across loadgen restarts (ADR 0008 section 2.2)."""
+    return 2 * math.pi * ((epoch_seconds % period_s) / period_s)
+
+
 class State:
     def __init__(self) -> None:
-        self.t0 = time.monotonic()
         self.profile_name = os.environ.get("LOADGEN_PROFILE", "normal")
         self.burst_until = 0.0
         self.burst_mult = 1.0
@@ -74,11 +81,11 @@ class State:
     def profile(self) -> Profile:
         return PROFILES[self.profile_name]
 
-    def web_rate(self, base: float | None = None) -> float:
+    def web_rate(self, base: float | None = None, now: float | None = None) -> float:
         p = self.profile
-        t = time.monotonic() - self.t0
+        wall = time.time() if now is None else now
         rate = (p.web_rps if base is None else base) * (
-            1 + p.amplitude * math.sin(2 * math.pi * t / p.period_s)
+            1 + p.amplitude * math.sin(cycle_angle(wall, p.period_s))
         )
         return rate * (self.burst_mult if time.monotonic() < self.burst_until else 1.0)
 
