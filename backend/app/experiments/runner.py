@@ -30,7 +30,8 @@ from app.responder.approvals import decide
 log = logging.getLogger("aegisnexus.experiments")
 
 WATCHDOG_PERIOD = 5.0
-MAX_CONSECUTIVE_FAILURES = 3
+MAX_CONSECUTIVE_FAILURES = 3  # DIFFERENT injections failing back to back => the setup is broken
+MAX_ATTEMPTS = 2  # one injection (scenario, repetition) is tried at most this often, then skipped
 EXPERIMENT_LOCK_KEY = 0x41656769734E7A  # one per process kind (analyzer ..4E78, responder ..4E79)
 OPEN_INCIDENT = ("open", "acknowledged", "mitigating")
 
@@ -466,10 +467,11 @@ async def run_guarded(coro: Any) -> None:
 
 
 async def requeue_aborted(
-    engine: AsyncEngine, run_id: UUID, statuses: tuple[str, ...]
+    engine: AsyncEngine, run_id: UUID, statuses: tuple[str, ...], *, requeue: bool = True
 ) -> list[str]:
     """Mark unfinished injections (`statuses`) `aborted` and append each as a NEW pending row
-    (new seq) so every (scenario, repetition) is eventually measured. Returns the nodes touched."""
+    (new seq) so every (scenario, repetition) is eventually measured. With requeue=False the
+    injection is given up instead (aborted, keeps its error, no new row). Returns the nodes."""
     async with engine.begin() as conn:
         stale = (
             await conn.execute(
@@ -488,7 +490,7 @@ async def requeue_aborted(
             text("SELECT COALESCE(max(seq), 0) FROM fault_injections WHERE run_id = :r"),
             {"r": run_id},
         )
-        for st in stale:
+        for st in stale if requeue else ():
             seq += 1
             await conn.execute(
                 text(
@@ -508,6 +510,24 @@ async def requeue_aborted(
 # ---------------------------------------------------------------------------- run / resume
 
 
+async def failed_attempts(engine: AsyncEngine, run_id: UUID, key: str, repetition: int) -> int:
+    """How often this injection already failed for its OWN reasons (fault did not start, ...).
+    Suspends/cancellations are not the injection's fault and do not count."""
+    async with engine.connect() as conn:
+        return int(
+            await conn.scalar(
+                text(
+                    "SELECT count(*) FROM fault_injections WHERE run_id = :r AND scenario_key = :k "
+                    "AND repetition = :rep AND status IN ('failed', 'aborted') "
+                    "AND error IS NOT NULL AND error NOT IN ('cancelled', 'aborted and re-queued') "
+                    "AND error NOT LIKE 'SuspendDetected%'"
+                ),
+                {"r": run_id, "k": key, "rep": repetition},
+            )
+            or 0
+        )
+
+
 async def _loop(engine: AsyncEngine, env: Environment, run_id: UUID) -> None:
     async with engine.connect() as conn:
         row = (
@@ -518,21 +538,40 @@ async def _loop(engine: AsyncEngine, env: Environment, run_id: UUID) -> None:
     mode: str = row.mode
     plan = plan_from_text(row.config["plan_text"])
     failures = 0
+    streak: set[tuple[str, int]] = set()  # distinct injections failing back to back
     while (p := await next_pending(engine, run_id)) is not None:
         try:
             await run_guarded(execute_injection(engine, env, plan, mode, p))
         except (SuspendDetected, RunnerError) as e:
-            # An invalid injection (suspend, fault did not start, ...) is aborted and re-queued;
-            # three failures in a row mean something is really broken => stop the run.
-            failures += 1
+            # An invalid injection (suspend, fault did not start, ...) is aborted and re-queued.
+            # The same injection failing MAX_ATTEMPTS times is aborted for good (reason kept in
+            # `error`) and the run goes on: one bad scenario must not kill hours of work. Only
+            # several DIFFERENT injections failing in a row mean the setup is broken => stop.
+            if (p.scenario_key, p.repetition) not in streak:
+                streak.add((p.scenario_key, p.repetition))
+                failures += 1
             if failures >= MAX_CONSECUTIVE_FAILURES:
                 raise
-            log.warning("[%d] %s: %s - aborted and re-queued", p.seq, p.scenario_key, e)
-            for node in await requeue_aborted(engine, run_id, ("running", "failed")):
+            give_up = (
+                not isinstance(e, SuspendDetected)
+                and await failed_attempts(engine, run_id, p.scenario_key, p.repetition)
+                >= MAX_ATTEMPTS
+            )
+            if give_up:
+                log.error(
+                    "[%d] %s rep %d: failed %d times, aborted for good, run continues: %s",
+                    p.seq, p.scenario_key, p.repetition, MAX_ATTEMPTS, e,
+                )  # fmt: skip
+            else:
+                log.warning("[%d] %s: %s - aborted and re-queued", p.seq, p.scenario_key, e)
+            for node in await requeue_aborted(
+                engine, run_id, ("running", "failed"), requeue=not give_up
+            ):
                 await env.cleanup(node)
             await asyncio.sleep(plan.settle_seconds)  # let the agents/analyzer catch up
         else:
             failures = 0
+            streak.clear()
         counts = await progress(engine, run_id)
         log.info("progress: %s", counts)
     # Let the last alerts/incidents settle so that late alerts are attributed correctly.

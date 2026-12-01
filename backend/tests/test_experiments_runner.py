@@ -224,7 +224,7 @@ async def test_failed_injection_is_requeued_and_run_completes(
 
 async def test_resume_records_gap_and_fresh_run_start(engine: AsyncEngine, tmp_path: Path) -> None:
     run_id, code = await runner.run_plan(
-        engine, AlwaysFailsAfterFirst(), write_plan(tmp_path), "detection", 1
+        engine, AlwaysFailsAfterFirst(), write_plan(tmp_path), "detection", 2
     )
     assert code == 1
     assert await runner.resume_run(engine, SimulatedEnvironment(), run_id) == 0
@@ -250,3 +250,49 @@ def test_eval_playbooks_differ_only_in_cooldown_and_rate_limit() -> None:
         orig.pop("cooldown_seconds")
         orig.pop("max_runs_per_hour")
         assert gen == orig  # nothing else (risk level, triggers, steps...) changed
+
+
+class OneBadScenario(SimulatedEnvironment):
+    """`db_leak` never starts (like the disk injection whose process marker was invisible)."""
+
+    async def inject(self, sc):  # type: ignore[no-untyped-def]
+        self.calls.append(sc.key)
+        if sc.key == "db_leak":
+            raise RuntimeError("fault did not start")
+        await asyncio.sleep(self.hold)
+
+
+async def test_injection_failing_twice_is_aborted_and_run_continues(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    env = OneBadScenario()
+    run_id, code = await runner.run_plan(engine, env, write_plan(tmp_path), "detection", 2)
+    assert code == 0  # the run is NOT killed
+    assert env.calls.count("db_leak") == 2 * runner.MAX_ATTEMPTS  # 2 repetitions x 2 attempts
+    counts = await runner.progress(engine, run_id)  # type: ignore[arg-type]
+    assert counts == {"done": 4, "aborted": 4}  # no `pending`/`failed` left behind
+    async with engine.connect() as conn:
+        status = await conn.scalar(text("SELECT status FROM experiment_runs"))
+        reasons = (
+            (
+                await conn.execute(
+                    text(
+                        "SELECT error FROM fault_injections WHERE scenario_key = 'db_leak' "
+                        "AND status = 'aborted'"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert status == "completed"
+    assert len(reasons) == 4 and all("fault did not start" in r for r in reasons)
+
+
+async def test_different_injections_failing_in_a_row_still_stop_the_run(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    run_id, code = await runner.run_plan(
+        engine, AlwaysFailsAfterFirst(), write_plan(tmp_path), "detection", 2
+    )
+    assert code == 1 and run_id is not None
