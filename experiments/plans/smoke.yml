@@ -1,0 +1,12 @@
+# Short end-to-end check of the framework (3 scenarios). NOT a measurement plan.
+name: smoke
+description: "Smoke: 1 obvious (cpu), 1 subtle (cpu-sustained), 1 negative"
+profile: normal
+settle_seconds: 20
+tolerance_seconds: 60
+isolation: {scope: node, timeout_seconds: 900, wait_incident_closed: true}
+operator_approval_seconds: 30
+scenarios:
+  - {key: web_cpu_100, node: web-01, kind: cpu, duration_seconds: 150, expected_rules: [cpu_high]}
+  - {key: db_cpu_sustained, node: db-01, kind: cpu-sustained, duration_seconds: 150, subtle: true, params: {target_percent: 60}}
+  - {key: file_neg_normal, node: file-01, kind: none, duration_seconds: 120}

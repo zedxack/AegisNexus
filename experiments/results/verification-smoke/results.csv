@@ -1,0 +1,4 @@
+row_type,run_id,mode,scenario_key,repetition,node,kind,subtle,negative,injected_at,cleared_at,detected,first_alert_at,mttd_s,matched_alerts,matched_rules,expected_rules,expected_rule_hit,auto_resolved,mttr_s,first_action_s,actions_executed,actions_succeeded,actions_skipped,alert_id,alert_rule,alert_label,alert_detector,alert_started_at
+injection,01a229b8-fbe2-7ac0-8bd7-a8a70b24d038,detection,db_cpu_sustained,1,db-01,cpu-sustained,1,0,2026-11-29T23:52:28.651210Z,2026-11-29T23:55:02.249215Z,0,,,0,,,,0,,,0,0,,,,,,
+injection,01a229b8-fbe2-7ac0-8bd7-a8a70b24d038,detection,file_neg_normal,1,file-01,none,0,1,2026-11-29T23:55:25.734688Z,2026-11-29T23:57:28.054539Z,,,,0,,,,0,,,0,0,,,,,,
+injection,01a229b8-fbe2-7ac0-8bd7-a8a70b24d038,detection,web_cpu_100,1,web-01,cpu,0,0,2026-11-29T23:57:51.339520Z,2026-11-30T00:00:23.276419Z,1,2026-11-29T23:59:15.241505Z,83.902,1,cpu_high,cpu_high,1,0,,,0,0,kill_switch:1,,,,,

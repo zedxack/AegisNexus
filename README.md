@@ -42,4 +42,5 @@ scripts/   yordamchi skriptlar
 
 - [docs/architecture.md](docs/architecture.md)
 - [docs/roadmap.md](docs/roadmap.md)
+- [docs/experiments.md](docs/experiments.md) — baholash freymvorki (Stage 7)
 - [docs/decisions/0001-tech-stack.md](docs/decisions/0001-tech-stack.md)

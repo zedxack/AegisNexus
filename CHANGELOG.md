@@ -6,6 +6,41 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed
+- Experiments: the `disk` fault was invisible to the injector's own `pgrep -f aegis-fault` check (the shell
+  `exec`s the last command of `sh -c`, losing the marker comment), so every `web_disk_full` injection was rejected.
+  The marker is now an argv element of a long-lived python holder; regression test reproduces the race.
+- Experiments: one injection failing twice (`MAX_ATTEMPTS = 2`) is aborted for good and the run continues; only
+  several DIFFERENT injections failing back to back stop the run; a hard cap (`MAX_TOTAL_ATTEMPTS = 5`, any reason)
+  bounds suspend/cancel loops on one injection. `scripts/fault.sh disk` cleanup also kills the python holder.
+- Tests: the test database now also has yesterday's `metric_samples` partition (flaky `no partition ... found for row`
+  in the first minutes after 00:00 UTC).
+
+### Added
+- `scripts/smoke_disk_holder.py` (smoke check of the disk fault between runs); pre-commit hooks installed via `make hooks`.
+- Official baseline results: `experiments/results/baseline-detection-01a22a70/`, `baseline-full-01a22d68/`;
+  thesis note 07 sections 7 and 8 (results, threats to validity).
+
+## [0.7.0] - 2026-11-30
+
+### Added
+- **Evaluation framework** (ADR 0007): `python -m app.experiments run|resume|report|list` (host-side, drives the
+  testbed through `docker exec`). Plans in `experiments/plans/*.yml` (`baseline.yml` official, `smoke.yml`),
+  modes `detection` (kill switch on) and `full` (responder on, evaluation profile), resumable (state in the DB,
+  `resume RUN_ID`), one runner at a time (advisory lock), isolation wait (no firing alert / open incident on the node),
+  randomised-but-seeded scenario order, simulated operator for L3 approvals (full mode).
+- Migration 0006: ground-truth tables `experiment_runs` and `fault_injections`.
+- Fault catalogue (`app/experiments/injector.py`): stop-service, cpu, mem, disk (obvious); cpu-sustained, mem-leak,
+  disk-trend, service-flap (subtle); `none` (negative, optional forced benign bursts).
+- `loadgen` testbed service (`testbed/loadgen/`): idle / normal / busy profiles, day/night sine + random benign bursts
+  on web-01, periodic queries on db-01, downloads from file-01.
+- Metrics (pure, unit-tested): matching rules, recall (Wilson 95%), MTTD / MTTR (n, mean, median, p95, std, bootstrap
+  95% CI), precision, FP per hour, auto-remediation success rate, skipped actions by reason.
+- `report`: `results.csv`, `summary.md` (Uzbek), PNG charts (matplotlib, dev dependency).
+- `deploy/docker-compose.eval.yml` (evaluation profile: playbook cooldown/rate limit relaxed, Telegram off) -
+  used only by the runner; defaults unchanged. `make experiment`, `make experiment-baseline`, `make experiment-report`.
+- Docs: ADR 0007, `docs/experiments.md`, `docs/thesis/07-evaluation-baseline.md`.
+
 ## [0.6.0] - 2026-11-29
 
 ### Added

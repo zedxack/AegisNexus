@@ -25,6 +25,7 @@ assert get_settings().postgres_db == TEST_DB
 
 from app.db.session import dispose_engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services.partitions import ensure_partitions  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -53,6 +54,18 @@ async def _ensure_test_database() -> None:
         await conn.close()
 
 
+async def _ensure_yesterday_partition() -> None:
+    """The migration creates partitions from TODAY on, the maintenance loop also keeps yesterday
+    (days_back=1). Tests write samples up to a few minutes into the past, which fell into the
+    missing yesterday partition during the first minutes after 00:00 UTC (flaky CheckViolation)."""
+    eng = create_async_engine(get_settings().database_url, poolclass=NullPool)
+    try:
+        async with eng.begin() as conn:
+            await ensure_partitions(conn, days_ahead=3, days_back=1)
+    finally:
+        await eng.dispose()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def migrated_database() -> Iterator[None]:
     """Fresh schema for the whole run: create DB, downgrade base (clears stale state), upgrade
@@ -61,6 +74,7 @@ def migrated_database() -> Iterator[None]:
     cfg = alembic_config()
     command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
+    asyncio.run(_ensure_yesterday_partition())
     yield
     command.downgrade(cfg, "base")
 
@@ -71,7 +85,9 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     and cannot be truncated, so tests must not depend on its row count)."""
     eng = create_async_engine(get_settings().database_url, poolclass=NullPool)
     async with eng.begin() as conn:
-        await conn.execute(text("TRUNCATE servers, users, playbooks, notifications CASCADE"))
+        await conn.execute(
+            text("TRUNCATE servers, users, playbooks, notifications, experiment_runs CASCADE")
+        )
     yield eng
     await eng.dispose()
 

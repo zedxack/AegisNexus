@@ -15,6 +15,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "matplotlib>=3.11.2",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
@@ -29,6 +30,13 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+"app/experiments/report.py" = ["E501"]  # Markdown table rows
+"app/experiments/charts.py" = ["E501"]
+"tests/*experiments*.py" = ["E501"]  # long SQL strings / fixtures
+# Host-side CLI tool: small blocking file operations are fine.
+"app/experiments/*.py" = ["ASYNC240"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

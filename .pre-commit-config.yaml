@@ -3,6 +3,7 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-yaml
+        exclude: ^deploy/docker-compose\.eval\.yml$  # uses the compose-only `!override` tag
       - id: end-of-file-fixer
       - id: trailing-whitespace
       - id: check-added-large-files

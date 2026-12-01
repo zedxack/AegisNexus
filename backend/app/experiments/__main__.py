@@ -1,0 +1,113 @@
+"""CLI: python -m app.experiments run|resume|report|list (HOST side; docs/experiments.md)."""
+
+import argparse
+import asyncio
+import logging
+import signal
+import sys
+from pathlib import Path
+from uuid import UUID
+
+from sqlalchemy import text
+
+from app.db.session import dispose_engine, get_engine
+from app.experiments import charts, infra, report, runner
+from app.experiments.plan import PlanError, load_plan
+
+RESULTS_DIR = infra.REPO_ROOT / "experiments" / "results"
+
+
+async def cmd_run(a: argparse.Namespace) -> int:
+    try:
+        plan_path = Path(a.plan)
+        if not plan_path.exists():
+            plan_path = infra.REPO_ROOT / "experiments" / "plans" / f"{a.plan}.yml"
+        load_plan(plan_path)
+    except PlanError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    _, code = await runner.run_plan(
+        get_engine(), runner.DockerEnvironment(), plan_path, a.mode, a.repeat, a.notes
+    )
+    return code
+
+
+async def cmd_resume(a: argparse.Namespace) -> int:
+    return await runner.resume_run(get_engine(), runner.DockerEnvironment(), UUID(a.run_id))
+
+
+async def cmd_report(a: argparse.Namespace) -> int:
+    engine = get_engine()
+    run_id = UUID(a.run_id)
+    data = await report.load_run(engine, run_id, a.detector)
+    rep = report.build_report(data)
+    out = Path(a.out) if a.out else RESULTS_DIR / f"{data.name}-{data.mode}-{str(run_id)[:8]}"
+    out.mkdir(parents=True, exist_ok=True)
+    report.write_csv(rep, out / "results.csv")
+    made = await charts.render_all(engine, rep, out)
+    report.write_markdown(rep, out / "summary.md", made)
+    print(f"report written to {out}")
+    return 0
+
+
+async def cmd_list(_: argparse.Namespace) -> int:
+    async with get_engine().connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT r.id, r.name, r.mode, r.status, r.started_at, r.finished_at, "
+                "count(*) FILTER (WHERE f.status = 'done') done, count(f.id) total "
+                "FROM experiment_runs r LEFT JOIN fault_injections f ON f.run_id = r.id "
+                "GROUP BY r.id ORDER BY r.started_at DESC LIMIT 20"
+            )
+        )
+        for r in rows:
+            print(f"{r.id}  {r.name:<12} {r.mode:<9} {r.status:<11} {r.done}/{r.total}  "
+                  f"{r.started_at:%Y-%m-%d %H:%M}")  # fmt: skip
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="python -m app.experiments")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="execute a plan")
+    r.add_argument("--plan", required=True, help="path or name in experiments/plans/")
+    r.add_argument("--repeat", type=int, default=1)
+    r.add_argument("--mode", choices=("detection", "full"), default="detection")
+    r.add_argument("--notes")
+    r.set_defaults(fn=cmd_run)
+    s = sub.add_parser("resume", help="continue an interrupted run")
+    s.add_argument("run_id")
+    s.set_defaults(fn=cmd_resume)
+    g = sub.add_parser("report", help="write results.csv, summary.md, charts")
+    g.add_argument("run_id")
+    g.add_argument("--out")
+    g.add_argument("--detector", help="only alerts of this detector (static|adaptive|ml|forecast)")
+    g.set_defaults(fn=cmd_report)
+    sub.add_parser("list", help="recent runs").set_defaults(fn=cmd_list)
+    return p
+
+
+async def amain(argv: list[str]) -> int:
+    args = build_parser().parse_args(argv)
+    task = asyncio.current_task()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, task.cancel)  # type: ignore[union-attr]
+    try:
+        return int(await args.fn(args))
+    except asyncio.CancelledError:
+        print("interrupted; the run can be continued with `resume`", file=sys.stderr)
+        return 130
+    finally:
+        await dispose_engine()
+
+
+def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    sys.exit(asyncio.run(amain(sys.argv[1:])))
+
+
+if __name__ == "__main__":
+    main()

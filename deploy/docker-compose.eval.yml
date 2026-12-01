@@ -1,0 +1,19 @@
+# EVALUATION PROFILE (Stage 7, ADR 0007 section 9) - used ONLY by the experiment runner:
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.eval.yml up -d analyzer responder
+# 1. The responder reads playbooks generated from deploy/playbooks/*.yml in which ONLY
+#    cooldown_seconds (-> 0) and max_runs_per_hour (-> 100) differ.
+# 2. Telegram is switched off for the analyzer and the responder (hundreds of evaluation alerts
+#    must not flood a real chat; L3 approvals are given by the runner's simulated operator through
+#    the same `decide()` as `actions approve`).
+# Defaults in deploy/ stay untouched; the runner restores the standard configuration afterwards.
+services:
+  analyzer:
+    environment:
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_CHAT_ID: ""
+  responder:
+    environment:
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_CHAT_ID: ""
+    volumes: !override
+      - ../experiments/.generated/playbooks:/etc/aegis/playbooks:ro

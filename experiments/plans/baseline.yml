@@ -1,0 +1,32 @@
+# OFFICIAL BASELINE (Stage 7): static rules + playbooks. The SAME plan is reused by Stages 8-9,
+# so do not edit scenarios casually: a changed plan changes plan_sha256 and breaks comparability.
+# NOTE: playbooks cpu/mem/disk apply only to role `web` (applies_to_roles), so those obvious faults are
+# injected on web-01; service restart exists for every node (db-01 stop-service covers it).
+# L3 scenarios (cpu, mem) last 360 s: detection ~85 s + simulated operator 60 s + action + alert
+# resolution (60 s) measured ~220 s in a check run, so 240 s was too tight (ADR 0007 section 5).
+# Durations leave room for detection (rules need 30-60 s sustained + 15 s sampling),
+# remediation (full mode) and resolution before the injector cleans up (ADR 0007 section 5).
+name: baseline
+description: "Baseline: 5 obvious + 4 subtle faults + 2 negative scenarios, load profile normal"
+profile: normal
+settle_seconds: 60
+tolerance_seconds: 60
+# Full mode: a simulated operator approves L3 actions (kill_cpu_hog / kill_mem_hog) after 60 s.
+operator_approval_seconds: 60
+isolation: {scope: node, timeout_seconds: 1800, wait_incident_closed: true}
+scenarios:
+  # --- obvious: static thresholds are expected to detect these
+  - {key: web_stop_service, node: web-01, kind: stop-service, duration_seconds: 240, expected_rules: [service_down]}
+  - {key: web_cpu_100, node: web-01, kind: cpu, duration_seconds: 360, expected_rules: [cpu_high]}
+  - {key: web_mem_high, node: web-01, kind: mem, duration_seconds: 360, expected_rules: [mem_high]}
+  - {key: web_disk_full, node: web-01, kind: disk, duration_seconds: 240, expected_rules: [disk_warn, disk_crit]}
+  - {key: db_stop_service, node: db-01, kind: stop-service, duration_seconds: 240, expected_rules: [service_down]}
+  # --- subtle: static thresholds are expected to MISS (some of) these
+  # (cpu-sustained adds a ~35% duty-cycle burner on top of the ~32% mean web load (profile normal) => ~65-70% total)
+  - {key: web_cpu_sustained, node: web-01, kind: cpu-sustained, duration_seconds: 360, subtle: true, params: {target_percent: 35}}
+  - {key: db_mem_leak, node: db-01, kind: mem-leak, duration_seconds: 480, subtle: true, params: {target_percent: 80}}
+  - {key: file_disk_trend, node: file-01, kind: disk-trend, duration_seconds: 480, subtle: true, params: {target_percent: 80}}
+  - {key: db_service_flap, node: db-01, kind: service-flap, duration_seconds: 240, subtle: true, params: {down_seconds: 20, up_seconds: 20}}
+  # --- negative: load only (any alert here is a false positive)
+  - {key: neg_normal_web, node: web-01, kind: none, duration_seconds: 300}
+  - {key: neg_spikes_db, node: db-01, kind: none, duration_seconds: 300, params: {burst_count: 3, burst_seconds: 25, burst_gap_seconds: 60}}

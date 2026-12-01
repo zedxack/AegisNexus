@@ -511,3 +511,12 @@ async def test_no_data_resolve_is_per_label(engine: AsyncEngine, settings: Setti
     await run_cycle(engine, RULES, settings, later)
     states = {a.label: a.state for a in await alerts(engine) if a.rule_key == "disk_warn"}
     assert states == {"/data": "resolved", "/logs": "firing"}
+
+
+async def test_test_database_has_yesterdays_partition(engine: AsyncEngine) -> None:
+    """Regression: the migration only creates partitions from today on, so the tests above (they
+    write samples up to ~2.5 min before T0) failed in the first minutes after 00:00 UTC with
+    'no partition of relation metric_samples found for row'."""
+    async with engine.connect() as conn:
+        name = f"metric_samples_p{(datetime.now(UTC) - timedelta(days=1)):%Y%m%d}"
+        assert await conn.scalar(text("SELECT to_regclass(:n) IS NOT NULL"), {"n": name})
