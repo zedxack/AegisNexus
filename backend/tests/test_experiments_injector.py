@@ -19,9 +19,7 @@ from app.experiments import infra
 from app.experiments.injector import DISK_FILL
 
 # the previous script: marker only in a trailing comment
-LEGACY = (
-    "dd count=1 if=/dev/zero of={dir}/aegis-fault.log 2>/dev/null; sleep {secs} # {mark}"
-)
+LEGACY = "dd count=1 if=/dev/zero of={dir}/aegis-fault.log 2>/dev/null; sleep {secs} # {mark}"
 
 
 def marker_visible(mark: str) -> bool:
