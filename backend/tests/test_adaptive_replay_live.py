@@ -90,3 +90,62 @@ async def test_replay_equals_live(engine: AsyncEngine, parameters: str) -> None:
     # the scenario is not vacuous: every detector family fired
     assert {r[0] for r in live} == {"cpu_a", "mem_d", "flap"}
     assert any(r[4] is not None for r in live)  # and at least one alert resolved
+
+
+async def test_live_ignores_backfill_and_maintenance_servers(engine: AsyncEngine) -> None:
+    """The live path never fires for historic samples (now far after ts) nor for a server in
+    maintenance, although the series clearly breaches; the replay path is not involved."""
+    cfg = AdaptiveConfig(
+        detectors=[ewma_cfg(key="cpu_a", warmup_samples=40, min_delta=10, clear_for_seconds=60)]
+    )
+    settings = Settings(telegram_bot_token=None, telegram_chat_id="123")  # type: ignore[call-arg]
+    now = datetime.now(UTC).replace(microsecond=0)
+    t0 = now - timedelta(seconds=STEP * 119) - timedelta(minutes=30)  # all samples 30+ min old
+    values = [20.0 + (i % 2) * 0.5 if i < 80 else 80.0 for i in range(120)]
+    async with engine.begin() as conn:
+        old = await make_server(conn, "old-01")
+    async with engine.begin() as conn:
+        maint = await make_server(conn, "maint-01")
+        await conn.execute(
+            text("UPDATE servers SET status='maintenance' WHERE id=:i"), {"i": maint}
+        )
+        for sid in (old, maint):
+            for i, v in enumerate(values):
+                await conn.execute(
+                    text(
+                        "INSERT INTO metric_samples (server_id, ts, metric, label, value) "
+                        "VALUES (:s, :ts, 'cpu.percent', '', :v)"
+                    ),
+                    {"s": sid, "ts": t0 + timedelta(seconds=STEP * i), "v": v},
+                )
+    # old-01: only a back-fill (samples are historic) -> trains, no alert
+    await run_cycle(engine, [], settings, now=now, adaptive=cfg)
+    async with engine.connect() as conn:
+        n = (
+            await conn.execute(text("SELECT count(*) FROM alerts WHERE detector='adaptive'"))
+        ).scalar_one()
+    assert n == 0
+    # maintenance server with FRESH breaching samples: still no alert
+    async with engine.begin() as conn:
+        for k in range(8):
+            await conn.execute(
+                text(
+                    "INSERT INTO metric_samples (server_id, ts, metric, label, value) "
+                    "VALUES (:s, :ts, 'cpu.percent', '', 80)"
+                ),
+                {"s": maint, "ts": now + timedelta(seconds=STEP * (k + 1))},
+            )
+        await conn.execute(text("UPDATE servers SET last_seen_at = :t WHERE id = :s"),
+                           {"t": now + timedelta(seconds=STEP * 8), "s": maint})  # fmt: skip
+    for k in range(1, 9):
+        await run_cycle(engine, [], settings, now=now + timedelta(seconds=STEP * k), adaptive=cfg)
+    async with engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT s.hostname FROM alerts a JOIN servers s ON s.id=a.server_id "
+                    "WHERE a.detector='adaptive'"
+                )
+            )
+        ).all()
+    assert [r.hostname for r in rows if r.hostname == "maint-01"] == []

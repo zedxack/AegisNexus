@@ -72,7 +72,14 @@ def apply_params(base: AdaptiveConfig, p: Params) -> AdaptiveConfig:
     return AdaptiveConfig.model_validate(base.model_dump() | {"detectors": dets})
 
 
+INITIAL_MIN_SIGMA = {"cpu_anomaly": 3.0, "mem_anomaly": 1.0, "disk_anomaly": 0.5, "mem_drift": 1.0}
+
+
 def assert_base_is_initial(base: AdaptiveConfig) -> None:
+    for d in base.detectors:
+        want = INITIAL_MIN_SIGMA.get(d.key)
+        if isinstance(d, EwmaDetector | CusumDetector) and want is not None and d.min_sigma != want:
+            raise ValueError(f"{d.key}: min_sigma {d.min_sigma} is not the initial {want}")
     for d in base.detectors:
         if isinstance(d, EwmaDetector) and (d.k, d.alpha, d.for_seconds) != (
             INITIAL.k, INITIAL.alpha, INITIAL.for_seconds
@@ -201,6 +208,11 @@ def evaluate(p: Params, alerts: list[ReplayAlert], d: RunData) -> Row:
     )
 
 
+def display_key(r: Row) -> tuple[Any, ...]:
+    """Table order: configurations within the FP budget first, each group in rule order."""
+    return (r.fp_per_hour > FP_BUDGET_PER_HOUR, *sort_key(r))
+
+
 def sort_key(r: Row) -> tuple[Any, ...]:
     """Pre-registered order: max recall, fewer alerts, fewer changed params, smallest tuple."""
     return (-r.subtle_detected, r.alerts_total, r.params.changed_vs(INITIAL), astuple(r.params))
@@ -251,7 +263,7 @@ def write_csv(rows: list[Row], path: Path, chosen: Params) -> None:
         w.writerow(["rank", "k", "alpha", "for_seconds", "sigma_scale", "h", "subtle_detected",
                     "subtle_total", *[f"det_{k}" for k in kinds], "fp", "clean_hours",
                     "fp_per_hour", "alerts_total", "feasible", "chosen"])  # fmt: skip
-        for i, r in enumerate(sorted(rows, key=sort_key), 1):
+        for i, r in enumerate(sorted(rows, key=display_key), 1):
             p = r.params
             w.writerow([i, p.k, p.alpha, p.for_seconds, p.sigma_scale, p.h, r.subtle_detected,
                         r.subtle_total, *[
@@ -279,7 +291,7 @@ def markdown_table(rows: list[Row], chosen: Params) -> str:
         "FP≤X",
     ]
     head = "| " + " | ".join(cols) + " |\n|" + "---|" * len(cols) + "\n"
-    ordered = sorted(rows, key=lambda r: (r.fp_per_hour > FP_BUDGET_PER_HOUR, *sort_key(r)))
+    ordered = sorted(rows, key=display_key)
     lines = []
     for i, r in enumerate(ordered, 1):
         p = r.params

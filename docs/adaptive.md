@@ -90,3 +90,12 @@ aytiladi, ishonch oralig'i keltiriladi.
 * Himoya: faqat `tuning` rejasining tugagan yugurishi qabul qilinadi; replay oynasi boshqa har qanday
   eksperiment yugurishi (xususan `baseline` — test to'plami) bilan kesishsa, vosita rad etadi
   (`tests/test_experiments_tuning.py`).
+
+**Replay'ning ma'lum chegaralari (reviewer topilmalari):** (1) FP/soat'da FP barcha node'lardan sanaladi,
+toza vaqt esa har qanday node'dagi nosozlik oynasini ayiradi — bu FP/soat'ni biroz **yuqoriga** (konservativ)
+siljitadi; ta'rif oldindan e'lon qilingan, shuning uchun o'zgartirilmadi. (2) Replay har qatorni soak
+boshidan toza holat bilan boshlaydi; jonli detektor saqlangan holat va backfill bilan kirgan
+(tuning yugurishida mem_drift boshlanishi 27–46 s farq qildi). Replay namunalarni uzluksiz deb hisoblaydi
+(backfill yo'q). (3) Soak'da qo'lda nosozlik kiritilmagan degan taxmin operator zimmasida (vosita faqat
+`experiment_runs` bilan kesishishni tekshiradi). (4) `live == replay` testi yangi namuna yo'lini
+qamraydi; backfill/maintenance'da jonli yo'l alohida tekshiriladi (`test_live_ignores_backfill_and_maintenance_servers`).

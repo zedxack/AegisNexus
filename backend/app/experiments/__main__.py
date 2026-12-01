@@ -72,7 +72,7 @@ async def cmd_tune(a: argparse.Namespace) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     c = sel.chosen
-    print(f"{len(sel.ranked)} candidates, {sel.feasible} within FP budget"
+    print(f"{sel.feasible} of 243 within FP budget"
           f"{' (FALLBACK: none within budget)' if sel.fallback else ''}")  # fmt: skip
     print(f"chosen: {c.params}  R={c.subtle_detected}/{c.subtle_total} FP={c.fp} "
           f"({c.fp_per_hour:.2f}/h) alerts={c.alerts_total}")  # fmt: skip
