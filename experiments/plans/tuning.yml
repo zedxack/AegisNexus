@@ -1,0 +1,21 @@
+# TUNING SET (Stage 8, ADR 0008 section 7, docs/adaptive.md "Tuning"): the SAME fault kinds as the
+# 4 subtle + 2 negative scenarios of baseline.yml, but with DIFFERENT intensity / duration / burst
+# shape, so no test-set condition is reused. The run seed derives from the plan hash, so the
+# injection order differs too. Adaptive parameters are chosen on THIS plan and frozen before
+# baseline.yml (the test set) is run with adaptive enabled. No obvious scenarios: static rules are
+# not tuned. Use REPEAT=3, MODE=detection.
+name: tuning
+description: "Tuning: 4 subtle + 2 negative scenarios (different intensity/duration than baseline), profile normal"
+profile: normal
+settle_seconds: 60
+tolerance_seconds: 60
+isolation: {scope: node, timeout_seconds: 1800, wait_incident_closed: true}
+scenarios:
+  # --- subtle
+  - {key: web_cpu_sustained, node: web-01, kind: cpu-sustained, duration_seconds: 420, subtle: true, params: {target_percent: 45}}
+  - {key: db_mem_leak, node: db-01, kind: mem-leak, duration_seconds: 600, subtle: true, params: {target_percent: 65}}
+  - {key: file_disk_trend, node: file-01, kind: disk-trend, duration_seconds: 420, subtle: true, params: {target_percent: 60}}
+  - {key: db_service_flap, node: db-01, kind: service-flap, duration_seconds: 300, subtle: true, params: {down_seconds: 15, up_seconds: 25}}
+  # --- negative: load only (any alert here is a false positive)
+  - {key: neg_normal_web, node: web-01, kind: none, duration_seconds: 420}
+  - {key: neg_spikes_db, node: db-01, kind: none, duration_seconds: 360, params: {burst_count: 4, burst_seconds: 20, burst_gap_seconds: 45}}
