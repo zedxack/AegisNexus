@@ -77,13 +77,15 @@ time.sleep(max(0, t0 + secs - time.monotonic()))
 """
 
 # A stale (mtime 2 h ago) *.log file fills {dir}: the situation that the cleanup_old_logs
-# playbook is designed for (ADR 0007: scenario `disk`). The trailing `:` is essential: BusyBox
-# ash `exec`s the LAST command of `sh -c`, so without it the shell is replaced by `sleep` and the
-# `# {mark}` comment (the only thing `pgrep -f` can find) vanishes from the command line.
+# playbook is designed for (ADR 0007: scenario `disk`). The fill is instant; what is held is the
+# LAST command. It must stay identifiable by `pgrep -f {mark}` however the shell treats it: a
+# comment (`# {mark}`) is lost when the shell exec()s the last command (BusyBox ash, bash -c,
+# newer dash), so the marker is a real argv element of a long-lived python process instead.
 DISK_FILL = (
     "dd if=/dev/zero of={dir}/aegis-fault.log bs=1M 2>/dev/null; "
     "touch -d \"$(date -d @$(( $(date +%s) - 7200 )) '+%Y-%m-%d %H:%M:%S')\" "
-    "{dir}/aegis-fault.log; sleep {secs}; : # {mark}"
+    "{dir}/aegis-fault.log; "
+    "{py} -c 'import sys, time; time.sleep(int(sys.argv[1]))' {secs} {mark}"
 )
 
 DISK_RAMP = """
@@ -179,7 +181,7 @@ async def _hold(sc: Scenario) -> None:
             await _sleep_until(deadline)
         case "disk":
             await infra.dexec(
-                node, "sh", "-c", DISK_FILL.format(dir="/data", secs=secs, mark=infra.MARK),
+                node, "sh", "-c", DISK_FILL.format(dir="/data", secs=secs, mark=infra.MARK, py="python"),
                 max_seconds=secs + 60,
             )  # fmt: skip
             await _sleep_until(deadline)

@@ -76,7 +76,7 @@ time.sleep($secs)
 " || true
     ;;
   disk)
-    dx sh -c "dd if=/dev/zero of=/data/aegis-fault.fill bs=1M 2>/dev/null; df -m /data | tail -1; sleep $secs; : # $MARK" || true
+    dx sh -c "dd if=/dev/zero of=/data/aegis-fault.fill bs=1M 2>/dev/null; df -m /data | tail -1; python -c 'import sys, time; time.sleep(int(sys.argv[1]))' $secs $MARK" || true
     ;;
   stop-service)
     # `pkill -x` does not match nginx (it rewrites its process title); select by comm via ps.
