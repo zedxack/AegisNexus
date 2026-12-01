@@ -1,0 +1,49 @@
+{
+  "tuning_run": "01a23039-7882-7263-b510-fee573ab7f6f",
+  "plan_sha256": "6b9f3aad5c649f5fd1b9deae8f6b51a39c3adc971ac95867d2d45ed4c09aae44",
+  "soak_start": "2026-12-01T04:58:00+00:00",
+  "run_start": "2026-12-01T06:10:04.669319+00:00",
+  "run_end": "2026-12-01T08:43:01.859451+00:00",
+  "fp_budget_per_hour": 0.5,
+  "configurations": 243,
+  "feasible": 231,
+  "fallback_used": false,
+  "chosen": {
+    "k": 4.0,
+    "alpha": 0.01,
+    "for_seconds": 60,
+    "sigma_scale": 1.0,
+    "h": 12.0
+  },
+  "chosen_result": {
+    "subtle_detected": 12,
+    "subtle_total": 12,
+    "recall_wilson95": [
+      0.758,
+      1.0
+    ],
+    "by_kind": {
+      "cpu-sustained": [
+        3,
+        3
+      ],
+      "disk-trend": [
+        3,
+        3
+      ],
+      "mem-leak": [
+        3,
+        3
+      ],
+      "service-flap": [
+        3,
+        3
+      ]
+    },
+    "fp": 0,
+    "clean_hours": 0.895,
+    "fp_per_hour": 0.0,
+    "alerts_total": 15
+  },
+  "tied_with_chosen_on_recall_and_alerts": 75
+}

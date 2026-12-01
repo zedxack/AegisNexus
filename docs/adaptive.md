@@ -7,7 +7,8 @@
 * Holatni ko'rish: `python -m app.cli detectors show [--detector KEY] [--hostname H]`.
 * Qayta hisoblash: analyzer'ni to'xtating, so'ng `python -m app.cli detectors rebuild --hours 24`.
 * Responder: adaptiv alert faqat `diagnostics.collect` (L1) playbook'ini ishga tushiradi.
-* Parametrlar boshlang'ich (tuning'dan oldin) — yakuniy qiymatlar 2-fazada tanlanadi.
+* Parametrlar **muzlatilgan** (2a-faza): tuning run `01a23039` natijasi, `experiments/results/tuning-01a23039/`;
+  qoida tanlovi — boshlang'ich qiymatlar (k=4, alpha=0.01, for_seconds=60, sigma×1, h=12). Tafsilot: `docs/thesis/08-adaptive-tuning.md`.
 
 ## Tuning: oldindan e'lon qilingan tanlash qoidasi (pre-registration, ADR 0008 §7)
 

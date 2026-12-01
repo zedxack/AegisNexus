@@ -17,6 +17,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 8 phase 2a: pre-registered tuning rule (docs/adaptive.md), `experiments/plans/tuning.yml`, offline replay
+  (`app/analyzer/adaptive/replay.py`, shared `detectors.advance()`), `python -m app.experiments tune`, tuning results
+  `experiments/results/tuning-01a23039/`, frozen adaptive parameters (selected = initial values), thesis 08.
+- Loadgen "day" phase is `epoch mod period` (aligned with the analyzer's seasonal buckets across restarts).
 - `scripts/smoke_disk_holder.py` (smoke check of the disk fault between runs); pre-commit hooks installed via `make hooks`.
 - Official baseline results: `experiments/results/baseline-detection-01a22a70/`, `baseline-full-01a22d68/`;
   thesis note 07 sections 7 and 8 (results, threats to validity).

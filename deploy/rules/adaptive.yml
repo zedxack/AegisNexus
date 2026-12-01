@@ -11,8 +11,12 @@
 #   cusum: baseline = slow mean, threshold = h (score)
 #   flapping: value = transitions seen, threshold = min_transitions, for_seconds = window
 #
-# Starting values below are UNTUNED defaults; the Stage 8 tuning run (experiments/plans/tuning.yml)
-# chooses the final k / alpha / for_seconds / h.
+# FROZEN (Stage 8, phase 2a): k / alpha / for_seconds / min_sigma scale / h were chosen by the
+# pre-registered rule (docs/adaptive.md) on the tuning run 01a23039 (experiments/plans/tuning.yml);
+# the rule selected the initial values (k=4, alpha=0.01, for_seconds=60, sigma x1, h=12).
+# Evidence: experiments/results/tuning-01a23039/{selection.json,grid.csv,grid.md};
+# tests/test_adaptive_frozen.py keeps this file equal to selection.json. Do not edit by hand:
+# a change needs a new tuning run (the test set baseline.yml must not be used for tuning).
 adaptive:
   # A baseline freezes while its series is anomalous or has a firing alert (anti-poisoning).
   # After this long it may learn the new level, so a permanent change cannot stick an alert.
@@ -75,7 +79,7 @@ adaptive:
       metric: mem.percent
       alpha_slow: 0.002 # baseline time constant ~500 samples = 2 h: a 10-min ramp is not absorbed
       allowance: 0.5 # sigmas of drift tolerated per sample without accumulating
-      h: 12.0 # synthetic N(0,1): tests/adaptive/test_cusum_arl.py: h=8 -> 11 % of 12.5 h runs raise a false breach, h=12 -> 0 of 200
+      h: 12.0 # frozen; synthetic N(0,1) ARL check (tests/adaptive/test_cusum_arl.py): h=8 -> 11 % of 12.5 h runs raise a false breach, h=12 -> 0 of 200
       min_sigma: 1.0
       min_value: 30
       warmup_samples: 240

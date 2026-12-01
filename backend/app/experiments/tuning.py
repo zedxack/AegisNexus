@@ -346,5 +346,5 @@ async def tune(
     (out / "adaptive.initial.yml").write_text(base_path.read_text())
     write_csv(rows, out / "grid.csv", sel.chosen.params)
     (out / "grid.md").write_text(markdown_table(rows, sel.chosen.params))
-    (out / "selection.json").write_text(summary_json(sel, rows, d, soak_start))
+    (out / "selection.json").write_text(summary_json(sel, rows, d, soak_start) + "\n")
     return sel
