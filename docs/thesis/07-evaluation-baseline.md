@@ -93,10 +93,52 @@ operator kechikishi kiradi.
    (ehtimol CPU raqobati) — ochiq savol.
 
 ## 7. Baseline natijalari
-**O'lchanmagan.** Rasmiy baseline run'lari (`make experiment-baseline`) ishga tushirilganda shu bo'limga
-(stsenariy bo'yicha recall, MTTD, FP/soat; full rejimda MTTR va muvaffaqiyat) haqiqiy jadvallar
-`experiments/results/baseline-*/summary.md` dan ko'chiriladi. Smoke natijasi (nozik cpu aniqlanmadi) —
-faraz: statik chegaralar nozik nosozliklarni o'tkazib yuboradi; n = 5 gacha tasdiqlanmagan.
+Manba: `experiments/results/baseline-detection-01a22a70/` va `baseline-full-01a22d68/` (`summary.md`,
+`results.csv`, PNG). Reja `baseline.yml` (sha `ed8db27649cb`), qoidalar sha `11d2a4524f2f` ikkala run'da bir
+xil, har bir stsenariy n = 5. 9 ta nosozlik stsenariysi (5 aniq, 4 nozik) × 5 = 45 injeksiya + 2 negativ × 5.
+Run'lar aborted/uzilish oynalarini chiqarib hisoblangan: detection 7.06 soat, full 6.66 soat.
+
+**Umumiy (ikkala run bir xil).** Recall 25/45 = 56% [Wilson 95%: 41–69%]; **aniq 25/25, nozik 0/20**.
+Alertlar 40 / TP 40 / FP 0 (precision 100%). Negativ stsenariylar (0.84 va 0.83 soat) davomida FP = 0
+(FP/soat 0.00; nolta hodisada 95% yuqori chegara ≈ 3/0.84 ≈ 3.6 FP/soat — "uch qoida", faqat taxminiy).
+Aborted oynalarda qolgan alertlar hisobdan chiqarilgan: detection 59, full 25 ta.
+
+**MTTD (soniya; median, mean 95% bootstrap CI), n = 5 har birida.**
+
+| Stsenariy (aniq) | detection median | detection mean [CI] | full median | full mean [CI] |
+|---|---|---|---|---|
+| `web_stop_service` | 43.4 | 42.7 [40.2; 44.7] | 47.8 | 50.9 [47.0; 55.0] |
+| `db_stop_service` | 43.0 | 44.4 [42.2; 47.0] | 46.5 | 44.4 [40.0; 48.3] |
+| `web_disk_full` | 41.0 | 40.7 [36.9; 43.8] | 44.4 | 49.2 [43.6; 54.7] |
+| `web_mem_high` | 74.4 | 75.7 [70.6; 81.9] | 76.0 | 76.8 [70.7; 83.6] |
+| `web_cpu_100` | 88.2 | 87.0 [81.7; 92.0] | 94.4 | 95.8 [91.9; 99.6] |
+
+**Aniqlanmaganlar (recall 0/5, MTTD yo'q) va nega — reja parametrlari va qoidalardan:**
+`web_cpu_sustained` (CPU limitning 35% i; `cpu_high` > 90% talab qiladi), `db_mem_leak` (xotira 80% gacha;
+`mem_high` > 90%), `file_disk_trend` (disk 80% gacha; `disk_warn` > 85%), `db_service_flap` (20 s o'chiq;
+`service_down` 30 s uzluksiz o'chiqlikni talab qiladi). Ya'ni to'rttalasi ham statik chegarani
+hech qachon kesib o'tmaydi — natija qoidalar parametrlaridan kutilgan, tasodif emas.
+
+**MTTR va avto-tuzatish (faqat full run, simulyatsiya qilingan operator).** Aniqlangan 25/25 nosozlik
+avto-tiklangan (100%), 30/30 amal muvaffaqiyatli, o'tkazib yuborilgan amal yo'q.
+
+| Stsenariy | MTTR median, s | mean [95% CI] | Amal |
+|---|---|---|---|
+| `db_stop_service` | 91.6 | 92.5 [85.6; 101.7] | L1 |
+| `web_stop_service` | 108.0 | 108.1 [100.0; 115.0] | L1 |
+| `web_disk_full` | 119.7 | 130.5 [118.9; 142.1] | L2 (`cleanup_old_logs`, 2 amal) |
+| `web_mem_high` | 224.2 | 218.3 [208.5; 226.4] | L3 + 60 s sun'iy operator kechikishi |
+| `web_cpu_100` | 244.8 | 243.2 [234.0; 250.0] | L3 + 60 s sun'iy operator kechikishi |
+
+**Talqin.** Statik chegaralar aniq nosozliklarni to'liq aniqladi (25/25) va aniqlanganlarning hammasi
+avtomatik tiklandi. MTTD ~41–48 s (xizmat/disk, qoidada `for_seconds` = 30) va ~74–96 s (RAM/CPU,
+`for_seconds` = 60) — ya'ni `for` oynasidan uzunroq; ortiqcha 13–35 s ning sababi (15 s namuna oralig'i,
+metrikaning o'sish tezligi, tahlil sikli) alohida o'lchanmagan. Nozik nosozliklar uchun statik chegara
+ojiz (0/20), chunki ular chegaradan pastda qoladi; bu Stage 8 (adaptiv aniqlash, forecast) uchun asosiy
+sabab. FP = 0 faqat 0.84 soatlik negativ kuzatuvga, sintetik yuklamaga va bitta seedga nisbatan; "FP
+yo'q" deb umumlashtirilmaydi. Detection va full orasidagi MTTD farqi (masalan, `web_cpu_100` 87.0 vs
+95.8 s, CI'lar kesishmaydi) sababi o'rganilmagan: run'lar turli vaqtda, turli tasodifiy yuklama bilan
+o'lchangan, shuning uchun rejimning ta'siri deb talqin qilinmaydi.
 
 ## 8. Validlikka tahdidlar: disk nosozligini tekshirish poygasi
 **Nima bo'ldi.** Injektor har bir nosozlik boshlangandan ~8 s keyin `pgrep -f aegis-fault` bilan
@@ -145,7 +187,39 @@ uzilmagan: 23:50–00:15 UTC da har bir server uchun har daqiqada 4 ta namuna (1
 `metric_samples_p20261130..p20261204` mavjud. (Test bazasidagi `test_analyzer` yiqilishi — alohida,
 vaqtga bog'liq, hal qilinmagan masala.)
 
-**Python ushlagich konteynerda** (smoke tekshiruv, run'lar orasida): _natija quyida to'ldiriladi_.
+**Python ushlagich konteynerda** (`scripts/smoke_disk_holder.py`, run'lar orasida, 2026-12-01 01:18 UTC,
+`experiments/logs/chain-20261201T010243Z.log`). Haqiqiy chiqish:
+```
+while held: marker found=True, /data 100%
+hold(): verification passed
+after cleanup: /data 0% (base 0%), files='', marker=False, service=True
+SMOKE PASSED
+```
+Shundan keyin `web_disk_full` ning 5/5 takrori full run'da (ushlagich bilan) `done` bo'ldi.
+
+**Boshqa uzilishlar (barcha aborted urinishlar, hech narsa jimgina chiqarilmagan).** Baseline run'larda
+18 ta `aborted` qator (detection 11, full 7):
+- 14 ta `web_disk_full` — yuqoridagi tekshiruv poygasi (`injected disk process is not running`);
+- 2 ta (`db_service_flap` #2, `web_mem_high` #2, detection) — `make test` (CPU raqobati)
+  2026-11-30 09:41–09:49 +05 (04:41–04:49 UTC) ga to'g'ri kelgani uchun qo'lda chiqarilgan va qayta navbatga
+  qo'yilgan;
+- 2 ta (`neg_spikes_db` #2, `db_service_flap` #3, detection) — runner jarayoni `resume` gacha tugagan edi
+  (`aborted and re-queued`): birinchisida log 10:23 +05 da to'xtagan, `resume` 16:20 +05 da; sababi logda
+  yozilmagan, **noma'lum**. Ikkinchisi run uchinchi ketma-ket xatoda to'xtaganida bajarilayotgan edi.
+
+`done` injeksiyalarning hech biri `make test` oynasi (04:41–04:49 UTC) bilan, ± tolerantlik/settle bilan
+ham, kesishmaydi (eng yaqinlari #12: 04:27–04:35 va #16: 04:54–04:58 UTC). Ikkita `resume` yozuvidagi
+"gap" 2–4 s ko'rinadi: `requeue_aborted` `cleared_at = now()` qo'yib, gap boshlanishini ko'chiradi.
+Haqiqiy uzilish (5.96 soat va 1.22 soat, db-01) baribir hisobotdan chiqariladi, chunki yarim bajarilgan
+injeksiyaning o'z oynasi (`injected_at` → `resume` vaqti + tolerantlik) aborted oyna sifatida yozilgan;
+shu sababli bu bug natijani o'zgartirmaydi, ammo tuzatilmagan (ochiq masala).
+
+**Run davomida men bajargan yengil ishlar (oshkor qilinadi, chiqarilmagan).** detection `resume` paytida
+(2026-12-01 ~00:30–00:38 va ~00:55–01:03 UTC) xost'da `ruff`, `mypy`, 2 ta kichik pytest va `pre-commit`
+ishlatildi (`make test` yo'q). Shu oynalarga uchta `web_disk_full` injeksiyasi (#62, #63, #65) to'g'ri
+keladi. Ular CPU'ga sezgir emas (disk), lekin raqobat nolga teng deb da'vo qilinmaydi. full run davomida
+(01:19–02:02 UTC) bunday ish bajarilmagan.
+
 
 ## 9. Cheklovlar
 Kichik n (5), sintetik nosozliklar (men loyihalaganman), bitta laptop (raqobat), 15 s granulyarlik,

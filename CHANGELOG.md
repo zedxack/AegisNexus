@@ -6,6 +6,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed
+- Experiments: the `disk` fault was invisible to the injector's own `pgrep -f aegis-fault` check (the shell
+  `exec`s the last command of `sh -c`, losing the marker comment), so every `web_disk_full` injection was rejected.
+  The marker is now an argv element of a long-lived python holder; regression test reproduces the race.
+- Experiments: one injection failing twice (`MAX_ATTEMPTS = 2`) is aborted for good and the run continues; only
+  several DIFFERENT injections failing back to back stop the run.
+- Tests: the test database now also has yesterday's `metric_samples` partition (flaky `no partition ... found for row`
+  in the first minutes after 00:00 UTC).
+
+### Added
+- `scripts/smoke_disk_holder.py` (smoke check of the disk fault between runs); pre-commit hooks installed via `make hooks`.
+- Official baseline results: `experiments/results/baseline-detection-01a22a70/`, `baseline-full-01a22d68/`;
+  thesis note 07 sections 7 and 8 (results, threats to validity).
+
 ## [0.7.0] - 2026-11-30
 
 ### Added
