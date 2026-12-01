@@ -50,6 +50,36 @@ async def cmd_report(a: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_tune(a: argparse.Namespace) -> int:
+    from datetime import datetime
+
+    from app.core.config import get_settings
+    from app.experiments import tuning
+
+    soak = datetime.fromisoformat(a.soak_start)
+    if soak.tzinfo is None:
+        print(
+            "error: --soak-start needs a UTC offset (e.g. 2026-12-01T05:00:00+00:00)",
+            file=sys.stderr,
+        )
+        return 2
+    out = Path(a.out) if a.out else RESULTS_DIR / f"tuning-{a.run_id[:8]}"
+    try:
+        sel = await tuning.tune(
+            get_engine(), UUID(a.run_id), soak, Path(a.base), out, get_settings()
+        )
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    c = sel.chosen
+    print(f"{len(sel.ranked)} candidates, {sel.feasible} within FP budget"
+          f"{' (FALLBACK: none within budget)' if sel.fallback else ''}")  # fmt: skip
+    print(f"chosen: {c.params}  R={c.subtle_detected}/{c.subtle_total} FP={c.fp} "
+          f"({c.fp_per_hour:.2f}/h) alerts={c.alerts_total}")  # fmt: skip
+    print(f"written to {out}")
+    return 0
+
+
 async def cmd_list(_: argparse.Namespace) -> int:
     async with get_engine().connect() as conn:
         rows = await conn.execute(
@@ -83,6 +113,16 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--out")
     g.add_argument("--detector", help="only alerts of this detector (static|adaptive|ml|forecast)")
     g.set_defaults(fn=cmd_report)
+    t = sub.add_parser("tune", help="offline grid search on a finished tuning run (Stage 8)")
+    t.add_argument("run_id")
+    t.add_argument("--soak-start", required=True, help="ISO time with UTC offset: replay start")
+    t.add_argument(
+        "--base",
+        default=str(infra.REPO_ROOT / "deploy" / "rules" / "adaptive.yml"),
+        help="config holding the INITIAL parameters (default: deploy/rules)",
+    )
+    t.add_argument("--out")
+    t.set_defaults(fn=cmd_tune)
     sub.add_parser("list", help="recent runs").set_defaults(fn=cmd_list)
     return p
 

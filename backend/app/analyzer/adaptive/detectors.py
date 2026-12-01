@@ -11,6 +11,7 @@ is bounded by ``max_freeze_seconds`` so a permanent level change is eventually a
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from typing import Any
 
 from app.analyzer.adaptive.config import CusumDetector, EwmaDetector, FlappingDetector
@@ -176,3 +177,32 @@ def step(
     st.run.observe(ts, v.breaching, max_gap)
     st.last_ts = ts
     return v
+
+
+class Act(Enum):
+    NONE = "none"
+    FIRE = "fire"
+    RESOLVE = "resolve"
+
+
+def advance(
+    cfg: DetectorConfig, st: SeriesState, ts: datetime, x: float, *, alerting: bool,
+    maintenance: bool, historic: bool, max_gap: float, max_freeze: float, tolerance: float,
+) -> tuple[Verdict | None, Act]:  # fmt: skip
+    """One sample through the detector AND the alert decision (fire / resolve). The ONLY place
+    where the live analyzer (runner.py) and the offline replay (replay.py) decide, so they cannot
+    drift apart. `alerting` = this series has a firing alert; `historic` = the sample is a
+    back-fill (trains the baseline, never acts)."""
+    # A maintenance window is expected to misbehave: never learn from it.
+    verdict = step(
+        cfg, st, ts, x, alert_firing=alerting or maintenance, max_gap=max_gap,
+        max_freeze=max_freeze,
+    )  # fmt: skip
+    if verdict is None or historic:
+        return verdict, Act.NONE
+    if not alerting:
+        if not maintenance and st.run.fires(cfg.for_seconds, tolerance):
+            return verdict, Act.FIRE
+    elif st.run.clears(cfg.clear_for_seconds, tolerance):
+        return verdict, Act.RESOLVE
+    return verdict, Act.NONE

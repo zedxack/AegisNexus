@@ -16,7 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.analyzer import engine as core
 from app.analyzer.adaptive.config import AdaptiveConfig
-from app.analyzer.adaptive.detectors import DetectorConfig, SeriesState, signature, step
+from app.analyzer.adaptive.detectors import (
+    Act,
+    DetectorConfig,
+    SeriesState,
+    advance,
+    signature,
+    step,
+)
 from app.analyzer.adaptive.store import SeriesKey, clear_states, load_states, save_states
 from app.core.config import Settings
 
@@ -106,41 +113,36 @@ async def _run_detector(
         for ts, value in series:
             if st.last_ts is not None and ts <= st.last_ts:
                 continue
-            # A maintenance window is expected to misbehave: never learn from it.
-            hold = alert_id is not None or status == "maintenance"
-            verdict = step(
-                det, st, ts, value, alert_firing=hold, max_gap=gap, max_freeze=max_freeze
-            )
+            verdict, act = advance(
+                det, st, ts, value, alerting=alert_id is not None,
+                maintenance=status == "maintenance", historic=(now - ts).total_seconds() > gap,
+                max_gap=gap, max_freeze=max_freeze, tolerance=settings.window_tolerance_seconds,
+            )  # fmt: skip
             changed = True
-            if verdict is None or (now - ts).total_seconds() > gap:
-                continue  # historic sample: trains the baseline only
-            if alert_id is None:
-                if status != "maintenance" and st.run.fires(
-                    det.for_seconds, settings.window_tolerance_seconds
-                ):
-                    assert st.run.start is not None
-                    alert = await core._fire_alert(
-                        conn,
-                        now,
-                        server_id=server_id,
-                        hostname=hostname,
-                        rule_key=det.key,
-                        metric=det.metric,
-                        label=label,
-                        severity=det.severity,
-                        message=det.render(
-                            hostname, label, verdict.value, verdict.baseline, verdict.threshold
-                        ),
-                        observed=verdict.value,
-                        threshold=verdict.threshold,
-                        first_breach_at=st.run.start,
-                        detector=DETECTOR_NAME,
-                    )
-                    if alert:
-                        new_alerts.append(alert)
-                        result.fired += 1
-                        alert_id = alert.id
-            elif st.run.clears(det.clear_for_seconds, settings.window_tolerance_seconds):
+            if act is Act.FIRE and verdict is not None:
+                assert st.run.start is not None
+                alert = await core._fire_alert(
+                    conn,
+                    now,
+                    server_id=server_id,
+                    hostname=hostname,
+                    rule_key=det.key,
+                    metric=det.metric,
+                    label=label,
+                    severity=det.severity,
+                    message=det.render(
+                        hostname, label, verdict.value, verdict.baseline, verdict.threshold
+                    ),
+                    observed=verdict.value,
+                    threshold=verdict.threshold,
+                    first_breach_at=st.run.start,
+                    detector=DETECTOR_NAME,
+                )
+                if alert:
+                    new_alerts.append(alert)
+                    result.fired += 1
+                    alert_id = alert.id
+            elif act is Act.RESOLVE and alert_id is not None:
                 await core._resolve_alert(conn, now, alert_id, hostname, det.key, label)
                 result.resolved += 1
                 alert_id = None
