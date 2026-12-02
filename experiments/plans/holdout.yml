@@ -1,0 +1,43 @@
+# HELD-OUT TEST SET (Stage 9, ADR 0009): fault classes that NEITHER the static rules, NOR the adaptive
+# detectors (Stage 8), NOR the ML detector were designed or tuned on. It was committed BEFORE any ML
+# code existed. RULES: never tune, calibrate, select features or choose thresholds on data from this
+# plan (or from baseline.yml); it is run live once per arm (Phase 2) with the FROZEN configuration.
+# Do not edit scenarios after the first run: a changed plan changes plan_sha256 (comparability).
+#
+# Scenario intent (fixed by the architect) -> implementation (faultcode.py documents every payload):
+#   a) multivariate  moderate CPU AND memory rise at the same time, each below its own static
+#                    threshold (cpu.percent <= ~80 with bursts, mem.percent 45 % vs the 90 % rule)
+#   b) disk I/O      ~30 MB/s read + ~30 MB/s write (cgroup io.stat) on a bounded 32 MB file in
+#                    /var/tmp: heavy I/O WITHOUT filling the disk (disk.used_percent unchanged)
+#   c) network burst the node's egress (net.tx_bps) ~4 MB/s of UDP towards the loadgen container
+#                    (which drops it). The agent DOES collect net.rx_bps / net.tx_bps, so no
+#                    alternative metric is needed; the traffic sink is not a monitored node, so
+#                    no other node is disturbed.
+#   d) memory sawtooth  5 leak-and-release cycles (rise to 60 % over 96 s, release at once, 24 s idle)
+#   e) disk fill     two LINEAR fill rates to 95 % of /data: 1500 s (25 min) and 2400 s (40 min);
+#                    the ground truth for forecast evaluation (warning lead time and ETA error):
+#                    full (95 %) at injected_at + duration_seconds
+#   negatives        normal load, and a BENIGN level shift (loadgen profile `busy` for one full
+#                    compressed day, 900 s: ~2x web requests, ~2.5x db queries; the runner restores
+#                    `normal` right after the window). Any alert in either is a false positive.
+#
+# Cost: sum of durations 7440 s + 8 x 120 s settle + isolation waits ~ 2.4-2.7 h per repetition,
+# i.e. REPEAT=5 takes ~12-13 h of wall clock (the disk-fill scenarios alone are 3900 s per repetition).
+name: holdout
+description: "Held-out set: multivariate, disk I/O, network burst, memory sawtooth, 2 disk-fill rates + 2 negatives (normal, benign level shift)"
+profile: normal
+settle_seconds: 120
+tolerance_seconds: 60
+isolation: {scope: node, timeout_seconds: 1800, wait_incident_closed: true}
+scenarios:
+  # --- subtle / novel patterns
+  - {key: web_cpu_mem, node: web-01, kind: cpu-mem, duration_seconds: 480, subtle: true, params: {cpu_percent: 20, mem_percent: 45, ramp_seconds: 60}}
+  - {key: db_disk_io, node: db-01, kind: disk-io, duration_seconds: 360, subtle: true, params: {target_mbps: 30, file_mb: 32}}
+  - {key: web_net_burst, node: web-01, kind: net-burst, duration_seconds: 300, subtle: true, params: {target_mbps: 4}}
+  - {key: db_mem_sawtooth, node: db-01, kind: mem-sawtooth, duration_seconds: 600, subtle: true, params: {high_percent: 60, period_seconds: 120}}
+  # --- forecast: two linear fill rates to 95 % (25 min and 40 min)
+  - {key: file_disk_fill_fast, node: file-01, kind: disk-trend, duration_seconds: 1500, subtle: true, params: {target_percent: 95}}
+  - {key: db_disk_fill_slow, node: db-01, kind: disk-trend, duration_seconds: 2400, subtle: true, params: {target_percent: 95}}
+  # --- negative: any alert is a false positive
+  - {key: neg_normal_web, node: web-01, kind: none, duration_seconds: 900}
+  - {key: neg_level_shift, node: web-01, kind: none, duration_seconds: 900, profile: busy}
