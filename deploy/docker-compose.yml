@@ -67,6 +67,9 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       RULES_FILE: /etc/aegis/rules/static.yml
+      # Adaptive detectors (ADR 0008). ADAPTIVE_ENABLED=false => static rules only.
+      ADAPTIVE_FILE: /etc/aegis/rules/adaptive.yml
+      ADAPTIVE_ENABLED: ${ADAPTIVE_ENABLED:-true}
       # Empty/unset => notifications are marked `disabled` (analyzer still runs).
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}

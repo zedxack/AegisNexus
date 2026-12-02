@@ -12,6 +12,7 @@ import sys
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.analyzer.adaptive.config import AdaptiveConfig, AdaptiveConfigError, load_config
 from app.analyzer.engine import run_cycle
 from app.analyzer.lock import acquire_singleton_lock, lock_still_held
 from app.analyzer.notifier import describe_startup, run_notifier
@@ -31,14 +32,17 @@ class LockLost(Exception):
 
 
 async def run_evaluator(
-    rules: list[StaticRule], settings: Settings, lock_conn: AsyncConnection
+    rules: list[StaticRule],
+    settings: Settings,
+    lock_conn: AsyncConnection,
+    adaptive: AdaptiveConfig | None = None,
 ) -> None:
     engine = get_engine()
     while True:
         if not await lock_still_held(lock_conn):
             raise LockLost
         try:
-            result = await run_cycle(engine, rules, settings)
+            result = await run_cycle(engine, rules, settings, adaptive=adaptive)
             if result:
                 log.info("cycle: %s", result)
         except asyncio.CancelledError:
@@ -61,6 +65,23 @@ async def amain() -> int:
         log.error("refusing to start: %s", e)
         return EXIT_BAD_RULES
     log.info("loaded %d rules from %s", len(rules), settings.rules_file)
+    adaptive: AdaptiveConfig | None = None
+    if settings.adaptive_enabled:
+        if settings.adaptive_file.exists():
+            try:
+                adaptive = load_config(settings.adaptive_file, frozenset(r.key for r in rules))
+            except AdaptiveConfigError as e:
+                log.error("refusing to start: %s", e)
+                return EXIT_BAD_RULES
+            log.info(
+                "adaptive detection ON: %s", ", ".join(d.key for d in adaptive.enabled()) or "none"
+            )
+        else:
+            log.warning(
+                "adaptive config %s not found: adaptive detection OFF", settings.adaptive_file
+            )
+    else:
+        log.info("adaptive detection OFF (ADAPTIVE_ENABLED=false)")
 
     engine = get_engine()
     lock_conn = await acquire_singleton_lock(engine)
@@ -71,7 +92,7 @@ async def amain() -> int:
     log.info(describe_startup(settings))
 
     tasks = [
-        asyncio.create_task(run_evaluator(rules, settings, lock_conn), name="evaluator"),
+        asyncio.create_task(run_evaluator(rules, settings, lock_conn, adaptive), name="evaluator"),
         asyncio.create_task(run_notifier(engine, settings), name="notifier"),
         asyncio.create_task(stop.wait(), name="stop"),
     ]

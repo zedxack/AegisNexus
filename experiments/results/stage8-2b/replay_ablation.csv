@@ -1,0 +1,17 @@
+arm,config,faults,subtle,obvious,cpu-sustained,mem-leak,disk-trend,service-flap,alerts,fp,fp_per_hour,fp_neg
+A,static + replay(all adaptive),42/45,17/20,25/25,2/5,5/5,5/5,5/5,86,0,0.000,0
+A,static only,25/45,0/20,25/25,0/5,0/5,0/5,0/5,40,0,0.000,0
+A,replay adaptive ONLY (without static),32/45,17/20,15/25,2/5,5/5,5/5,5/5,46,0,0.000,0
+A,"static + replay, WITHOUT cpu_anomaly",40/45,15/20,25/25,0/5,5/5,5/5,5/5,79,0,0.000,0
+A,"static + replay, WITHOUT mem_anomaly",42/45,17/20,25/25,2/5,5/5,5/5,5/5,77,0,0.000,0
+A,"static + replay, WITHOUT disk_anomaly",37/45,12/20,25/25,2/5,5/5,0/5,5/5,76,0,0.000,0
+A,"static + replay, WITHOUT mem_drift",41/45,16/20,25/25,2/5,4/5,5/5,5/5,76,0,0.000,0
+A,"static + replay, WITHOUT service_flapping",37/45,12/20,25/25,2/5,5/5,5/5,0/5,76,0,0.000,0
+B,static + replay(all adaptive),44/45,19/20,25/25,4/5,5/5,5/5,5/5,88,0,0.000,0
+B,static only,25/45,0/20,25/25,0/5,0/5,0/5,0/5,40,0,0.000,0
+B,replay adaptive ONLY (without static),34/45,19/20,15/25,4/5,5/5,5/5,5/5,48,0,0.000,0
+B,"static + replay, WITHOUT cpu_anomaly",40/45,15/20,25/25,0/5,5/5,5/5,5/5,79,0,0.000,0
+B,"static + replay, WITHOUT mem_anomaly",44/45,19/20,25/25,4/5,5/5,5/5,5/5,79,0,0.000,0
+B,"static + replay, WITHOUT disk_anomaly",39/45,14/20,25/25,4/5,5/5,0/5,5/5,78,0,0.000,0
+B,"static + replay, WITHOUT mem_drift",43/45,18/20,25/25,4/5,4/5,5/5,5/5,78,0,0.000,0
+B,"static + replay, WITHOUT service_flapping",39/45,14/20,25/25,4/5,5/5,5/5,0/5,78,0,0.000,0

@@ -1,0 +1,15 @@
+# NEGATIVE SOAK (Stage 8, phase 2b): load only, no injections, so FP/hour has a meaningful
+# denominator. 3 scenarios x REPEAT=2 x 4200 s = 7 h PLANNED. Any alert is a false positive.
+# NOTE: the committed run (01a233f8) was interrupted by a laptop reboot in segment 5; only segments
+# 1-4 (4.67 h) are analysed (see docs/thesis/08-adaptive-tuning.md section 8.1).
+# Run: REPEAT=2 MODE=detection (plan "soak"). The scenario nodes only label the windows.
+name: soak
+description: "Negative soak: 7 h of normal load, no faults"
+profile: normal
+settle_seconds: 0
+tolerance_seconds: 60
+isolation: {scope: node, timeout_seconds: 1800, wait_incident_closed: true}
+scenarios:
+  - {key: soak_web, node: web-01, kind: none, duration_seconds: 4200}
+  - {key: soak_db, node: db-01, kind: none, duration_seconds: 4200}
+  - {key: soak_file, node: file-01, kind: none, duration_seconds: 4200}

@@ -23,7 +23,12 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.analyzer.window import should_fire, trailing_run
 from app.core.config import Settings
 from app.responder import messages
-from app.responder.playbooks import DbPlaybook, MetricExpect, enabled_playbooks
+from app.responder.playbooks import (
+    STATISTICAL_DETECTORS,
+    DbPlaybook,
+    MetricExpect,
+    enabled_playbooks,
+)
 from app.services.command_types import CommandValidationError
 from app.services.commands import ServerNotFoundError, create_command, truncate_utf8
 
@@ -150,6 +155,7 @@ class _AlertRow:
     id: UUID
     server_id: UUID
     rule_key: str
+    detector: str
     label: str
     severity: str
     message: str
@@ -169,7 +175,8 @@ async def match_alerts(engine: AsyncEngine, settings: Settings, now: datetime) -
             _AlertRow(**dict(r._mapping))
             for r in await conn.execute(
                 text(
-                    "SELECT a.id, a.server_id, a.rule_key, a.label, a.severity, a.message, "
+                    "SELECT a.id, a.server_id, a.rule_key, a.detector, a.label, a.severity, "
+                    "a.message, "
                     "a.started_at, a.incident_id, s.hostname, s.role FROM alerts a "
                     "JOIN servers s ON s.id = a.server_id "
                     "WHERE a.state = 'firing' AND a.incident_id IS NOT NULL ORDER BY a.started_at"
@@ -189,6 +196,9 @@ async def match_alerts(engine: AsyncEngine, settings: Settings, now: datetime) -
             if (alert.id, pb.id) in have:
                 continue
             if not p.trigger.matches(alert.rule_key, alert.label, alert.severity):
+                continue
+            # Statistical alerts may be false positives: read-only playbooks only (ADR 0008).
+            if alert.detector in STATISTICAL_DETECTORS and not p.statistically_safe:
                 continue
             if not p.applies_to(alert.role):
                 continue

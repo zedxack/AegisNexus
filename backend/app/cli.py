@@ -22,6 +22,9 @@
     uv run python -m app.cli servers resume-auto --hostname H     (reset the circuit breaker)
     uv run python -m app.cli incidents timeline [<id>]            (thesis metrics view)
 
+    uv run python -m app.cli detectors show [--detector KEY] [--hostname H]    (adaptive baselines)
+    uv run python -m app.cli detectors rebuild [--hours H] [--detector KEY]   (stop analyzer)
+
 Tokens are printed once; only their SHA-256 hash is stored. Every change writes audit_logs.
 """
 
@@ -669,6 +672,73 @@ async def cmd_incidents_timeline(args: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_detectors_show(args: argparse.Namespace) -> int:
+    async with get_engine().connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT d.detector, s.hostname, d.label, d.n, d.state, d.updated_at, "
+                "(SELECT count(*) FROM detector_state b WHERE b.server_id = d.server_id "
+                " AND b.metric = d.metric AND b.label = d.label AND b.detector = d.detector "
+                " AND b.bucket >= 0) AS buckets "
+                "FROM detector_state d JOIN servers s ON s.id = d.server_id "
+                "WHERE d.bucket = -1 AND (CAST(:d AS text) IS NULL OR d.detector = :d) "
+                "AND (CAST(:h AS text) IS NULL OR s.hostname = :h) "
+                "ORDER BY d.detector, s.hostname, d.label"
+            ),
+            {"d": args.detector, "h": args.hostname},
+        )
+        print(
+            f"{'DETECTOR':<16} {'SERVER':<10} {'LABEL':<10} {'N':>6} {'MEAN':>9} {'STD':>8} "
+            f"{'CUSUM':>7} {'BUCKETS':>7} {'FROZEN':<6} LAST SAMPLE (UTC)"
+        )
+        for r in rows:
+            st = r.state
+            std = max(st["main"]["var"], 0.0) ** 0.5
+            print(
+                f"{r.detector:<16} {r.hostname:<10} {r.label or '-':<10} {r.n:>6} "
+                f"{st['main']['mean']:>9.2f} {std:>8.2f} {st['score']:>7.2f} {r.buckets:>7} "
+                f"{'yes' if st['frozen_since'] else 'no':<6} {(st['last_ts'] or '-')[:19]}"
+            )
+    return 0
+
+
+async def cmd_detectors_rebuild(args: argparse.Namespace) -> int:
+    from app.analyzer.adaptive.config import AdaptiveConfigError, load_config
+    from app.analyzer.adaptive.runner import rebuild_state
+    from app.analyzer.lock import acquire_singleton_lock
+    from app.analyzer.rules import load_rules
+
+    settings = get_settings()
+    engine = get_engine()
+    lock = await acquire_singleton_lock(engine)
+    if lock is None:
+        print("the analyzer is running (it holds the lock); stop it first, then rebuild.")
+        return EXIT_INVALID
+    try:
+        cfg = load_config(
+            settings.adaptive_file, frozenset(r.key for r in load_rules(settings.rules_file))
+        )
+    except AdaptiveConfigError as e:
+        print(f"invalid adaptive config: {e}")
+        return EXIT_INVALID
+    now = datetime.now(UTC)
+    detectors = [d for d in cfg.enabled() if args.detector in (None, d.key)]
+    if not detectors:
+        print("no matching enabled detector")
+        return EXIT_NOT_FOUND
+    try:
+        for det in detectors:
+            async with engine.begin() as conn:
+                states = await rebuild_state(
+                    conn, det, cfg.max_freeze_seconds, settings, now, args.hours
+                )
+            samples = sum(s.main.n for s in states.values())
+            print(f"{det.key}: {len(states)} series rebuilt, {samples} samples accepted")
+    finally:
+        await lock.close()
+    return 0
+
+
 def _print_token(args: argparse.Namespace, headline: str, token: str) -> None:
     if args.quiet:
         print(token)
@@ -765,6 +835,15 @@ def build_parser() -> argparse.ArgumentParser:
     itl.add_argument("id", nargs="?", help="full UUID or short id (default: latest incidents)")
     itl.add_argument("--limit", type=int, default=10)
     itl.set_defaults(fn=cmd_incidents_timeline)
+    detectors = top.add_parser("detectors").add_subparsers(dest="command", required=True)
+    ds = detectors.add_parser("show", help="adaptive baselines (detector_state)")
+    ds.add_argument("--detector")
+    ds.add_argument("--hostname")
+    ds.set_defaults(fn=cmd_detectors_show)
+    dr = detectors.add_parser("rebuild", help="recompute baselines from metric_samples history")
+    dr.add_argument("--hours", type=float, default=24.0)
+    dr.add_argument("--detector")
+    dr.set_defaults(fn=cmd_detectors_rebuild)
     return parser
 
 

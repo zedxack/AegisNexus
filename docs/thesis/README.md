@@ -15,6 +15,7 @@ to'qilmaydi. Hali o'lchanmagan narsa "o'lchanmagan" deb yoziladi.
 | `05-command-channel.md` | Agent buyruq kanali: pull, at-most-once, ikki qavatli allowlist | 2-bob (usullar), 3-bob, 4-bob |
 | `06-playbooks.md` | Playbook engine, risk darajalari, tasdiqlash | 2-bob (usullar), 3-bob |
 | `07-evaluation-baseline.md` | Baholash freymvorki, metrikalar, baseline | 4-bob (eksperimentlar) |
+| `08-adaptive-tuning.md` | Adaptiv aniqlash: tuning, replay, parametrlarni muzlatish | 2-bob (usullar), 4-bob |
 
 Rejalashtirilgan bob tuzilmasi:
 

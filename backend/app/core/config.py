@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     # Analyzer process (python -m app.analyzer)
     rules_file: Path = _ENV_FILE.parent / "deploy" / "rules" / "static.yml"
     analyzer_interval_seconds: float = 15
+    # Adaptive detectors (ADR 0008). Missing file => adaptive detection is OFF (static only).
+    adaptive_file: Path = _ENV_FILE.parent / "deploy" / "rules" / "adaptive.yml"
+    adaptive_enabled: bool = True
+    # History read to warm a series up when it has no stored state (analyzer start / new series).
+    adaptive_backfill_seconds: float = 7200
     # Max distance between consecutive samples inside one run, and max age of the newest sample.
     # Agents report every 15 s, so 40 s tolerates one lost/late sample but not two.
     sample_gap_seconds: float = 40

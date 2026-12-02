@@ -41,6 +41,10 @@ RISK_FLOOR = {
     "disk.cleanup": "L2",
     "process.kill_top": "L3",
 }
+# Alerts from statistical detectors (alerts.detector != 'static') may only trigger playbooks whose
+# every step is in this set: a false positive must never cause a destructive action (ADR 0008).
+STATISTICAL_SAFE_STEPS = frozenset({"diagnostics.collect"})
+STATISTICAL_DETECTORS = frozenset({"adaptive", "ml", "forecast"})
 # Stand-ins used to validate templated params at load time (a label may be a name or a path).
 SAMPLE_VALUES = ("x", "/x")
 
@@ -186,6 +190,11 @@ class Playbook(BaseModel):
             except CommandValidationError as e:
                 errors.append(str(e))
         raise ValueError(f"{where}: {errors[0]}")
+
+    @property
+    def statistically_safe(self) -> bool:
+        """True when every step is safe to run on a statistical (possibly false) alert."""
+        return all(step.type in STATISTICAL_SAFE_STEPS for step in self.steps)
 
     def applies_to(self, role: str | None) -> bool:
         return not self.applies_to_roles or (role is not None and role in self.applies_to_roles)

@@ -1,0 +1,96 @@
+# Adaptive (statistical) detectors for the analyzer (ADR 0008, docs/adaptive.md). Validated at
+# startup: an invalid file makes the analyzer refuse to start. Restart the analyzer after editing.
+# Switch everything off with ADAPTIVE_ENABLED=false; one detector off with `enabled: false`.
+#
+# Alerts get detector='adaptive' and use the same dedup / hysteresis / incident logic as static
+# rules. SAFETY: they may trigger ONLY read-only playbooks (diagnostics.collect, L1): a
+# statistical anomaly can be a false positive and must never cause kill/cleanup/restart.
+#
+# message_uz placeholders: {server} {label} {value} {baseline} {threshold} {for_seconds}
+#   ewma: baseline = expected value, threshold = baseline + k*sigma
+#   cusum: baseline = slow mean, threshold = h (score)
+#   flapping: value = transitions seen, threshold = min_transitions, for_seconds = window
+#
+# Starting values below are UNTUNED defaults; the Stage 8 tuning run (experiments/plans/tuning.yml)
+# chooses the final k / alpha / for_seconds / h.
+adaptive:
+  # A baseline freezes while its series is anomalous or has a firing alert (anti-poisoning).
+  # After this long it may learn the new level, so a permanent change cannot stick an alert.
+  max_freeze_seconds: 3600
+
+  detectors:
+    # --- level shift: value > expected + k*sigma, sustained -------------------------------
+    - key: cpu_anomaly
+      kind: ewma
+      metric: cpu.percent
+      k: 4.0
+      alpha: 0.01 # time constant ~100 samples = 25 min
+      min_sigma: 3.0 # percentage points; a flat idle series must not alarm on noise
+      min_value: 30 # absolute floor: never alert below 30 % CPU
+      min_delta: 15 # and only if >= 15 points above the expected value
+      warmup_samples: 240 # 1 h at 15 s
+      for_seconds: 60
+      clear_for_seconds: 60
+      severity: warning
+      # Period of the testbed loadgen "day" (testbed/loadgen/loadgen.py, profile normal:
+      # period_s = 900); production: 86400. tests/adaptive/test_config_run_safety.py keeps them in sync.
+      seasonality:
+        period_seconds: 900
+        buckets: 24
+        min_bucket_samples: 3
+        alpha_bucket: 0.2
+      message_uz: "CPU odatdagidan yuqori: {value:.0f}% (kutilgan {baseline:.0f}%, chegara {threshold:.0f}%, {for_seconds} s)"
+
+    - key: mem_anomaly
+      kind: ewma
+      metric: mem.percent
+      k: 4.0
+      alpha: 0.01
+      min_sigma: 1.0
+      min_value: 30
+      min_delta: 8
+      warmup_samples: 240
+      for_seconds: 60
+      clear_for_seconds: 60
+      severity: warning
+      message_uz: "Xotira odatdagidan yuqori: {value:.0f}% (kutilgan {baseline:.0f}%, chegara {threshold:.0f}%, {for_seconds} s)"
+
+    - key: disk_anomaly
+      kind: ewma
+      metric: disk.used_percent
+      k: 4.0
+      alpha: 0.01
+      min_sigma: 0.5
+      min_value: 20
+      min_delta: 3
+      warmup_samples: 240
+      for_seconds: 60
+      clear_for_seconds: 120
+      severity: warning
+      message_uz: "Disk {label} bandligi keskin oshdi: {value:.1f}% (kutilgan {baseline:.1f}%, chegara {threshold:.1f}%)"
+
+    # --- slow drift (leak): one-sided CUSUM ----------------------------------------------
+    - key: mem_drift
+      kind: cusum
+      metric: mem.percent
+      alpha_slow: 0.002 # baseline time constant ~500 samples = 2 h: a 10-min ramp is not absorbed
+      allowance: 0.5 # sigmas of drift tolerated per sample without accumulating
+      h: 12.0 # synthetic N(0,1): tests/adaptive/test_cusum_arl.py: h=8 -> 11 % of 12.5 h runs raise a false breach, h=12 -> 0 of 200
+      min_sigma: 1.0
+      min_value: 30
+      warmup_samples: 240
+      for_seconds: 30
+      clear_for_seconds: 120
+      severity: warning
+      message_uz: "Xotira sekin-asta oshmoqda: {value:.0f}% (odatiy daraja {baseline:.0f}%)"
+
+    # --- flapping: service.up flips up<->down ---------------------------------------------
+    - key: service_flapping
+      kind: flapping
+      metric: service.up
+      window_seconds: 300
+      min_transitions: 4 # two down/up cycles within 5 min
+      for_seconds: 0
+      clear_for_seconds: 60
+      severity: warning
+      message_uz: "{label} xizmati beqaror: {value:.0f} marta holat o'zgardi ({for_seconds:.0f} s ichida)"
