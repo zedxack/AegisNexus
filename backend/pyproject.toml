@@ -7,8 +7,10 @@ dependencies = [
     "asyncpg>=0.32.0",
     "fastapi>=0.165.0",
     "httpx>=0.29.0",
+    "numpy>=2.5.5",
     "pydantic-settings>=2.16.3",
     "pyyaml>=6.0.4",
+    "scikit-learn>=1.9.1",
     "sqlalchemy[asyncio]>=2.1.9",
     "uvicorn[standard]>=0.55.0",
 ]
@@ -48,6 +50,11 @@ python_version = "3.12"
 strict = true
 files = ["app"]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# scikit-learn / joblib ship no type information
+module = ["sklearn.*", "joblib", "scipy.*"]
+ignore_missing_imports = true
 
 [tool.coverage.run]
 # SQLAlchemy's async layer runs on greenlets; without this, coverage misses the code under them.
