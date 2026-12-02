@@ -1,0 +1,25 @@
+# CLEAN TRAINING SOAK for the ML detector (Stage 9, phase 2a): load only, NO injections. 12 segments of
+# 1800 s = 6 h PLANNED; half run profile `normal`, half `busy` (benign level shifts; the runner restores
+# `normal` after a busy segment). Segment order is the runner's seeded shuffle, so alternation is random,
+# not strict. Plan name `soak`: the ML trainer accepts only plans soak/tuning (ADR 0009 section 4).
+# The scenario nodes only label the windows (every node is observed in every segment).
+# Run: REPEAT=1 MODE=detection. Any alert is a false positive of the existing detectors (reported, not used).
+name: soak
+description: "ML training soak: 6 h, 6 x normal + 6 x busy segments, no faults"
+profile: normal
+settle_seconds: 0
+tolerance_seconds: 60
+isolation: {scope: node, timeout_seconds: 1800, wait_incident_closed: true}
+scenarios:
+  - {key: mlsoak_web_normal_a, node: web-01, kind: none, duration_seconds: 1800}
+  - {key: mlsoak_web_normal_b, node: web-01, kind: none, duration_seconds: 1800}
+  - {key: mlsoak_db_normal_a, node: db-01, kind: none, duration_seconds: 1800}
+  - {key: mlsoak_db_normal_b, node: db-01, kind: none, duration_seconds: 1800}
+  - {key: mlsoak_file_normal_a, node: file-01, kind: none, duration_seconds: 1800}
+  - {key: mlsoak_file_normal_b, node: file-01, kind: none, duration_seconds: 1800}
+  - {key: mlsoak_web_busy_a, node: web-01, kind: none, duration_seconds: 1800, profile: busy}
+  - {key: mlsoak_web_busy_b, node: web-01, kind: none, duration_seconds: 1800, profile: busy}
+  - {key: mlsoak_db_busy_a, node: db-01, kind: none, duration_seconds: 1800, profile: busy}
+  - {key: mlsoak_db_busy_b, node: db-01, kind: none, duration_seconds: 1800, profile: busy}
+  - {key: mlsoak_file_busy_a, node: file-01, kind: none, duration_seconds: 1800, profile: busy}
+  - {key: mlsoak_file_busy_b, node: file-01, kind: none, duration_seconds: 1800, profile: busy}

@@ -1,0 +1,28 @@
+# ML TUNING SET (Stage 9, phase 2a, ADR 0009 section 13): the Stage 8 subtle fault kinds + disk-trend at two
+# rates that differ from holdout.yml (holdout: 1500 s and 2400 s to 95 %; here 720 s and 1080 s), plus
+# benign profile changes as negatives. It contains NO holdout fault kind (cpu-mem, disk-io, net-burst,
+# mem-sawtooth) and none of its scenarios is a copy of baseline.yml / tuning.yml / holdout.yml. ML parameters
+# are chosen on THIS plan (offline grid, committed rule) and frozen before holdout.yml is run.
+# Use REPEAT=3, MODE=detection (static + adaptive only: ML is evaluated by replay). Estimated ~1.7 h per
+# repetition, ~5 h for REPEAT=3. The model it is replayed against is trained on the Stage 8 soak + the ML soak
+# only (never on this run), so every replay here is out-of-sample.
+name: tuning-ml
+description: "ML tuning: subtle kinds + 2 disk-fill rates + benign profile changes; no holdout kinds"
+profile: normal
+settle_seconds: 90
+tolerance_seconds: 60
+isolation: {scope: node, timeout_seconds: 1800, wait_incident_closed: true}
+scenarios:
+  # --- subtle (Stage 8 kinds, new intensity / duration)
+  - {key: web_cpu_sustained, node: web-01, kind: cpu-sustained, duration_seconds: 480, subtle: true, params: {target_percent: 40}}
+  - {key: db_mem_leak, node: db-01, kind: mem-leak, duration_seconds: 600, subtle: true, params: {target_percent: 70}}
+  - {key: db_service_flap, node: db-01, kind: service-flap, duration_seconds: 300, subtle: true, params: {down_seconds: 20, up_seconds: 20}}
+  # --- forecast: two linear fill rates to 95 % (720 s and 1080 s; holdout uses 1500 s and 2400 s)
+  - {key: file_disk_fill_fast, node: file-01, kind: disk-trend, duration_seconds: 720, subtle: true, params: {target_percent: 95}}
+  - {key: db_disk_fill_slow, node: db-01, kind: disk-trend, duration_seconds: 1080, subtle: true, params: {target_percent: 95}}
+  # --- negative: load only (any alert is a false positive)
+  - {key: neg_normal_web, node: web-01, kind: none, duration_seconds: 600}
+  - {key: neg_spikes_db, node: db-01, kind: none, duration_seconds: 360, params: {burst_count: 3, burst_seconds: 20, burst_gap_seconds: 60}}
+  # --- negative: benign profile changes (the runner restores `normal` right after the window)
+  - {key: neg_shift_busy_web, node: web-01, kind: none, duration_seconds: 600, profile: busy}
+  - {key: neg_shift_idle_file, node: file-01, kind: none, duration_seconds: 600, profile: idle}

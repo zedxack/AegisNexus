@@ -123,3 +123,32 @@ SHAP (qaramlik og'ir, counterfactual almashtirish yetarli va tez).
 
 ## Reviewer (1-faza) tuzatishlari
 Resolve qilinmay qolgan `ml_anomaly` alertlari (model/detektor o`chganda, node modeldan tushganda) endi `no_model` sababi bilan yopiladi; manifestdagi fayl nomi tekshiriladi; `faultcode` CLI diapazonni tekshiradi. Qoldirildi: o`qitishda oyna boshidagi qisqa oynalar (kichik skew), sha256 autentifikatsiya emas (model katalogi `:ro`).
+
+## 13. 2a-faza: tuning protokoli (OLDINDAN e'lon qilingan — hech qanday tuning natijasi ko'rilmasdan yozilgan)
+Bu bo'lim tuning ma'lumoti paydo bo'lishidan oldin commit qilinadi. Keyin o'zgartirilmaydi.
+
+**Ma'lumot.** (a) O'qitish: Stage 8 soak (`01a233f8`) + yangi 6 soatlik toza soak (`experiments/plans/soak-ml.yml`:
+normal/busy segmentlar, nosozliksiz) — faqat shular. (b) Tuning to'plami: `experiments/plans/tuning-ml.yml`, `REPEAT=3`,
+`detection` rejimi: Stage 8 nozik turlari (cpu-sustained, mem-leak, service-flap) yangi intensivlikda + disk-trend
+**720 s va 1080 s** (holdout 1500/2400 s emas) + benign profil o'zgarishlari (`busy`, `idle`) + normal/burst negativlar.
+**Holdout turlari (cpu-mem, disk-io, net-burst, mem-sawtooth) kiritilmagan.** Model tuning run'ni ko'rmaydi ⇒
+barcha replay out-of-sample. `baseline.yml` va `holdout.yml` ma'lumoti hech qayerda ishlatilmaydi (vositalar rad etadi).
+
+**Panjara (anomaliya, 27 nuqta).** skor chegarasi kvantili `q ∈ {0.99, 0.995, 0.999}` (node bo'yicha validatsiya
+skorlaridan, manifestdagi `score_quantiles`); `for_seconds ∈ {30, 60, 120}`; **post-incident sokinlik oynasi**
+`quiet_after_seconds ∈ {0, 120, 180}`: shu node'da *ML bo'lmagan* (static/adaptive/forecast) alert hozir firing
+bo'lsa yoki `resolved_at` dan beri `quiet_after_seconds` o'tmagan bo'lsa, yangi `ml_anomaly` ochilmaydi (breach davom
+etsa, sokinlik tugagach ochiladi). Default (nuqta tuplei): `(0.995, 60, 0)`.
+**Panjara (prognoz, 9 nuqta).** `window_seconds ∈ {600, 900, 1200}`, `min_positive_fraction ∈ {0.7, 0.8, 0.9}`;
+qolgani qat'iy (`min_points=20`, `horizon=3600`, `limit=95`). Default: `(600, 0.9)`.
+
+**Maqsad (anomaliya).** Nozik nosozliklar bo'yicha recall'ni maksimallashtirish (`ml_anomaly` alertlari, Stage 7
+`match()`, 3 repetitsiya birlashtirilgan), shart: **FP/soat ≤ 0.5** (xom `match()` soni / tuning-ml'ning toza soatlari).
+Hech biri shartni bajarmasa — FP/soat eng kichigi (fallback, hisobotda aytiladi). Teng bo'lsa: kamroq FP →
+defaultdan kamroq farq qiladigan parametr → leksikografik eng kichik tuple ("soddaroq").
+**Maqsad (prognoz).** Shart: **soxta prognoz yo'q** — `disk_forecast` alerti hech bir disk-trend injeksiyasining
+oynasiga (shu node, `[injected_at, cleared_at+60 s]`) to'g'ri kelmasa, u soxta. Shartni bajarganlar orasida:
+topilgan disk-trend injeksiyalari soni ↑, so'ng **lead-vaqt mediana** ↑ (`t(disk ≥ 94.5 %) − t_alert`), so'ng soddaroq.
+**Hisobot.** Xom FP **va** 1b qoidasi bo'yicha son (ikkilamchi, §8); panjaraning hammasi (CSV/MD) — yomon
+natijalar ham. Tanlangan qiymatlar `deploy/rules/ml.yml` ga yoziladi va **"chore: freeze ML params"**
+commit'i bilan muzlatiladi; shundan keyin `holdout.yml` gacha o'zgartirilmaydi.
