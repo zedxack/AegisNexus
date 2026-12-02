@@ -11,7 +11,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from fnmatch import fnmatchcase
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy import text
@@ -22,6 +22,9 @@ from app.analyzer.adaptive.config import AdaptiveConfig
 from app.analyzer.rules import HEARTBEAT_RULE_KEY, StaticRule
 from app.analyzer.window import should_fire, should_resolve, trailing_run
 from app.core.config import Settings
+
+if TYPE_CHECKING:  # numpy/scikit-learn are only imported when ML is enabled
+    from app.analyzer.ml.runner import MlRuntime
 
 log = logging.getLogger("aegisnexus.analyzer")
 
@@ -492,6 +495,7 @@ async def run_cycle(
     settings: Settings,
     now: datetime | None = None,
     adaptive: "AdaptiveConfig | None" = None,
+    ml: "MlRuntime | None" = None,
 ) -> CycleResult:
     now = now or datetime.now(UTC)
     result = CycleResult()
@@ -504,6 +508,10 @@ async def run_cycle(
             from app.analyzer.adaptive.runner import run_adaptive
 
             await run_adaptive(conn, adaptive, settings, now, new_alerts, result)
+        if ml is not None:
+            from app.analyzer.ml.runner import run_ml
+
+            await run_ml(conn, ml, settings, now, new_alerts, result)
         await _evaluate_heartbeat(conn, settings, now, new_alerts, result)
         # Most severe first, so one cycle opens ONE incident at the right severity instead of
         # opening a warning and immediately escalating it.
