@@ -17,6 +17,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 8 phase 2b: `python -m app.experiments compare` (arm A vs B paired McNemar exact, exact Poisson FP/hour
+  CI, bootstrap median MTTD CI, replay + per-detector ablation), `experiments/plans/soak.yml`, results in
+  `experiments/results/stage8-2b/`, thesis 08 section 8. The 7 h soak was cut to 4.67 h by a laptop reboot
+  (recorded in the run config; runner cleanup done by hand).
 - Stage 8 phase 2a: pre-registered tuning rule (docs/adaptive.md), `experiments/plans/tuning.yml`, offline replay
   (`app/analyzer/adaptive/replay.py`, shared `detectors.advance()`), `python -m app.experiments tune`, tuning results
   `experiments/results/tuning-01a23039/`, frozen adaptive parameters (selected = initial values), thesis 08.

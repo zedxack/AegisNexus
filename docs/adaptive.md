@@ -99,3 +99,9 @@ boshidan toza holat bilan boshlaydi; jonli detektor saqlangan holat va backfill 
 (backfill yo'q). (3) Soak'da qo'lda nosozlik kiritilmagan degan taxmin operator zimmasida (vosita faqat
 `experiment_runs` bilan kesishishni tekshiradi). (4) `live == replay` testi yangi namuna yo'lini
 qamraydi; backfill/maintenance'da jonli yo'l alohida tekshiriladi (`test_live_ignores_backfill_and_maintenance_servers`).
+
+### 2b-faza: arm taqqoslash vositasi
+`python -m app.experiments compare --a <A run> --b <B run> --soak <soak run> [--lead-hours H] [--out DIR]` —
+juft McNemar (exact), aniq Poisson FP/soat CI, bootstrap median MTTD CI, A va B yozilgan metrikalari
+ustida **replay** va har aniqlovchini o'chirish (ablation). Natijalar: `experiments/results/stage8-2b/`.
+Replay jonli o'lchov emas (sovuq start; `--lead-hours` bilan sinab ko'riladi).

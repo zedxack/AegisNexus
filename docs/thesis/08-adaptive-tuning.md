@@ -1,8 +1,8 @@
 # 08 — Adaptiv aniqlash: tuning va parametrlarni muzlatish (Stage 8, 2a-faza)
 
-> Holat: **2a-faza tugadi** (tuning + muzlatish). Test to'plami (`baseline.yml`) adaptiv bilan **hali
-> ishga tushirilmagan**; adaptiv aniqlashning statik bilan solishtirma natijalari bu yerda yo'q.
-> Quyidagi barcha raqamlar `experiments/results/tuning-01a23039/` dagi fayllardan olingan.
+> Holat: **2a-faza** (tuning + muzlatish, 1–7-bo'limlar) va **2b-faza** (test to'plami, 8-bo'lim) tugadi.
+> 1–7-bo'limdagi raqamlar `experiments/results/tuning-01a23039/`, 8-bo'limdagi raqamlar
+> `experiments/results/stage8-2b/` dan olingan (`python -m app.experiments compare ...`).
 
 ## 1. Protokol (oldindan e'lon qilingan)
 Tanlash qoidasi (to'r, maqsad funksiyasi, tie-break, FP/soat ≤ 0.5) tuning ma'lumotlaridan oldin alohida
@@ -308,6 +308,141 @@ Tartib: avval FP ≤ 0.5/soat bo'lganlar (qoida bo'yicha), keyin qolganlari.
 * Bitta tuning yugurishi, bitta soat/kun sharoiti; takrorlanuvchanlik uchun boshqa kunda ikkinchi
   tuning yugurishi kerak bo'lardi (o'lchanmagan).
 
-## 7. Keyingi qadam
-Parametrlar muzlatilgan. 2b-faza: `baseline.yml`, detection, REPEAT=5, static vs static+adaptive
-(ADR 0008 §7.2) — foydalanuvchi muzlatilgan qiymatlarni ko'rib chiqqandan keyin.
+## 7. Keyingi qadam (2a oxirida yozilgan)
+Parametrlar muzlatildi; 2b-faza foydalanuvchi tasdig'idan keyin boshlandi (8-bo'lim).
+
+## 8. 2b-faza: test to'plami (baseline.yml), arm A vs arm B
+
+### 8.1 Dizayn va nima o'lchandi
+* **Arm A** — Stage 7 run `01a22a70` (faqat static, detection, REPEAT=5). **Arm B** — run `01a23285`
+  (aynan shu `baseline.yml`, detection, REPEAT=5, static + adaptiv, **muzlatilgan** parametrlar:
+  k=4, alpha=0.01, for_seconds=60, sigma×1, h=12), commit `11c9532`. Jonli, 55/55 injeksiya bajarilgan,
+  to'xtatilgan oyna yo'q, 6.74 soat.
+* **Soak** (salbiy, nosozliksiz, `normal` yuk, adaptiv yoqilgan): run `01a233f8`. Reja: 6 segment × 70 daqiqa
+  = 7 soat. **Uzilish:** 5-segment (`soak_db` rep 2) davomida noutbuk Windows'ga qayta yuklandi
+  (~09:30 +05, ~04:30 UTC); runner tozalash bosqichi bajarilmadi. Qaror (foydalanuvchi): soak
+  **davom ettirilmadi**; tahlil faqat 1–4-segmentdan (23:37:18 → 04:17:21 UTC, **4.67 soat**); 5-segment
+  chiqarib tashlandi. DB'da run `interrupted`, `finished_at` = 4-segment oxiri, sabab `config.interruption`
+  ga yozilgan; analyzer/responder standart konfiguratsiyaga qo'lda qaytarildi (`restore_responder_defaults`).
+  Reja qilingan 7 soat o'rniga 4.67 soat o'lchandi — FP/soat ishonch oralig'i shunga mos kengroq.
+* Juftlash: (scenario, repetition) bo'yicha, ikkala arm'da bajarilgan nosozlik injeksiyalari (n=45:
+  25 aniq + 20 nozik). Test: McNemar exact (diskordant juftlar ustida, ikki tomonlama binomial).
+  Recall CI — Wilson; MTTD — median va bootstrap 95 % CI (10 000 resample); FP/soat — aniq Poisson 95 %.
+* **Test to'plami tozaligi:** parametrlar 2a'da (tuning to'plamida, test ko'rilmasdan) muzlatilgan;
+  2b'da hech narsa qayta sozlanmagan.
+
+### 8.2 Natijalar (avtomatik jadvallar: `experiments/results/stage8-2b/summary.md`)
+
+#### Umumiy (jonli arm'lar)
+
+| Arm | Nosozliklar | Nozik | Aniq | Alertlar | FP | FP (salbiy) |
+|---|---|---|---|---|---|---|
+| A: static (Stage 7, live) | 25/45 | 0/20 | 25/25 | 40 | 0 | 0 |
+| B: static+adaptive (live) | 45/45 | 20/20 | 25/25 | 89 | 0 | 0 |
+| B static only | 25/45 | 0/20 | 25/25 | 40 | 0 | 0 |
+| B adaptive only | 35/45 | 20/20 | 15/25 | 49 | 0 | 0 |
+
+#### Stsenariy bo'yicha recall va MTTD (median [bootstrap 95 % CI], s)
+
+| Stsenariy | A recall | B recall | B Wilson 95 % | B faqat adaptiv | MTTD A | MTTD B |
+|---|---|---|---|---|---|---|
+| db_mem_leak | 0/5 | 5/5 | [0.57; 1.00] | 5/5 | — | 113 [104; 135] s |
+| db_service_flap | 0/5 | 5/5 | [0.57; 1.00] | 5/5 | — | 76 [72; 81] s |
+| db_stop_service | 5/5 | 5/5 | [0.57; 1.00] | 0/5 | 43 [41; 49] s | 43 [33; 56] s |
+| file_disk_trend | 0/5 | 5/5 | [0.57; 1.00] | 5/5 | — | 184 [179; 195] s |
+| web_cpu_100 | 5/5 | 5/5 | [0.57; 1.00] | 5/5 | 88 [77; 95] s | 74 [67; 88] s |
+| web_cpu_sustained | 0/5 | 5/5 | [0.57; 1.00] | 5/5 | — | 91 [80; 96] s |
+| web_disk_full | 5/5 | 5/5 | [0.57; 1.00] | 5/5 | 41 [33; 45] s | 43 [31; 59] s |
+| web_mem_high | 5/5 | 5/5 | [0.57; 1.00] | 5/5 | 74 [69; 88] s | 45 [42; 50] s |
+| web_stop_service | 5/5 | 5/5 | [0.57; 1.00] | 0/5 | 43 [38; 46] s | 43 [40; 47] s |
+
+#### Juftlashgan taqqoslash (scenario, repetition) — McNemar exact
+
+* **all**: A∩B 25, faqat A 0, faqat B 20, hech biri 0 (n=45); McNemar exact p=1.9e-06.
+* **subtle**: A∩B 0, faqat A 0, faqat B 20, hech biri 0 (n=20); McNemar exact p=1.9e-06.
+* **obvious**: A∩B 25, faqat A 0, faqat B 0, hech biri 0 (n=25); McNemar exact p=1. diskordant juftlar < 6: test ma'lumotsiz (n kichik)
+
+#### Yolg'on ijobiy (FP)
+
+* Soak (segment 1–4): 0 ta FP / 4.67 soat → 0.00/soat, 95 % aniq Poisson [0.00; 0.79]
+* A salbiy stsenariylar: 0 ta / 0.84 soat = 0.00/soat, 95 % aniq Poisson [0.00; 4.41]
+* B salbiy stsenariylar: 0 ta / 0.83 soat = 0.00/soat, 95 % aniq Poisson [0.00; 4.42]
+* B butun run: 0 ta / 6.74 soat = 0.00/soat, 95 % aniq Poisson [0.00; 0.55]
+* B salbiy + soak: 0 ta / 5.50 soat = 0.00/soat, 95 % aniq Poisson [0.00; 0.67]
+
+#### REPLAY (ikkilamchi tahlil; jonli o'lchov EMAS) va ablation
+
+| Arm | Konfiguratsiya | Nosozlik | Nozik | cpu-sust. | mem-leak | disk-trend | flap | alertlar | FP |
+|---|---|---|---|---|---|---|---|---|---|
+| A | static + replay(all adaptive) | 42/45 | 17/20 | 2/5 | 5/5 | 5/5 | 5/5 | 86 | 0 |
+| A | static only | 25/45 | 0/20 | 0/5 | 0/5 | 0/5 | 0/5 | 40 | 0 |
+| A | replay adaptive ONLY (without static) | 32/45 | 17/20 | 2/5 | 5/5 | 5/5 | 5/5 | 46 | 0 |
+| A | static + replay, WITHOUT cpu_anomaly | 40/45 | 15/20 | 0/5 | 5/5 | 5/5 | 5/5 | 79 | 0 |
+| A | static + replay, WITHOUT mem_anomaly | 42/45 | 17/20 | 2/5 | 5/5 | 5/5 | 5/5 | 77 | 0 |
+| A | static + replay, WITHOUT disk_anomaly | 37/45 | 12/20 | 2/5 | 5/5 | 0/5 | 5/5 | 76 | 0 |
+| A | static + replay, WITHOUT mem_drift | 41/45 | 16/20 | 2/5 | 4/5 | 5/5 | 5/5 | 76 | 0 |
+| A | static + replay, WITHOUT service_flapping | 37/45 | 12/20 | 2/5 | 5/5 | 5/5 | 0/5 | 76 | 0 |
+| B | static + replay(all adaptive) | 44/45 | 19/20 | 4/5 | 5/5 | 5/5 | 5/5 | 88 | 0 |
+| B | static only | 25/45 | 0/20 | 0/5 | 0/5 | 0/5 | 0/5 | 40 | 0 |
+| B | replay adaptive ONLY (without static) | 34/45 | 19/20 | 4/5 | 5/5 | 5/5 | 5/5 | 48 | 0 |
+| B | static + replay, WITHOUT cpu_anomaly | 40/45 | 15/20 | 0/5 | 5/5 | 5/5 | 5/5 | 79 | 0 |
+| B | static + replay, WITHOUT mem_anomaly | 44/45 | 19/20 | 4/5 | 5/5 | 5/5 | 5/5 | 79 | 0 |
+| B | static + replay, WITHOUT disk_anomaly | 39/45 | 14/20 | 4/5 | 5/5 | 0/5 | 5/5 | 78 | 0 |
+| B | static + replay, WITHOUT mem_drift | 43/45 | 18/20 | 4/5 | 4/5 | 5/5 | 5/5 | 78 | 0 |
+| B | static + replay, WITHOUT service_flapping | 39/45 | 14/20 | 4/5 | 5/5 | 5/5 | 0/5 | 78 | 0 |
+
+* A jonli vs A+replay (juft): A∩B 25, faqat A 0, faqat B 17, hech biri 3 (n=45); McNemar exact p=1.5e-05.
+* B: jonli adaptiv alertlar / replay: (49, 48)
+
+### 8.3 Talqin (faqat raqamlar ruxsat bergan darajada)
+* **Nozik nosozliklar:** static 0/20, static+adaptiv **20/20** (Wilson 95 %: 0.84–1.00). Juft taqqoslashda
+  20 ta diskordant juftning hammasi B foydasiga, McNemar exact p = 1.9·10⁻⁶. Aniq nosozliklar: ikkala arm
+  25/25, diskordant juft yo'q — bu yerda test ma'lumotsiz (farq yo'qligini ham, borligini ham ko'rsata olmaydi).
+* **Nima uchun adaptiv topdi:** har bir nozik nosozlik mantiqan to'g'ri aniqlovchi bilan: cpu-sustained →
+  `cpu_anomaly` 5/5; mem-leak → `mem_drift` 5/5 (+`mem_anomaly` 4/5); disk-trend → `disk_anomaly` 5/5;
+  service-flap → `service_flapping` 5/5. Hech bir alert ikki injeksiyaga bog'lanmagan. B'ning static
+  alertlari A bilan bir xil (static-only 25/45, stsenariy bo'yicha ham bir xil) — bu ikki alohida vaqtdagi
+  yugurish uchun izchillik tekshiruvi.
+* **MTTD:** nozik nosozliklar uchun 76–184 s (A'da aniqlanmagan, taqqoslab bo'lmaydi). Aniq nosozliklarda
+  ko'p stsenariyda o'zgarish yo'q (CI kesishadi); `web_mem_high` da median 74 → 45 s (CI [69; 88] va
+  [42; 50] — kesishmaydi, lekin n=5), chunki adaptiv alert statikdan oldin chiqdi.
+* **Adaptiv yetmaydigan joy:** `stop-service` (0/10 adaptiv-only) — mo'ljallangan, uni static `service_down`
+  tutadi; adaptiv static'ni almashtirmaydi, to'ldiradi.
+* **Alert hajmi:** 40 → 89 (+49, hammasi bog'langan/TP). Bitta nosozlikka bir nechta alert (masalan `mem`:
+  `mem_high` + `mem_anomaly` + `mem_drift`) — operator yuki oshadi; bu o'lchanmagan/hal qilinmagan
+  (alert guruhlash — keyingi ish).
+* **FP:** 0 ta, hamma joyda. Lekin ishonch chegarasi: salbiy stsenariylar 0.83 soat (yuqori chegara 4.4/soat),
+  soak 4.67 soat (yuqori 0.79/soat), salbiy+soak 5.50 soat (yuqori **0.67/soat**), butun B run 6.74 soat
+  (yuqori 0.55/soat). Tuning'dagi byudjet (≤ 0.5/soat) ma'lumot bilan **statistik jihatdan tasdiqlanmadi**:
+  0.5 dan yuqori FP darajasini rad eta olmaymiz. Soak rejadagi 7 soatning 67 % ini tashkil etdi (reboot).
+
+### 8.4 Replay (ikkilamchi, jonli o'lchov emas) va ablation
+* Arm A ning yozilgan metrikalari ustidan muzlatilgan adaptiv parametrlar offline replay qilindi (bir xil
+  injeksiyalar): static+replay 42/45, nozik 17/20 (static 0/20); A'ga nisbatan juft: faqat replay 17, p = 1.5·10⁻⁵.
+  Jonli B (20/20) dan **past**. Sabablar: (1) replay har qatorni sovuq holatdan (70 daqiqa oldin) boshlaydi,
+  jonli detektor soatlar davomida isigan. Tekshirildi (tadqiqiy diagnostika; `compare --lead-hours H --out <boshqa papka>` bilan takrorlanadi, asosiy natijalarga kirmagan):
+  B uchun replay lead 1.17 s → nozik 19/20 (cpu 4/5), lead 3 soat → 45/45, nozik 20/20 (cpu 5/5), jami 89 alert — jonli B bilan aynan bir xil (`--lead-hours 3`).
+  (2) A uchun lead'ni oshirish yordam bermadi (nozik 17/20 qoldi; A'dan oldingi tarix boshqa eksperimentlar
+  bilan ifloslangani uchun lead ≤ 2.2 soat sinaldi) — A'da loadgen fazasi hali epoch'ga bog'lanmagan edi
+  (mavsumiy bucket'lar noto'g'ri), bu faraz sifatida, **tasdiqlanmagan**.
+* B'ning jonli adaptiv alertlari 49, replay 48 (1 ta farq).
+* **Ablation (replay):** har aniqlovchi alohida o'chirilganda yo'qotilgan: `cpu_anomaly` → cpu-sustained
+  to'liq yo'qoladi (B: 4/5 → 0/5); `disk_anomaly` → disk-trend 5/5 → 0/5; `service_flapping` → flap 5/5 → 0/5;
+  `mem_drift` → mem-leak 5/5 → 4/5 (qolganini `mem_anomaly` tutadi); `mem_anomaly` → recall o'zgarmaydi,
+  faqat alertlar 88 → 79 (ortiqcha deb ko'rinadi, lekin bitta nosozlik turi bo'yicha xulosa). Har bir aniqlovchi
+  o'z turi uchun zarur; qo'shimcha FP har qanday konfiguratsiyada 0.
+
+### 8.5 Cheklovlar (halol)
+1. **Ikki arm bir vaqtda emas:** A — 30 noyabr, B — 1–2 dekabr; orada loadgen fazasi o'zgargan (epoch'ga
+   bog'langan), analyzer kodi o'zgargan. Static natijalarning bir xilligi (25/45, stsenariy bo'yicha) bu
+   xavfni kamaytiradi, lekin yo'qotmaydi.
+2. **Loyiha-test bog'liqligi:** adaptiv aniqlovchilar aynan shu nosozlik sinflari (cpu ~65 %, 20 s flap, sekin
+   mem/disk o'sishi) kuzatilgandan keyin loyihalangan (ADR 0008 §1), tuning to'plami ham shu turlardan.
+   20/20 — shu testbed va shu sinflar uchun; boshqa nosozlik turlari/real yuk uchun umumlashtirib bo'lmaydi.
+3. **Tuning kuchsiz farqlagan edi** (6-bo'lim): 20/20 natijasi sozlash samarasi emas — muzlatilgan qiymatlar
+   boshlang'ich qiymatlar. Natija detektor dizaynining, ya'ni usulning ta'siri.
+4. **n kichik:** har stsenariy 5 takror (Wilson pastki chegarasi 0.57); aniq nosozliklarda diskordant
+   juft yo'q; MTTD CI lar keng.
+5. **FP:** 0 kuzatildi, lekin 5.5 soat toza vaqt bilan yuqori chegara 0.67/soat; soak 4.67/7 soat.
+6. Testbed — 3 konteyner, sintetik yuk; mavsumiylik loadgen sinusi (900 s) — real 24 soatlik sikl emas.
+7. Replay — jonli o'lchov emas (sovuq start, alert vaqti = namuna vaqti, A'da eski loadgen fazasi).

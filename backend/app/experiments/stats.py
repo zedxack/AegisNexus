@@ -3,7 +3,7 @@
 import math
 import random
 import statistics
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 BOOTSTRAP_B = 10_000
@@ -75,3 +75,64 @@ def summarize(values: Sequence[float], *, seed: int = 0) -> Summary | None:
         minimum=min(values),
         maximum=max(values),
     )
+
+
+def mcnemar_exact(only_a: int, only_b: int) -> float:
+    """Exact two-sided McNemar test on the discordant pairs: under H0 each discordant pair is
+    equally likely to favour A or B, so min(only_a, only_b) ~ Binomial(only_a + only_b, 1/2).
+    p = min(1, 2 * P(X <= min)). No discordant pairs => p = 1 (no evidence either way)."""
+    n = only_a + only_b
+    if n == 0:
+        return 1.0
+    lo = min(only_a, only_b)
+    tail = float(sum(math.comb(n, i) for i in range(lo + 1))) / float(2**n)
+    return min(1.0, 2 * tail)
+
+
+def _poisson_cdf(k: int, lam: float) -> float:
+    term = math.exp(-lam)
+    total = term
+    for i in range(1, k + 1):
+        term *= lam / i
+        total += term
+    return total
+
+
+def poisson_exact_ci(events: int, level: float = 0.95) -> tuple[float, float]:
+    """Exact (Garwood / Clopper-Pearson-type) CI of a Poisson MEAN COUNT for `events` observed
+    events; divide by the exposure (hours) to get a rate CI. Lower: P(X >= k | l) = a/2,
+    upper: P(X <= k | l) = a/2 (k = 0: lower = 0)."""
+    if events < 0:
+        raise ValueError("events must be >= 0")
+    a = 1 - level
+
+    def solve(f: Callable[[float], bool], lo: float, hi: float) -> float:
+        for _ in range(200):
+            mid = (lo + hi) / 2
+            if f(mid):
+                hi = mid
+            else:
+                lo = mid
+        return (lo + hi) / 2
+
+    hi_cap = max(10.0, 5.0 * events + 50.0)
+    lower = (
+        0.0
+        if events == 0
+        else solve(lambda lam: 1 - _poisson_cdf(events - 1, lam) >= a / 2, 0.0, hi_cap)
+    )
+    upper = solve(lambda lam: _poisson_cdf(events, lam) <= a / 2, 0.0, hi_cap)
+    return lower, upper
+
+
+def bootstrap_median_ci(
+    values: Sequence[float], *, seed: int, b: int = BOOTSTRAP_B, level: float = 0.95
+) -> tuple[float, float]:
+    """Percentile bootstrap CI of the median (seeded)."""
+    if not values:
+        raise ValueError("bootstrap of an empty sample")
+    rng = random.Random(seed)
+    n = len(values)
+    meds = sorted(statistics.median(rng.choices(values, k=n)) for _ in range(b))
+    alpha = (1 - level) / 2
+    return percentile(meds, alpha), percentile(meds, 1 - alpha)
