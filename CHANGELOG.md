@@ -17,6 +17,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 9 phase 1 (ML, behind `ML_ENABLED=false`): ADR 0009; `app/analyzer/ml/` (per-node window features, Isolation
+  Forest per node with versioned/sha256-verified model files, counterfactual explanations, Theil-Sen `disk_forecast`,
+  stateless live runner, offline replay), `python -m app.analyzer.ml train|status|versions|activate` (clean-data-only
+  guard: soak/tuning negatives, never baseline/holdout, faults +-300 s excluded), `python -m app.experiments ml-replay`,
+  `deploy/rules/ml.yml`, `deploy/ml/` model dir, scikit-learn + numpy dependencies.
+- Held-out plan `experiments/plans/holdout.yml` (committed before any ML code) and fault kinds `cpu-mem`, `disk-io`,
+  `net-burst`, `mem-sawtooth` (`backend/app/experiments/faultcode.py`, shared with `scripts/fault.sh`, which now accepts
+  `key=value` parameters); the runner restores the load profile after a level-shift (profile override) scenario.
+- `matching.diagnose_false_positives` / `collateral_count`: diagnosis + pre-registered rule 1b (ADR 0009 section 8);
+  `match()` itself is unchanged. Results: `experiments/results/ml-sanity/` (thesis 09).
 - Stage 8 phase 2b: `python -m app.experiments compare` (arm A vs B paired McNemar exact, exact Poisson FP/hour
   CI, bootstrap median MTTD CI, replay + per-detector ablation), `experiments/plans/soak.yml`, results in
   `experiments/results/stage8-2b/`, thesis 08 section 8. The 7 h soak was cut to 4.67 h by a laptop reboot

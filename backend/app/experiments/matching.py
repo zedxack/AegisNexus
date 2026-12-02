@@ -206,3 +206,46 @@ def hours_between(
         if hi > lo:
             total -= (hi - lo).total_seconds()
     return max(total, 0.0) / 3600.0
+
+
+@dataclass(frozen=True)
+class FpDiagnosis:
+    """Why an unmatched alert is where it is (diagnosis only; `match()` is NOT changed)."""
+
+    alert: AlertRec
+    context: str  # "during <scenario>@<node>" | "<n>s after <scenario>@<node>" | "no fault nearby"
+    cross_node: bool  # started inside a fault window (+tolerance) of ANOTHER node
+    aftermath: bool  # started within tolerance+aftermath after a fault window ended, any node
+
+
+def diagnose_false_positives(
+    outcome: MatchOutcome,
+    injections: Sequence[Injection],
+    *,
+    tolerance: timedelta,
+    aftermath: timedelta,
+) -> list[FpDiagnosis]:
+    """Per false positive: is it (a) a cross-node effect of a running fault or (b) the aftermath
+    of one? `aftermath` = the detector's feature window: a windowed detector still sees the fault
+    for that long after it ended. ADR 0009 section 8: pre-registered rule 1b (phase 2) reports
+    BOTH counts; the raw `match()` count stays the primary one."""
+    faults = sorted((i for i in injections if not i.negative), key=lambda i: i.injected_at)
+    out: list[FpDiagnosis] = []
+    for a in sorted(outcome.false_positives, key=lambda x: x.started_at):
+        ctx, cross, after = "no fault nearby", False, False
+        for f in faults:
+            if f.injected_at <= a.started_at <= f.cleared_at + tolerance:
+                ctx = f"during {f.scenario_key}@{f.node} (alert on {a.node})"
+                cross = f.node != a.node
+                break
+            lag = (a.started_at - f.cleared_at).total_seconds()
+            if 0 < lag <= (tolerance + aftermath).total_seconds():
+                ctx, after = f"{lag:.0f}s after {f.scenario_key}@{f.node}", True
+                break
+        out.append(FpDiagnosis(a, ctx, cross, after))
+    return out
+
+
+def collateral_count(diagnoses: Sequence[FpDiagnosis]) -> int:
+    """Rule 1b: FPs explained by a fault elsewhere/just before are 'collateral', not FP."""
+    return sum(1 for d in diagnoses if d.cross_node or d.aftermath)

@@ -95,6 +95,26 @@ async def cmd_compare(a: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_ml_replay(a: argparse.Namespace) -> int:
+    from app.analyzer.ml.config import load_config as load_ml_config
+    from app.core.config import get_settings
+    from app.experiments import ml_replay
+
+    settings = get_settings()
+    out = Path(a.out) if a.out else RESULTS_DIR / "ml-sanity"
+    try:
+        await ml_replay.ml_replay(
+            get_engine(), load_ml_config(Path(a.config or settings.ml_file)),
+            Path(a.model_dir or settings.ml_model_dir), a.version,
+            UUID(a.tuning_run), UUID(a.soak_run), settings, out,
+        )  # fmt: skip
+    except (ValueError, LookupError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(f"written to {out}")
+    return 0
+
+
 async def cmd_list(_: argparse.Namespace) -> int:
     async with get_engine().connect() as conn:
         rows = await conn.execute(
@@ -146,6 +166,14 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--out")
     c.add_argument("--lead-hours", type=float, default=70 / 60, help="replay cold-start lead")
     c.set_defaults(fn=cmd_compare)
+    r = sub.add_parser("ml-replay", help="ML sanity replay on tuning + soak data (Stage 9)")
+    r.add_argument("--tuning-run", required=True)
+    r.add_argument("--soak-run", required=True)
+    r.add_argument("--config", help="ML config (default: ML_FILE)")
+    r.add_argument("--model-dir")
+    r.add_argument("--version")
+    r.add_argument("--out")
+    r.set_defaults(fn=cmd_ml_replay)
     sub.add_parser("list", help="recent runs").set_defaults(fn=cmd_list)
     return p
 

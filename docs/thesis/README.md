@@ -16,6 +16,7 @@ to'qilmaydi. Hali o'lchanmagan narsa "o'lchanmagan" deb yoziladi.
 | `06-playbooks.md` | Playbook engine, risk darajalari, tasdiqlash | 2-bob (usullar), 3-bob |
 | `07-evaluation-baseline.md` | Baholash freymvorki, metrikalar, baseline | 4-bob (eksperimentlar) |
 | `08-adaptive-tuning.md` | Adaptiv aniqlash: tuning, replay, parametrlarni muzlatish | 2-bob (usullar), 4-bob |
+| `09-ml-detection.md` | ML: Isolation Forest, disk prognozi, held-out reja, 1-faza sanity | 2-bob (usullar), 4-bob |
 
 Rejalashtirilgan bob tuzilmasi:
 
