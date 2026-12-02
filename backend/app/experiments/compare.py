@@ -167,12 +167,14 @@ def replay_recs(
     )  # fmt: skip
 
 
-def fmt_pair(p: Paired) -> str:
-    verdict = (
-        "diskordant juftlar < 6: test ma'lumotsiz (n kichik)" if p.only_a + p.only_b < 6 else ""
+def fmt_pair(p: Paired, left: str = "A", right: str = "B") -> str:
+    note = (
+        " Diskordant juftlar < 6: test ma'lumotsiz (n kichik)." if p.only_a + p.only_b < 6 else ""
     )
-    return (f"A∩B {p.both}, faqat A {p.only_a}, faqat B {p.only_b}, hech biri {p.neither} "
-            f"(n={p.n}); McNemar exact p={p.p:.2g}. {verdict}").strip()  # fmt: skip
+    return (
+        f"ikkalasi {p.both}, faqat {left} {p.only_a}, faqat {right} {p.only_b}, "
+        f"hech biri {p.neither} (n={p.n}); McNemar exact p={p.p:.2g}.{note}"
+    )
 
 
 async def compare(
@@ -208,6 +210,14 @@ async def compare(
         if flt is None:
             allrows = rows
     res["paired"] = pairs
+    matched_by: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    ids: dict[Any, int] = defaultdict(int)
+    for r in ob.results:
+        for a in r.matched:
+            matched_by[r.injection.kind][f"{a.detector}:{a.rule_key}"] += 1
+            ids[a.id] += 1
+    res["B_matched_by_kind"] = {k: dict(v) for k, v in sorted(matched_by.items())}
+    res["B_alerts_matched_to_multiple_injections"] = sum(1 for v in ids.values() if v > 1)
 
     # ---- per scenario ------------------------------------------------------------------
     scen: list[dict[str, Any]] = []
@@ -356,6 +366,12 @@ def render_markdown(res: dict[str, Any]) -> str:
     for name in ("all", "subtle", "obvious"):
         L.append(f"* **{name}**: {fmt_pair(res['paired'][name])}")
     soak = res["soak"]
+    L += ["", "### B: har bir nosozlik turiga bog'langan alertlar (aniqlovchi bo'yicha)", ""]
+    for k, v in res["B_matched_by_kind"].items():
+        L.append(f"* {k}: " + ", ".join(f"{r} ×{n}" for r, n in v.items()))
+    L.append(
+        f"* Bir nechta injeksiyaga bog'langan alertlar: {res['B_alerts_matched_to_multiple_injections']}"
+    )
     L += ["", "### Yolg'on ijobiy (FP)", "",
           f"* Soak (segment 1–4): {soak['fp']} ta FP / {soak['hours']:.2f} soat → "
           f"{soak['rate_ci'][0]:.2f}/soat, 95 % aniq Poisson [{soak['rate_ci'][1]:.2f}; {soak['rate_ci'][2]:.2f}]",  # fmt: skip
@@ -372,6 +388,6 @@ def render_markdown(res: dict[str, Any]) -> str:
             L.append(f"| {lab} | {s.label} | {_fr(s.faults)} | {_fr(s.subtle)} | "
                      + " | ".join(_fr(k.get(x, (0, 0))) for x in ("cpu-sustained", "mem-leak", "disk-trend", "service-flap"))
                      + f" | {s.alerts} | {s.fp} |")  # fmt: skip
-    L += ["", f"* A jonli vs A+replay (juft): {fmt_pair(res['replay']['A_vs_replay_pair_all'])}",
+    L += ["", f"* A jonli vs A+replay (juft): {fmt_pair(res['replay']['A_vs_replay_pair_all'], 'jonli A', 'A+replay')}",
           f"* B: jonli adaptiv alertlar / replay: {res['replay']['B_live_vs_replay_adaptive_alert_count']}"]  # fmt: skip
     return "\n".join(L) + "\n"

@@ -90,12 +90,12 @@ def mcnemar_exact(only_a: int, only_b: int) -> float:
 
 
 def _poisson_cdf(k: int, lam: float) -> float:
-    term = math.exp(-lam)
-    total = term
-    for i in range(1, k + 1):
-        term *= lam / i
-        total += term
-    return total
+    """P(X <= k) for X ~ Poisson(lam), summed in log space (stable for large k and lam)."""
+    if lam <= 0:
+        return 1.0
+    logs = [i * math.log(lam) - lam - math.lgamma(i + 1) for i in range(k + 1)]
+    top = max(logs)
+    return min(1.0, math.exp(top) * sum(math.exp(x - top) for x in logs))
 
 
 def poisson_exact_ci(events: int, level: float = 0.95) -> tuple[float, float]:

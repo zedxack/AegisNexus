@@ -46,7 +46,12 @@ def test_pairing_only_counts_injections_present_in_both_arms() -> None:
     assert [r[:2] for r in rows] == [("o1", 1), ("s1", 1), ("s1", 2)]
     ps, _ = pair(a, b, subtle=True)
     assert (ps.only_b, ps.n) == (1, 2)
-    assert 0 < p.p <= 1.0
+    assert p.p == 1.0  # one discordant pair: 2 * P(X <= 0) = 1
+    big = pair(
+        _out([(f"s{i}", 1, True, False) for i in range(8)]),
+        _out([(f"s{i}", 1, True, True) for i in range(8)]),
+    )[0]
+    assert (big.only_b, big.only_a) == (8, 0) and abs(big.p - 2 / 256) < 1e-12
 
 
 def test_rate_ci_zero_events_has_zero_lower_bound() -> None:

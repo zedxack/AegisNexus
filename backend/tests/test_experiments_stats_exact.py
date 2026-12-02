@@ -26,3 +26,10 @@ def test_bootstrap_median_ci_brackets_the_median_and_is_seeded() -> None:
     a = bootstrap_median_ci(xs, seed=1)
     assert a == bootstrap_median_ci(xs, seed=1)
     assert a[0] <= 12.25 <= a[1]
+
+
+def test_poisson_exact_ci_large_count_is_stable_and_brackets_k() -> None:
+    lo, hi = poisson_exact_ci(100)
+    assert 80 < lo < 100 < hi < 125
+    lo2, hi2 = poisson_exact_ci(1000)  # exp(-lam) underflows for naive sums
+    assert 900 < lo2 < 1000 < hi2 < 1100

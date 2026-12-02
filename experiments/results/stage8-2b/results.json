@@ -178,6 +178,39 @@
    "neither": 0
   }
  },
+ "B_matched_by_kind": {
+  "cpu": {
+   "adaptive:cpu_anomaly": 5,
+   "static:cpu_high": 5
+  },
+  "cpu-sustained": {
+   "adaptive:cpu_anomaly": 5
+  },
+  "disk": {
+   "static:disk_crit": 5,
+   "static:disk_warn": 5,
+   "adaptive:disk_anomaly": 5
+  },
+  "disk-trend": {
+   "adaptive:disk_anomaly": 5
+  },
+  "mem": {
+   "adaptive:mem_drift": 5,
+   "adaptive:mem_anomaly": 5,
+   "static:mem_high": 5
+  },
+  "mem-leak": {
+   "adaptive:mem_drift": 5,
+   "adaptive:mem_anomaly": 4
+  },
+  "service-flap": {
+   "adaptive:service_flapping": 10
+  },
+  "stop-service": {
+   "static:service_down": 20
+  }
+ },
+ "B_alerts_matched_to_multiple_injections": 0,
  "scenarios": [
   {
    "key": "db_mem_leak",

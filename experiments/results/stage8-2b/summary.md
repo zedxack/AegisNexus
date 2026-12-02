@@ -23,9 +23,21 @@
 
 ### Juftlashgan taqqoslash (scenario, repetition) — McNemar exact
 
-* **all**: A∩B 25, faqat A 0, faqat B 20, hech biri 0 (n=45); McNemar exact p=1.9e-06.
-* **subtle**: A∩B 0, faqat A 0, faqat B 20, hech biri 0 (n=20); McNemar exact p=1.9e-06.
-* **obvious**: A∩B 25, faqat A 0, faqat B 0, hech biri 0 (n=25); McNemar exact p=1. diskordant juftlar < 6: test ma'lumotsiz (n kichik)
+* **all**: ikkalasi 25, faqat A 0, faqat B 20, hech biri 0 (n=45); McNemar exact p=1.9e-06.
+* **subtle**: ikkalasi 0, faqat A 0, faqat B 20, hech biri 0 (n=20); McNemar exact p=1.9e-06.
+* **obvious**: ikkalasi 25, faqat A 0, faqat B 0, hech biri 0 (n=25); McNemar exact p=1. Diskordant juftlar < 6: test ma'lumotsiz (n kichik).
+
+### B: har bir nosozlik turiga bog'langan alertlar (aniqlovchi bo'yicha)
+
+* cpu: adaptive:cpu_anomaly ×5, static:cpu_high ×5
+* cpu-sustained: adaptive:cpu_anomaly ×5
+* disk: static:disk_crit ×5, static:disk_warn ×5, adaptive:disk_anomaly ×5
+* disk-trend: adaptive:disk_anomaly ×5
+* mem: adaptive:mem_drift ×5, adaptive:mem_anomaly ×5, static:mem_high ×5
+* mem-leak: adaptive:mem_drift ×5, adaptive:mem_anomaly ×4
+* service-flap: adaptive:service_flapping ×10
+* stop-service: static:service_down ×20
+* Bir nechta injeksiyaga bog'langan alertlar: 0
 
 ### Yolg'on ijobiy (FP)
 
@@ -56,5 +68,5 @@
 | B | static + replay, WITHOUT mem_drift | 43/45 | 18/20 | 4/5 | 4/5 | 5/5 | 5/5 | 78 | 0 |
 | B | static + replay, WITHOUT service_flapping | 39/45 | 14/20 | 4/5 | 5/5 | 5/5 | 0/5 | 78 | 0 |
 
-* A jonli vs A+replay (juft): A∩B 25, faqat A 0, faqat B 17, hech biri 3 (n=45); McNemar exact p=1.5e-05.
+* A jonli vs A+replay (juft): ikkalasi 25, faqat jonli A 0, faqat A+replay 17, hech biri 3 (n=45); McNemar exact p=1.5e-05.
 * B: jonli adaptiv alertlar / replay: (49, 48)
