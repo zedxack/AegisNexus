@@ -84,3 +84,23 @@ def test_config_validates_quantile_and_quiet() -> None:
         AnomalyConfig.model_validate(
             {**base, "threshold_quantile": 0.99, "threshold_override": 0.5}
         )
+
+
+def test_subtract_intervals_cuts_a_build_window_out_of_training_data() -> None:
+    from uuid import uuid4
+
+    from app.analyzer.ml.train import CleanWindow, subtract_intervals
+
+    w = CleanWindow(uuid4(), "soak", "k", T0, T0 + timedelta(hours=1))
+    cut = [(T0 + timedelta(minutes=20), T0 + timedelta(minutes=30))]
+    out = subtract_intervals([w], cut)
+    assert [(x.lo, x.hi) for x in out] == [
+        (T0, T0 + timedelta(minutes=20)),
+        (T0 + timedelta(minutes=30), T0 + timedelta(hours=1)),
+    ]
+    # a piece shorter than MIN_WINDOW_SECONDS is dropped; a disjoint cut changes nothing
+    near = [(T0 + timedelta(minutes=2), T0 + timedelta(minutes=30))]
+    assert [(x.lo, x.hi) for x in subtract_intervals([w], near)] == [
+        (T0 + timedelta(minutes=30), T0 + timedelta(hours=1))
+    ]
+    assert subtract_intervals([w], [(T0 + timedelta(hours=2), T0 + timedelta(hours=3))]) == [w]

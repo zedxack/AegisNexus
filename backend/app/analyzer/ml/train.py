@@ -10,7 +10,7 @@ written into the model manifest.
 import hashlib
 import json
 import platform
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -55,8 +55,31 @@ class CleanWindow:
     hi: datetime
 
 
+def subtract_intervals(
+    windows: list[CleanWindow], excluded: list[tuple[datetime, datetime]]
+) -> list[CleanWindow]:
+    """Cut the excluded intervals (e.g. a docker build disturbing the nodes) out of the windows;
+    pieces shorter than MIN_WINDOW_SECONDS are dropped."""
+    out = windows
+    for ex_lo, ex_hi in excluded:
+        nxt: list[CleanWindow] = []
+        for w in out:
+            if ex_hi <= w.lo or ex_lo >= w.hi:
+                nxt.append(w)
+                continue
+            for lo, hi in ((w.lo, min(w.hi, ex_lo)), (max(w.lo, ex_hi), w.hi)):
+                if (hi - lo).total_seconds() >= MIN_WINDOW_SECONDS:
+                    nxt.append(replace(w, lo=lo, hi=hi))
+        out = nxt
+    return out
+
+
 async def clean_windows(
-    engine: AsyncEngine, run_ids: list[UUID], *, margin: timedelta = timedelta(seconds=30)
+    engine: AsyncEngine,
+    run_ids: list[UUID],
+    *,
+    margin: timedelta = timedelta(seconds=30),
+    exclude: list[tuple[datetime, datetime]] | None = None,
 ) -> list[CleanWindow]:
     out: list[CleanWindow] = []
     for rid in run_ids:
@@ -82,6 +105,7 @@ async def clean_windows(
     if not out:
         raise ModelError("no clean windows (negative scenarios) in the given runs")
     out = await _clip_to_clean(engine, out)
+    out = subtract_intervals(out, exclude or [])
     if not out:
         raise ModelError("no clean window is left after excluding the surroundings of faults")
     return sorted(out, key=lambda w: w.lo)
@@ -164,8 +188,9 @@ async def train(
     params: TrainParams,
     max_gap: float,
     hosts: list[str] | None = None,
+    exclude: list[tuple[datetime, datetime]] | None = None,
 ) -> tuple[Manifest, dict[str, NodeModel]]:
-    windows = await clean_windows(engine, run_ids)
+    windows = await clean_windows(engine, run_ids, exclude=exclude)
     lo, hi = min(w.lo for w in windows), max(w.hi for w in windows)
     data = await load_series(engine, _metrics(), lo, hi)
     by_host: dict[str, dict[tuple[str, str], list[tuple[datetime, float]]]] = {}

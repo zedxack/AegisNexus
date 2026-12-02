@@ -22,6 +22,16 @@ from app.core.config import Settings, get_settings
 from app.db.session import dispose_engine, get_engine
 
 
+def parse_interval(text: str) -> tuple[datetime, datetime]:
+    lo, sep, hi = text.partition("/")
+    if not sep:
+        raise SystemExit(f"--exclude expects START/END (ISO 8601 UTC), got {text!r}")
+    a, b = (datetime.fromisoformat(x.replace("Z", "+00:00")) for x in (lo, hi))
+    if a.tzinfo is None or b.tzinfo is None or b <= a:
+        raise SystemExit(f"--exclude {text!r}: need timezone-aware START < END")
+    return a, b
+
+
 async def cmd_train(a: argparse.Namespace, s: Settings) -> int:
     from app.analyzer.ml.train import train
 
@@ -36,7 +46,7 @@ async def cmd_train(a: argparse.Namespace, s: Settings) -> int:
     try:
         manifest, models = await train(
             get_engine(), [UUID(r) for r in a.run], cfg.anomaly, params, s.sample_gap_seconds,
-            hosts=a.host or None,
+            hosts=a.host or None, exclude=[parse_interval(x) for x in a.exclude],
         )  # fmt: skip
         root = Path(a.model_dir or s.ml_model_dir)
         path = mdl.save_model(root, manifest, models, activate=not a.no_activate)
@@ -101,6 +111,10 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--run", action="append", required=True, help="soak/tuning experiment run id")
     t.add_argument("--config", help="ML config (default: ML_FILE)")
     t.add_argument("--host", action="append")
+    t.add_argument(
+        "--exclude", action="append", default=[], metavar="START/END",
+        help="ISO-8601 UTC interval cut out of the training data (repeatable)",
+    )  # fmt: skip
     t.add_argument("--quantile", type=float, default=0.995)
     t.add_argument("--val-fraction", type=float, default=0.2)
     t.add_argument("--trees", type=int, default=200)
