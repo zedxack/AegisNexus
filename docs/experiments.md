@@ -60,7 +60,16 @@ Asl `deploy/playbooks/*.yml` va standartlar **o'zgarmaydi**.
 | `mem-leak` | `target_percent` (80%) gacha chiziqli o'sish, davomiylik bo'yicha | nozik |
 | `disk-trend` | `/data` ni `target_percent` (80%) gacha sekin to'ldiradi | nozik |
 | `service-flap` | servis `down_seconds`/`up_seconds` (20/20) bilan o'chib-yonadi | nozik |
+| `cpu-mem` | **Stage 9 (holdout)**: CPU `+cpu_percent` va RAM `mem_percent` gacha bir vaqtda (ikkalasi ham statik chegaradan past) | nozik |
+| `disk-io` | **Stage 9**: `/var/tmp` da `file_mb` fayl, `target_mbps` MB/s yozish + o'qish (cgroup `io.stat`), disk to'lmaydi | nozik |
+| `net-burst` | **Stage 9**: node'dan `target_mbps` MB/s UDP chiqish trafigi (`loadgen` ga; boshqa node'ga tegmaydi) | nozik |
+| `mem-sawtooth` | **Stage 9**: `high_percent` gacha o'sish (davrning 80%) + birdan bo'shatish, `period_seconds` davr bilan takrorlanadi | nozik |
 | `none` | nosozlik yo'q (negativ); `burst_count/burst_seconds/burst_gap_seconds` — majburiy benign burst'lar | negativ |
+
+Stage 9 turlarining kodi bitta joyda — `backend/app/experiments/faultcode.py`; `scripts/fault.sh`
+ham shuni ishlatadi (`scripts/fault.sh web-01 cpu-mem 120 cpu_percent=25`). Ularning rejasi —
+`experiments/plans/holdout.yml` (held-out: hech qachon sozlash/tuning qilinmaydi). `profile:` bilan
+ko'rsatilgan stsenariy (benign level shift) oynasi tugagach runner profilni darhol `normal` ga qaytaradi.
 
 Hammasi konteyner ichida, o'zi-cheklanadigan va idempotent tozalanadi (`pkill -f aegis-fault`,
 fill faylni o'chirish, servisni ishga tushirish). Nosozlik **doim** to'liq `duration_seconds`

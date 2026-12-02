@@ -15,7 +15,7 @@ import asyncio
 import logging
 import time
 
-from app.experiments import infra
+from app.experiments import faultcode, infra
 from app.experiments.plan import Scenario
 
 log = logging.getLogger("aegisnexus.experiments")
@@ -28,6 +28,7 @@ DEFAULTS: dict[str, dict[str, float]] = {
     "mem-leak": {"target_percent": 80},
     "disk-trend": {"target_percent": 80},
     "service-flap": {"down_seconds": 20, "up_seconds": 20},
+    **faultcode.DEFAULTS,
     "none": {"burst_count": 0, "burst_seconds": 25, "burst_gap_seconds": 60},
 }
 
@@ -198,6 +199,10 @@ async def _hold(sc: Scenario) -> None:
                 DISK_RAMP.format(secs=secs, target=params["target_percent"], step=10),
                 secs,
             )
+            await _sleep_until(deadline)
+        case "cpu-mem" | "disk-io" | "net-burst" | "mem-sawtooth":
+            code = faultcode.payload(sc.kind, secs, sc.params)
+            await _exec_python(node, code, secs)
             await _sleep_until(deadline)
         case "service-flap":
             down, up = params["down_seconds"], params["up_seconds"]

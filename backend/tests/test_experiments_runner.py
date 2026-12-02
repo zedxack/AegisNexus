@@ -344,3 +344,20 @@ async def test_suspend_loop_on_one_injection_is_bounded(
     assert code == 0
     assert await runner.progress(engine, run_id) == {"aborted": 3}  # type: ignore[arg-type]
     assert len(env.calls) == 3
+
+
+async def test_level_shift_scenario_restores_the_profile_after_its_window(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    body = PLAN_YAML.replace(
+        "file_neg, node: file-01, kind: none, duration_seconds: 1",
+        "file_neg, node: file-01, kind: none, duration_seconds: 1, profile: busy",
+    )
+    env = SimulatedEnvironment()
+    _, code = await runner.run_plan(engine, env, write_plan(tmp_path, body), "detection", 1)
+    assert code == 0
+    # every scenario sets its own profile first; right after the `busy` window `normal` is restored
+    i = env.profiles.index("busy")
+    assert env.profiles[i + 1] == "normal"
+    assert env.profiles.count("busy") == 1
+    assert len(env.profiles) == 4  # 3 scenario starts + 1 restore

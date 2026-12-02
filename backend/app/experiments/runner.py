@@ -415,6 +415,13 @@ async def execute_injection(
                 ),
                 {"t": cleared_at, "s": "failed" if error else "done", "e": error, "id": p.id},
             )
+        if sc.profile and sc.profile != plan.profile:
+            # Benign level-shift scenario: switch back right AFTER the window closed, so that the
+            # down-shift transient lands in the next scenario's settle period, not in a window.
+            try:
+                await asyncio.shield(env.set_profile(plan.profile))
+            except Exception:
+                log.exception("could not restore load profile %s", plan.profile)
     if error:
         raise RunnerError(f"injection {sc.key} failed: {error}")
 

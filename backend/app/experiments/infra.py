@@ -9,6 +9,8 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.experiments import faultcode
+
 log = logging.getLogger("aegisnexus.experiments")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -116,7 +118,8 @@ async def kill_service(node: str) -> None:
 async def cleanup_node(node: str) -> None:
     """Idempotent: kill burners, remove the fill file, make sure the service runs."""
     await dexec(node, "pkill", "-f", MARK, max_seconds=30)  # rc 1 (nothing matched) is fine
-    await dexec(node, "rm", "-f", "/data/aegis-fault.fill", "/data/aegis-fault.log", max_seconds=30)
+    await dexec(node, "rm", "-f", "/data/aegis-fault.fill", "/data/aegis-fault.log",
+                 faultcode.IO_FILE, max_seconds=30)  # fmt: skip
     await start_service(node)
 
 
