@@ -164,7 +164,13 @@ def main(argv: list[str]) -> int:
         if k not in DEFAULTS[argv[0]]:
             print(f"unknown parameter {k!r} for {argv[0]}", file=sys.stderr)
             return 64
-        params[k] = float(v)
+        try:
+            params[k] = float(v)
+        except ValueError:
+            params[k] = float("nan")
+        if not 0 < params[k] <= (99 if k.endswith("_percent") else 1000):  # same bounds as plan.py
+            print(f"parameter {k}={v!r} out of range", file=sys.stderr)
+            return 64
     print(payload(argv[0], int(argv[1]), params))
     return 0
 

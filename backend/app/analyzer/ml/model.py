@@ -232,6 +232,8 @@ def load_model(root: Path, version: str | None = None) -> LoadedModel:
         )
     nodes: dict[str, NodeModel] = {}
     for host, info in m.nodes.items():
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+\.joblib", info.file):
+            raise ModelError(f"manifest names an unsafe model file {info.file!r}")
         p = root / version / info.file
         if sha256_file(p) != info.sha256:
             raise ModelError(f"{p}: sha256 differs from the manifest (file changed); refusing")

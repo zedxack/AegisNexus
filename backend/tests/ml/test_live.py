@@ -278,3 +278,46 @@ async def test_fault_edges_are_clipped_and_a_fault_inside_a_window_is_refused(
         )  # fmt: skip
     with pytest.raises(mdl.ModelError, match="INSIDE"):
         await clean_windows(engine, [bad])
+
+
+async def test_firing_anomaly_alert_is_resolved_when_the_model_goes_away(
+    engine: AsyncEngine,
+) -> None:
+    rt = MlRuntime(MlConfig(anomaly=acfg()), synthetic_model("web-01"))
+    end = datetime.now(UTC).replace(microsecond=0)
+    async with engine.begin() as conn:
+        sid = await make_server(conn, "web-01")
+    for i in range(30):
+        ts = end - timedelta(seconds=STEP * (29 - i))
+        await put(engine, sid, ts, node_rows(75, 80, 9))
+        await run_cycle(engine, [], SETTINGS, now=ts, ml=rt)
+    assert [r.state for r in await alerts(engine, "ml")] == ["firing"]
+    await run_cycle(engine, [], SETTINGS, now=end, ml=MlRuntime(MlConfig(anomaly=acfg()), None))
+    assert [r.state for r in await alerts(engine, "ml")] == ["resolved"]
+
+
+def test_cli_rejects_out_of_range_parameters() -> None:
+    from app.experiments import faultcode
+
+    assert faultcode.main(["cpu-mem", "10", "mem_percent=99999"]) == 64
+    assert faultcode.main(["disk-io", "10", "file_mb=nan"]) == 64
+    assert faultcode.main(["disk-io", "10", "file_mb=abc"]) == 64
+
+
+def test_manifest_with_a_path_in_the_model_file_is_refused(tmp_path: Path) -> None:
+    from tests.ml.test_model_detect import fit, info, manifest
+
+    nm, thr = fit()
+    v = "20260101T000000Z-deadbeef"
+    bad = info(thr)
+    bad.file = "../../etc/x.joblib"
+    man = manifest(v, {"web-01": info(thr)})
+    mdl.save_model(tmp_path, man, {"web-01": nm})
+    p = tmp_path / v / mdl.MANIFEST_FILE
+    import json
+
+    d = json.loads(p.read_text())
+    d["nodes"]["web-01"]["file"] = bad.file
+    p.write_text(json.dumps(d))
+    with pytest.raises(mdl.ModelError, match="unsafe"):
+        mdl.load_model(tmp_path)

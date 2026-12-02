@@ -1,4 +1,4 @@
-# ML detectors for the analyzer (ADR 0009, docs/ml.md). Only read when ML_ENABLED=true; an invalid
+# ML detectors for the analyzer (ADR 0009, docs/decisions/0009-ml-detection.md). Only read when ML_ENABLED=true; an invalid
 # file then makes the analyzer refuse to start. Restart the analyzer after editing or after
 # `python -m app.analyzer.ml train|activate`.
 #

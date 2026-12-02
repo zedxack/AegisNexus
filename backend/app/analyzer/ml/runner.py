@@ -48,6 +48,13 @@ async def run_ml(
     result: core.CycleResult,
 ) -> None:
     # Savepoints + catch: an ML bug must never roll back the cycle and silence the static rules.
+    if rt.cfg.anomaly and (not rt.cfg.anomaly.enabled or rt.model is None):
+        # detector off / no usable model: nothing may stay firing forever (reviewer finding)
+        try:
+            async with conn.begin_nested():
+                await _resolve_orphans(conn, rt.cfg.anomaly.key, set(), now, result)
+        except Exception:
+            log.exception("resolving orphaned ml_anomaly alerts failed")
     if rt.cfg.anomaly and rt.cfg.anomaly.enabled and rt.model is not None:
         try:
             async with conn.begin_nested():
@@ -112,6 +119,7 @@ async def _run_anomaly(
     lookback = cfg.window_seconds + tail * SAMPLE_INTERVAL + gap
     meta, data = await _fetch(conn, SIGNAL_METRICS, now - timedelta(seconds=lookback))
     firing = await core._firing_by_fingerprint(conn, cfg.key)
+    kept: set[UUID] = set()
     for server_id, samples in data.items():
         hostname, status = meta[server_id]
         nm = model.nodes.get(hostname)
@@ -119,6 +127,8 @@ async def _run_anomaly(
         if nm is None or frame is None:
             continue  # unknown node (no model trained for it) or no complete rows: say nothing
         thr = model.threshold(hostname, cfg.threshold_override)
+        if (existing := firing.get(core.fingerprint(server_id, cfg.key, ""))) is not None:
+            kept.add(existing)
         series, x = anomaly_scores(frame, nm, cfg, gap, last=tail)
         run = trailing_run(series, partial(_above, thr), now, gap)
         alert_id = firing.get(core.fingerprint(server_id, cfg.key, ""))
@@ -141,10 +151,29 @@ async def _run_anomaly(
                 if alert:
                     new_alerts.append(alert)
                     result.fired += 1
+                    kept.add(alert.id)
         elif should_resolve(run, cfg.clear_for_seconds, settings.window_tolerance_seconds):
             await core._resolve_alert(conn, now, alert_id, hostname, cfg.key, "")
             result.resolved += 1
+    await _resolve_orphans(conn, cfg.key, kept, now, result)
     await _resolve_stale_node_alerts(conn, cfg.key, settings, now, result)
+
+
+async def _resolve_orphans(
+    conn: AsyncConnection, rule_key: str, keep: set[UUID], now: datetime, result: core.CycleResult
+) -> None:
+    """Resolve firing `rule_key` alerts that this cycle could not evaluate any more (node dropped
+    from the model, detector or model switched off, signal missing): reason `no_model`."""
+    rows = await conn.execute(
+        text(
+            "SELECT a.id, s.hostname FROM alerts a JOIN servers s ON s.id = a.server_id "
+            "WHERE a.rule_key = :rk AND a.state = 'firing' AND a.id <> ALL(:keep)"
+        ),
+        {"rk": rule_key, "keep": list(keep)},
+    )
+    for r in rows.all():
+        await core._resolve_alert(conn, now, r.id, r.hostname, rule_key, "", reason="no_model")
+        result.resolved += 1
 
 
 async def _resolve_stale_node_alerts(

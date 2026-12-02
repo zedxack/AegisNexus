@@ -17,7 +17,7 @@ xotira arra-tishi (5 sikl), ikki chiziqli disk to'lish tezligi (1500 s va 2400 s
 normal yuk va benign daraja siljishi (loadgen `busy`, 900 s). Tarmoq metrikasi agentda mavjud
 (`net.rx_bps/tx_bps`), alternativa kerak bo'lmadi. Yangi nosozliklar injektor va `fault.sh` ga qo'shildi;
 testlar to'g'ridan-to'g'ri bajaradi va ta'sirni o'lchaydi; testbed'da smoke: cpu-mem (CPU +20, RAM →30 %+),
-net-burst (tx ≈4,3 MB/s), disk-io (≈20 MB/s o'qish+yozish), mem-sawtooth, tozalashdan keyin qoldiq jarayon yo'q.
+net-burst (tx ≈4,3 MB/s), disk-io (smoke `target_mbps=20` bilan: ≈20 MB/s; rejadagi 30 MB/s **o'lchanmagan**), mem-sawtooth, tozalashdan keyin qoldiq jarayon yo'q.
 Narx: bir repetitsiya ≈2,4–2,7 soat; `REPEAT=5` ≈12–13 soat.
 
 ## 3. Usul
@@ -31,17 +31,17 @@ Model faqat soak (4.67 soat) bilan o'qitilgan; tuning run `01a23039` modelga ko'
 
 | O'lchov | Qiymat |
 |---|---|
-| Nozik nosozliklar (tuning run) | **11/12**: cpu-sustained 3/3, disk-trend 3/3, service-flap 3/3, mem-leak 2/3 |
+| Nozik nosozliklar (tuning run) | **11/12**: cpu-sustained 3/3, disk-trend 3/3, service-flap 3/3, mem-leak 2/3 (barchasini `ml_anomaly` topdi; disk-trend'ni **prognoz emas**, u 0/3) |
 | MTTD mediana | 67–83 s |
 | **FP (o'zgarmagan Stage 7 qoidasi)** | **4** / 0.90 toza soat = **4.47/soat** (byudjet 0.5/soat) |
 | FP, pre-registered 1b qoidasi (ikkilamchi) | 0 (asosiy natija emas) |
-| Soak (in-sample / validatsiya) | 0 alert / 4.67 soat; 0 alert / 0.90 soat/node |
+| Soak | 0 alert / 4.67 soat (o'qitish ma'lumoti, in-sample). Validatsiya qismi (0 alert / 0.90 soat/node) chegarani kalibrlagan ma'lumot — **dalil emas**; haqiqiy out-of-sample son faqat tuning run (4 FP) |
 | Prognoz, 420 s ramp | **0/3 alert** (ETA xatosi ramp 75 % da 10–32 s, lekin alert yo'q) |
 
 FP tashxisi (per-alert): 4 alertning hammasi **o'sha node**dagi nosozlik tugagach 65–77 s da boshlangan —
 60 s tolerantlikdan 5–17 s tashqarida, 120 s feature oynasi ichida. Ya'ni model nosozlikdan *tiklanish
 o'tishini* anomaliya deb ko'rmoqda. Moslashtirish qoidasi natijani ko'rgach **o'zgartirilmadi**; yangi qoida
-1b ADR 0009 da oldindan e'lon qilindi va 2-fazada ikkala son beriladi.
+1b ADR 0009 da holdout'ga nisbatan oldindan e'lon qilindi (tuning FP'lari ko'rilgandan **keyin** yozilgan) va 2-fazada ikkala son beriladi.
 Prognoz tashxisi: 600 s oyna ramp'dan oldingi tekis tarixni o'z ichiga oladi; musbat juftlar ulushi 0.54→0.90
 (90 % shartidan faqat ramp deyarli tugagach o'tadi), qiyalik kam baholanadi (48→462 %/soat, haqiqiy 514).
 

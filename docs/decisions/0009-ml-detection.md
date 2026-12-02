@@ -71,7 +71,7 @@ deb belgilanadi).
 3. **Moslashtirish qoidasi (o'zgarmagan, asosiy):** Stage 7 `match()` — alert faqat **shu node**da,
    `[injected_at, cleared_at+60 s]` ichida boshlansa TP; qolgani FP. Bu 1-fazada o'lchangan 4 FP'ni
    aniqlaydi (9-bo'lim); qoida ko'rishdan keyin **o'zgartirilmadi**.
-4. **Pre-registered qoida 1b (faqat 2-faza, ikkilamchi hisobot):** oynali aniqlovchi nosozlik tugagach ham
+4. **Qoida 1b (holdout'ga nisbatan oldindan e'lon qilingan; tuning FP'lari ko'rilgandan keyin yozilgan; faqat 2-faza, ikkilamchi hisobot):** oynali aniqlovchi nosozlik tugagach ham
    `window_seconds` (120 s) davomida uni "ko'radi". 1b: FP *collateral* hisoblanadi, agar (i) boshqa node'dagi
    nosozlik oynasi (+60 s) ichida boshlansa (cross-node) yoki (ii) istalgan nosozlik tugashidan
    `tolerance + window_seconds` (=180 s) ichida boshlansa (aftermath). Natijalar **ikkala** qoida bo'yicha
@@ -82,7 +82,7 @@ deb belgilanadi).
 ## 9. 1-faza offline sanity (parametrlar default, hech narsa sozlanmagan)
 Model faqat soak (4.67 soat, 4 oyna) bilan o'qitilgan (`20261202T072736Z-88da9628`), tuning run
 `01a23039` ga **ko'rinmagan** holda replay qilindi (`experiments/results/ml-sanity/`):
-* Nozik nosozliklar **11/12** (cpu-sustained 3/3, disk-trend 3/3 — hammasini `ml_anomaly` topdi, mem-leak 2/3,
+* Nozik nosozliklar **11/12** (cpu-sustained 3/3, disk-trend 3/3 — hammasini `ml_anomaly` topdi, prognoz emas, mem-leak 2/3,
   service-flap 3/3). MTTD mediana 67–83 s. Tuning run nomuvofiqligi: ML bu run'da *tuning* ma'lumotini ko'rmagan.
 * **FP: 4 (asosiy qoida), 0.90 toza soatda = 4.47/soat — 0.5/soat byudjetidan ~9 baravar yuqori.**
   Per-alert tashxis: 06:25:16 web-01 (65 s keyin `web_cpu_sustained`@web-01 tugaganidan), 07:10:01 web-01
@@ -92,8 +92,8 @@ Model faqat soak (4.67 soat, 4 oyna) bilan o'qitilgan (`20261202T072736Z-88da962
   Cross-node holat kuzatilmadi (avvalgi taxminim noto'g'ri edi). 1b qoidasi bo'yicha 4 → 0, lekin bu
   **asosiy natija emas**; 2-fazada ikkala son beriladi. Bu — haqiqiy kamchilik: tiklanish o'tishi uchun
   yoki tolerantlik, yoki aniqlovchining o'zi (masalan oyna qisqartirish) hal qilishi kerak — tuning'da.
-* Soak: 0 alert / 4.67 soat (o'qitish ma'lumoti — in-sample; validatsiya qismi, out-of-sample, 0.90 soat/node: 0).
-  Bu **kichik** maxraj; FP/soat uchun yetarli emas.
+* Soak: 0 alert / 4.67 soat (in-sample). Validatsiya qismi (0.90 soat/node, 0 alert) chegarani kalibrlagan ma'lumot —
+  dalil emas; haqiqiy out-of-sample son faqat tuning run (4 FP).
 * **Prognoz 420 s ramp'ni o'tkazib yubordi (0/3 alert).** Tashxis (yangi sozlash emas): 600 s oyna ramp'dan
   oldingi tekis tarixni ham o'z ichiga oladi; juftlarning musbat ulushi 0.54 (187 s) → 0.90 (397 s) —
   90 % monotonlik shartidan faqat ramp deyarli tugagach o'tadi, Theil-Sen qiyaligi ham kam baholanadi
@@ -120,3 +120,6 @@ Qaramlik: scikit-learn+numpy+scipy (~165 qator uv.lock).
 Global model (rol farqi); LSTM/autoencoder (ma'lumot ~1000 qator, GPU yo'q, tushuntirish qiyin);
 `contamination` bilan chegara (toza ma'lumotda ma'nosiz); LinearRegression prognozi (outlier'ga sezgir);
 SHAP (qaramlik og'ir, counterfactual almashtirish yetarli va tez).
+
+## Reviewer (1-faza) tuzatishlari
+Resolve qilinmay qolgan `ml_anomaly` alertlari (model/detektor o`chganda, node modeldan tushganda) endi `no_model` sababi bilan yopiladi; manifestdagi fayl nomi tekshiriladi; `faultcode` CLI diapazonni tekshiradi. Qoldirildi: o`qitishda oyna boshidagi qisqa oynalar (kichik skew), sha256 autentifikatsiya emas (model katalogi `:ro`).
