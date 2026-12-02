@@ -9,8 +9,8 @@ Differences from the live path, by construction (as for the Stage 8 replay):
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
-from datetime import datetime
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import datetime, timedelta
 from fnmatch import fnmatchcase
 
 from app.analyzer.adaptive.replay import ReplayAlert
@@ -23,6 +23,21 @@ from app.analyzer.ml.runner import ANOMALY_METRIC
 
 Sample = tuple[datetime, float]
 SeriesData = Mapping[tuple[str, str, str], Iterable[Sample]]  # {(host, metric, label): samples}
+# non-ML alerts per host: (started_at, resolved_at or None = still firing)
+OtherAlerts = Mapping[str, Sequence[tuple[datetime, datetime | None]]]
+
+
+def quiet_predicate(
+    others: Sequence[tuple[datetime, datetime | None]], quiet_seconds: int
+) -> Callable[[datetime], bool]:
+    """suppress(ts): a non-ML alert is firing at ts or was resolved < quiet_seconds before ts
+    (the live analyzer's `_in_quiet_window`, evaluated on the recorded alerts)."""
+    q = timedelta(seconds=quiet_seconds)
+
+    def suppress(ts: datetime) -> bool:
+        return quiet_seconds > 0 and any(a <= ts and (b is None or ts - b < q) for a, b in others)
+
+    return suppress
 
 
 def stream_alerts(
@@ -36,15 +51,17 @@ def stream_alerts(
     clear_for_seconds: float,
     max_gap: float,
     tolerance: float,
+    suppress: Callable[[datetime], bool] | None = None,
 ) -> list[ReplayAlert]:
-    """(ts, breaching) per evidence point -> alerts, with static-rule semantics."""
+    """(ts, breaching) per evidence point -> alerts, with static-rule semantics. `suppress(ts)`
+    blocks OPENING an alert (quiet window); a breach that outlasts it opens the alert later."""
     tr = RunTracker()
     out: list[ReplayAlert] = []
     open_idx: int | None = None
     for ts, breaching in evidence:
         tr.observe(ts, breaching, max_gap)
         if open_idx is None:
-            if tr.fires(for_seconds, tolerance):
+            if tr.fires(for_seconds, tolerance) and not (suppress and suppress(ts)):
                 out.append(ReplayAlert(rule_key, hostname, label, metric, ts, None))
                 open_idx = len(out) - 1
         elif tr.clears(clear_for_seconds, tolerance):
@@ -55,8 +72,9 @@ def stream_alerts(
 
 
 def replay_anomaly(
-    cfg: AnomalyConfig, model: LoadedModel, data: SeriesData, *, max_gap: float, tolerance: float
-) -> list[ReplayAlert]:
+    cfg: AnomalyConfig, model: LoadedModel, data: SeriesData, *, max_gap: float, tolerance: float,
+    others: OtherAlerts | None = None,
+) -> list[ReplayAlert]:  # fmt: skip
     per_host: dict[str, dict[tuple[str, str], list[Sample]]] = defaultdict(dict)
     for (host, metric, label), samples in data.items():
         per_host[host][(metric, label)] = list(samples)
@@ -66,12 +84,13 @@ def replay_anomaly(
         frame = build_frame(host_samples)
         if nm is None or frame is None:
             continue
-        thr = model.threshold(host, cfg.threshold_override)
+        thr = model.threshold(host, cfg.threshold_override, cfg.threshold_quantile)
         series, _ = anomaly_scores(frame, nm, cfg, max_gap)
         out += stream_alerts(
             [(ts, s > thr) for ts, s in series], rule_key=cfg.key, hostname=host, label="",
             metric=ANOMALY_METRIC, for_seconds=cfg.for_seconds,
             clear_for_seconds=cfg.clear_for_seconds, max_gap=max_gap, tolerance=tolerance,
+            suppress=quiet_predicate((others or {}).get(host, ()), cfg.quiet_after_seconds),
         )  # fmt: skip
     return out
 
@@ -93,13 +112,16 @@ def replay_forecast(
 
 
 def replay_ml(
-    cfg: MlConfig, model: LoadedModel | None, data: SeriesData, *, max_gap: float, tolerance: float
-) -> list[ReplayAlert]:
+    cfg: MlConfig, model: LoadedModel | None, data: SeriesData, *, max_gap: float, tolerance: float,
+    others: OtherAlerts | None = None,
+) -> list[ReplayAlert]:  # fmt: skip
     """All alerts the enabled ML detectors would raise on `data`, sorted by start time."""
     data = {k: list(v) for k, v in data.items()}
     out: list[ReplayAlert] = []
     if cfg.anomaly and cfg.anomaly.enabled and model is not None:
-        out += replay_anomaly(cfg.anomaly, model, data, max_gap=max_gap, tolerance=tolerance)
+        out += replay_anomaly(
+            cfg.anomaly, model, data, max_gap=max_gap, tolerance=tolerance, others=others
+        )
     if cfg.forecast and cfg.forecast.enabled:
         out += replay_forecast(cfg.forecast, data, max_gap=max_gap, tolerance=tolerance)
     return sorted(out, key=lambda a: (a.started_at, a.rule_key, a.hostname, a.label))

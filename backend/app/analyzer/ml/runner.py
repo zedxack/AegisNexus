@@ -126,15 +126,17 @@ async def _run_anomaly(
         frame = build_frame(samples)
         if nm is None or frame is None:
             continue  # unknown node (no model trained for it) or no complete rows: say nothing
-        thr = model.threshold(hostname, cfg.threshold_override)
+        thr = model.threshold(hostname, cfg.threshold_override, cfg.threshold_quantile)
         if (existing := firing.get(core.fingerprint(server_id, cfg.key, ""))) is not None:
             kept.add(existing)
         series, x = anomaly_scores(frame, nm, cfg, gap, last=tail)
         run = trailing_run(series, partial(_above, thr), now, gap)
         alert_id = firing.get(core.fingerprint(server_id, cfg.key, ""))
         if alert_id is None:
-            if status != "maintenance" and should_fire(
-                run, cfg.for_seconds, settings.window_tolerance_seconds
+            if (
+                status != "maintenance"
+                and should_fire(run, cfg.for_seconds, settings.window_tolerance_seconds)
+                and not await _in_quiet_window(conn, server_id, cfg.quiet_after_seconds, now)
             ):
                 assert run is not None
                 top = describe(explain(nm, x[-1], cfg.explain_top))
@@ -157,6 +159,23 @@ async def _run_anomaly(
             result.resolved += 1
     await _resolve_orphans(conn, cfg.key, kept, now, result)
     await _resolve_stale_node_alerts(conn, cfg.key, settings, now, result)
+
+
+async def _in_quiet_window(
+    conn: AsyncConnection, server_id: UUID, quiet_seconds: int, now: datetime
+) -> bool:
+    """True while a non-ML alert on this node is firing or resolved < quiet_seconds ago."""
+    if quiet_seconds <= 0:
+        return False
+    return bool(
+        await conn.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM alerts WHERE server_id = :s AND detector <> 'ml' "
+                "AND (state = 'firing' OR resolved_at >= :cut))"
+            ),
+            {"s": server_id, "cut": now - timedelta(seconds=quiet_seconds)},
+        )
+    )
 
 
 async def _resolve_orphans(

@@ -35,6 +35,9 @@ LEAD_IN = timedelta(minutes=15)  # history before the first injection (feature/f
 DETECTOR_OF = {"ml_anomaly": "ml", "disk_forecast": "forecast"}
 
 
+CLEAN_PLANS = ("soak", "tuning", "tuning-ml")  # overlapping these is harmless (never a test set)
+
+
 async def assert_window_free(
     engine: AsyncEngine, run_id: uuid.UUID, lo: datetime, hi: datetime
 ) -> None:
@@ -43,9 +46,10 @@ async def assert_window_free(
             await conn.execute(
                 text(
                     "SELECT id, name FROM experiment_runs WHERE id <> :r "
-                    "AND started_at <= :hi AND coalesce(finished_at, now()) >= :lo"
+                    "AND started_at <= :hi AND coalesce(finished_at, now()) >= :lo "
+                    "AND name <> ALL(:ok)"
                 ),
-                {"r": run_id, "lo": lo, "hi": hi},
+                {"r": run_id, "lo": lo, "hi": hi, "ok": list(CLEAN_PLANS)},
             )
         ).all()
     if rows:

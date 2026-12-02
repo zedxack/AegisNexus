@@ -115,6 +115,29 @@ async def cmd_ml_replay(a: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_ml_tune(a: argparse.Namespace) -> int:
+    from app.core.config import get_settings
+    from app.experiments import ml_tuning
+
+    settings = get_settings()
+    out = Path(a.out) if a.out else RESULTS_DIR / f"tuning-ml-{a.run_id[:8]}"
+    try:
+        res = await ml_tuning.tune(
+            get_engine(), UUID(a.run_id), Path(a.config or settings.ml_file),
+            Path(a.model_dir or settings.ml_model_dir), a.version, settings, out,
+        )  # fmt: skip
+    except (ValueError, LookupError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    for name, c, n in (("anomaly", res["anomaly"], 27), ("forecast", res["forecast"], 9)):
+        ch = c["chosen"]
+        fb = " (FALLBACK)" if c["fallback"] else ""
+        print(f"{name}: {c['feasible']}/{n} feasible{fb}; chosen {ch['p']} "
+              f"detected={ch['detected']}/{ch['total']}")  # fmt: skip
+    print(f"written to {out}")
+    return 0
+
+
 async def cmd_list(_: argparse.Namespace) -> int:
     async with get_engine().connect() as conn:
         rows = await conn.execute(
@@ -174,6 +197,13 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--version")
     r.add_argument("--out")
     r.set_defaults(fn=cmd_ml_replay)
+    mt = sub.add_parser("ml-tune", help="offline ML grid on a finished tuning-ml run (Stage 9)")
+    mt.add_argument("run_id")
+    mt.add_argument("--config", help="ML config holding the DEFAULT parameters (default: ML_FILE)")
+    mt.add_argument("--model-dir")
+    mt.add_argument("--version")
+    mt.add_argument("--out")
+    mt.set_defaults(fn=cmd_ml_tune)
     sub.add_parser("list", help="recent runs").set_defaults(fn=cmd_list)
     return p
 

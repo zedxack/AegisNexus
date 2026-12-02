@@ -204,8 +204,15 @@ class LoadedModel:
     manifest: Manifest
     nodes: dict[str, NodeModel]
 
-    def threshold(self, host: str, override: float | None = None) -> float:
-        return override if override is not None else self.manifest.nodes[host].threshold
+    def threshold(
+        self, host: str, override: float | None = None, quantile: float | None = None
+    ) -> float:
+        if override is not None:
+            return override
+        info = self.manifest.nodes[host]
+        if quantile is not None:
+            return info.score_quantiles[str(quantile)]
+        return info.threshold
 
 
 def read_manifest(root: Path, version: str) -> Manifest:

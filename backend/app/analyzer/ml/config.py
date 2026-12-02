@@ -61,11 +61,25 @@ class AnomalyConfig(BaseModel):
     clear_for_seconds: int = Field(default=60, ge=0, le=3600)
     # Use this threshold instead of the one stored in the model manifest (None = manifest's).
     threshold_override: float | None = Field(default=None, gt=0, lt=1)
+    # Use the node's stored validation-score quantile as the threshold (one of the manifest's
+    # quantiles: 0.99 / 0.995 / 0.999) instead of the manifest's own threshold.
+    threshold_quantile: float | None = None
+    # Post-incident quiet window: no NEW ml_anomaly on a node while a non-ML alert on it is firing
+    # or was resolved less than this many seconds ago (ADR 0009 section 13). 0 = off.
+    quiet_after_seconds: int = Field(default=0, ge=0, le=3600)
     explain_top: int = Field(default=3, ge=1, le=10)
     message_uz: str = Field(min_length=1)
 
     @model_validator(mode="after")
     def _check(self) -> "AnomalyConfig":
+        if self.threshold_quantile is not None and self.threshold_quantile not in (
+            0.99,
+            0.995,
+            0.999,
+        ):
+            raise ValueError("threshold_quantile must be one of 0.99, 0.995, 0.999")
+        if self.threshold_quantile is not None and self.threshold_override is not None:
+            raise ValueError("threshold_quantile and threshold_override are exclusive")
         _check_template(self.message_uz)
         if self.min_rows > self.window_seconds / 15 + 1:
             raise ValueError("min_rows is more than a window can hold at a 15 s sample interval")
