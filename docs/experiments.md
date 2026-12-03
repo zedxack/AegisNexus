@@ -114,3 +114,10 @@ Tavsiya: o'lchov paytida laptopda boshqa og'ir ish qilmang (vaqt o'lchovlariga s
 (chekka holatlar), runner (isolation, crash → resume, ikkinchi runner rad etiladi), hisobot
 **sintetik** run'da (ma'lumotlar sun'iy, hisobotda "SINTETIK" belgisi). Haqiqiy nosozlik
 kiritish testlarda yo'q — u smoke run va baseline'da tekshiriladi.
+
+## Holdout hisoboti (Stage 9, 2b-faza)
+```bash
+cd backend && uv run python -m app.experiments holdout-report <RUN_ID>   # tugagan holdout/detection run
+```
+A/B/C qo'llar bitta run alertlarini `detector` bo'yicha filtrlash bilan olinadi; prognoz alohida; chiqish:
+`experiments/results/holdout-detection-<id8>/` (`summary.md`, `results.json`, `*.csv`). Faqat o'qiydi.

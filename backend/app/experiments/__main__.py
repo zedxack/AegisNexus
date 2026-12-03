@@ -138,6 +138,27 @@ async def cmd_ml_tune(a: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_holdout_report(a: argparse.Namespace) -> int:
+    from app.analyzer.ml.config import load_config as load_ml_config
+    from app.analyzer.ml.model import load_model
+    from app.core.config import get_settings
+    from app.experiments import holdout
+
+    settings = get_settings()
+    out = Path(a.out) if a.out else RESULTS_DIR / f"holdout-detection-{a.run_id[:8]}"
+    try:
+        res = await holdout.holdout_report(
+            get_engine(), UUID(a.run_id), load_ml_config(Path(a.config or settings.ml_file)),
+            load_model(Path(a.model_dir or settings.ml_model_dir), a.version), settings, out,
+            infra.REPO_ROOT,
+        )  # fmt: skip
+    except (ValueError, LookupError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(f"written to {out} (plan sha equal: {res['plan_sha']['equal']})")
+    return 0
+
+
 async def cmd_ml_fpdiag(a: argparse.Namespace) -> int:
     from app.core.config import get_settings
     from app.experiments import ml_fpdiag
@@ -232,6 +253,13 @@ def build_parser() -> argparse.ArgumentParser:
     fd.add_argument("--version")
     fd.add_argument("--out")
     fd.set_defaults(fn=cmd_ml_fpdiag)
+    ho = sub.add_parser("holdout-report", help="arms A/B/C + forecast report (live holdout)")
+    ho.add_argument("run_id")
+    ho.add_argument("--config", help="ML config (default: ML_FILE)")
+    ho.add_argument("--model-dir")
+    ho.add_argument("--version")
+    ho.add_argument("--out")
+    ho.set_defaults(fn=cmd_holdout_report)
     sub.add_parser("list", help="recent runs").set_defaults(fn=cmd_list)
     return p
 
