@@ -927,6 +927,7 @@
   "first_alerts": [
     {
       "scenario": "db_disk_io",
+      "kind": "disk-io",
       "rep": 1,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -937,6 +938,7 @@
     },
     {
       "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
       "rep": 1,
       "node": "web-01",
       "first_any": "adaptive/mem_drift",
@@ -947,6 +949,7 @@
     },
     {
       "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
       "rep": 1,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -957,6 +960,7 @@
     },
     {
       "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
       "rep": 1,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -967,6 +971,7 @@
     },
     {
       "scenario": "web_net_burst",
+      "kind": "net-burst",
       "rep": 1,
       "node": "web-01",
       "first_any": null,
@@ -977,6 +982,7 @@
     },
     {
       "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
       "rep": 1,
       "node": "file-01",
       "first_any": "forecast/disk_forecast",
@@ -987,6 +993,7 @@
     },
     {
       "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
       "rep": 2,
       "node": "web-01",
       "first_any": "adaptive/mem_drift",
@@ -997,6 +1004,7 @@
     },
     {
       "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
       "rep": 2,
       "node": "db-01",
       "first_any": "forecast/disk_forecast",
@@ -1007,6 +1015,7 @@
     },
     {
       "scenario": "db_disk_io",
+      "kind": "disk-io",
       "rep": 2,
       "node": "db-01",
       "first_any": null,
@@ -1017,6 +1026,7 @@
     },
     {
       "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
       "rep": 2,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -1027,6 +1037,7 @@
     },
     {
       "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
       "rep": 2,
       "node": "file-01",
       "first_any": "forecast/disk_forecast",
@@ -1037,6 +1048,7 @@
     },
     {
       "scenario": "web_net_burst",
+      "kind": "net-burst",
       "rep": 2,
       "node": "web-01",
       "first_any": null,
@@ -1047,6 +1059,7 @@
     },
     {
       "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
       "rep": 3,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -1057,6 +1070,7 @@
     },
     {
       "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
       "rep": 3,
       "node": "db-01",
       "first_any": "forecast/disk_forecast",
@@ -1067,6 +1081,7 @@
     },
     {
       "scenario": "web_net_burst",
+      "kind": "net-burst",
       "rep": 3,
       "node": "web-01",
       "first_any": null,
@@ -1077,6 +1092,7 @@
     },
     {
       "scenario": "db_disk_io",
+      "kind": "disk-io",
       "rep": 3,
       "node": "db-01",
       "first_any": null,
@@ -1087,6 +1103,7 @@
     },
     {
       "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
       "rep": 3,
       "node": "file-01",
       "first_any": "forecast/disk_forecast",
@@ -1097,6 +1114,7 @@
     },
     {
       "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
       "rep": 3,
       "node": "web-01",
       "first_any": "adaptive/mem_drift",
@@ -1107,6 +1125,7 @@
     },
     {
       "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
       "rep": 4,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -1117,6 +1136,7 @@
     },
     {
       "scenario": "web_net_burst",
+      "kind": "net-burst",
       "rep": 4,
       "node": "web-01",
       "first_any": null,
@@ -1127,6 +1147,7 @@
     },
     {
       "scenario": "db_disk_io",
+      "kind": "disk-io",
       "rep": 4,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -1137,6 +1158,7 @@
     },
     {
       "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
       "rep": 4,
       "node": "file-01",
       "first_any": "forecast/disk_forecast",
@@ -1147,6 +1169,7 @@
     },
     {
       "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
       "rep": 4,
       "node": "web-01",
       "first_any": "adaptive/mem_drift",
@@ -1157,6 +1180,7 @@
     },
     {
       "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
       "rep": 4,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -1167,6 +1191,7 @@
     },
     {
       "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
       "rep": 5,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -1177,6 +1202,7 @@
     },
     {
       "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
       "rep": 5,
       "node": "db-01",
       "first_any": "adaptive/mem_drift",
@@ -1187,6 +1213,7 @@
     },
     {
       "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
       "rep": 5,
       "node": "file-01",
       "first_any": "forecast/disk_forecast",
@@ -1197,6 +1224,7 @@
     },
     {
       "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
       "rep": 5,
       "node": "web-01",
       "first_any": "adaptive/mem_drift",
@@ -1207,6 +1235,7 @@
     },
     {
       "scenario": "db_disk_io",
+      "kind": "disk-io",
       "rep": 5,
       "node": "db-01",
       "first_any": null,
@@ -1217,6 +1246,7 @@
     },
     {
       "scenario": "web_net_burst",
+      "kind": "net-burst",
       "rep": 5,
       "node": "web-01",
       "first_any": null,
@@ -1224,6 +1254,278 @@
       "first_on_topic": null,
       "first_on_topic_s": null,
       "all_rules": ""
+    }
+  ],
+  "mem_effect": [
+    {
+      "scenario": "db_disk_io",
+      "kind": "disk-io",
+      "rep": 1,
+      "node": "db-01",
+      "mem_first": 31.4605712890625,
+      "mem_last": 30.609130859375,
+      "mem_delta": -0.8514404296875
+    },
+    {
+      "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
+      "rep": 1,
+      "node": "web-01",
+      "mem_first": 20.6207275390625,
+      "mem_last": 44.97833251953125,
+      "mem_delta": 24.35760498046875
+    },
+    {
+      "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
+      "rep": 1,
+      "node": "db-01",
+      "mem_first": 30.3436279296875,
+      "mem_last": 42.156982421875,
+      "mem_delta": 11.8133544921875
+    },
+    {
+      "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
+      "rep": 1,
+      "node": "db-01",
+      "mem_first": 33.26416015625,
+      "mem_last": 31.79931640625,
+      "mem_delta": -1.46484375
+    },
+    {
+      "scenario": "web_net_burst",
+      "kind": "net-burst",
+      "rep": 1,
+      "node": "web-01",
+      "mem_first": 13.38958740234375,
+      "mem_last": 13.43994140625,
+      "mem_delta": 0.05035400390625
+    },
+    {
+      "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
+      "rep": 1,
+      "node": "file-01",
+      "mem_first": 14.82696533203125,
+      "mem_last": 26.75018310546875,
+      "mem_delta": 11.9232177734375
+    },
+    {
+      "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
+      "rep": 2,
+      "node": "web-01",
+      "mem_first": 17.86041259765625,
+      "mem_last": 45.16754150390625,
+      "mem_delta": 27.30712890625
+    },
+    {
+      "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
+      "rep": 2,
+      "node": "db-01",
+      "mem_first": 30.31158447265625,
+      "mem_last": 42.437744140625,
+      "mem_delta": 12.12615966796875
+    },
+    {
+      "scenario": "db_disk_io",
+      "kind": "disk-io",
+      "rep": 2,
+      "node": "db-01",
+      "mem_first": 30.93719482421875,
+      "mem_last": 30.81817626953125,
+      "mem_delta": -0.1190185546875
+    },
+    {
+      "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
+      "rep": 2,
+      "node": "db-01",
+      "mem_first": 31.8817138671875,
+      "mem_last": 31.976318359375,
+      "mem_delta": 0.0946044921875
+    },
+    {
+      "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
+      "rep": 2,
+      "node": "file-01",
+      "mem_first": 15.31219482421875,
+      "mem_last": 26.87835693359375,
+      "mem_delta": 11.566162109375
+    },
+    {
+      "scenario": "web_net_burst",
+      "kind": "net-burst",
+      "rep": 2,
+      "node": "web-01",
+      "mem_first": 13.62152099609375,
+      "mem_last": 13.51776123046875,
+      "mem_delta": -0.103759765625
+    },
+    {
+      "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
+      "rep": 3,
+      "node": "db-01",
+      "mem_first": 34.8907470703125,
+      "mem_last": 31.87713623046875,
+      "mem_delta": -3.01361083984375
+    },
+    {
+      "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
+      "rep": 3,
+      "node": "db-01",
+      "mem_first": 30.4473876953125,
+      "mem_last": 42.47894287109375,
+      "mem_delta": 12.03155517578125
+    },
+    {
+      "scenario": "web_net_burst",
+      "kind": "net-burst",
+      "rep": 3,
+      "node": "web-01",
+      "mem_first": 13.76190185546875,
+      "mem_last": 13.446044921875,
+      "mem_delta": -0.31585693359375
+    },
+    {
+      "scenario": "db_disk_io",
+      "kind": "disk-io",
+      "rep": 3,
+      "node": "db-01",
+      "mem_first": 30.88836669921875,
+      "mem_last": 30.66253662109375,
+      "mem_delta": -0.225830078125
+    },
+    {
+      "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
+      "rep": 3,
+      "node": "file-01",
+      "mem_first": 15.1611328125,
+      "mem_last": 26.86309814453125,
+      "mem_delta": 11.70196533203125
+    },
+    {
+      "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
+      "rep": 3,
+      "node": "web-01",
+      "mem_first": 18.05572509765625,
+      "mem_last": 44.89593505859375,
+      "mem_delta": 26.8402099609375
+    },
+    {
+      "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
+      "rep": 4,
+      "node": "db-01",
+      "mem_first": 30.43365478515625,
+      "mem_last": 42.2210693359375,
+      "mem_delta": 11.78741455078125
+    },
+    {
+      "scenario": "web_net_burst",
+      "kind": "net-burst",
+      "rep": 4,
+      "node": "web-01",
+      "mem_first": 13.65814208984375,
+      "mem_last": 13.64593505859375,
+      "mem_delta": -0.01220703125
+    },
+    {
+      "scenario": "db_disk_io",
+      "kind": "disk-io",
+      "rep": 4,
+      "node": "db-01",
+      "mem_first": 30.95550537109375,
+      "mem_last": 30.86395263671875,
+      "mem_delta": -0.091552734375
+    },
+    {
+      "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
+      "rep": 4,
+      "node": "file-01",
+      "mem_first": 15.0543212890625,
+      "mem_last": 26.94091796875,
+      "mem_delta": 11.8865966796875
+    },
+    {
+      "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
+      "rep": 4,
+      "node": "web-01",
+      "mem_first": 15.4327392578125,
+      "mem_last": 44.92645263671875,
+      "mem_delta": 29.49371337890625
+    },
+    {
+      "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
+      "rep": 4,
+      "node": "db-01",
+      "mem_first": 32.061767578125,
+      "mem_last": 32.89794921875,
+      "mem_delta": 0.836181640625
+    },
+    {
+      "scenario": "db_mem_sawtooth",
+      "kind": "mem-sawtooth",
+      "rep": 5,
+      "node": "db-01",
+      "mem_first": 34.7198486328125,
+      "mem_last": 31.83135986328125,
+      "mem_delta": -2.88848876953125
+    },
+    {
+      "scenario": "db_disk_fill_slow",
+      "kind": "disk-trend",
+      "rep": 5,
+      "node": "db-01",
+      "mem_first": 30.44891357421875,
+      "mem_last": 42.30194091796875,
+      "mem_delta": 11.85302734375
+    },
+    {
+      "scenario": "file_disk_fill_fast",
+      "kind": "disk-trend",
+      "rep": 5,
+      "node": "file-01",
+      "mem_first": 15.08636474609375,
+      "mem_last": 26.9317626953125,
+      "mem_delta": 11.84539794921875
+    },
+    {
+      "scenario": "web_cpu_mem",
+      "kind": "cpu-mem",
+      "rep": 5,
+      "node": "web-01",
+      "mem_first": 15.19622802734375,
+      "mem_last": 44.93255615234375,
+      "mem_delta": 29.736328125
+    },
+    {
+      "scenario": "db_disk_io",
+      "kind": "disk-io",
+      "rep": 5,
+      "node": "db-01",
+      "mem_first": 30.77850341796875,
+      "mem_last": 30.74493408203125,
+      "mem_delta": -0.0335693359375
+    },
+    {
+      "scenario": "web_net_burst",
+      "kind": "net-burst",
+      "rep": 5,
+      "node": "web-01",
+      "mem_first": 13.7298583984375,
+      "mem_last": 13.641357421875,
+      "mem_delta": -0.0885009765625
     }
   ],
   "mcnemar_on_topic": {
@@ -1515,6 +1817,7 @@
         "t95": "2026-12-03T09:18:55.683804+00:00",
         "lead_to_90_s": 1691.36894,
         "lead_to_95_s": 1811.367491,
+        "late_95": false,
         "extrapolated": false,
         "eta_error_at_alert_s": 12.40308,
         "eta_error_25_s": 9.772081,
@@ -1534,6 +1837,7 @@
         "t95": "2026-12-03T10:22:10.135646+00:00",
         "lead_to_90_s": 1002.662558,
         "lead_to_95_s": 1077.661175,
+        "late_95": false,
         "extrapolated": false,
         "eta_error_at_alert_s": 100.224572,
         "eta_error_25_s": 380.078641,
@@ -1553,6 +1857,7 @@
         "t95": "2026-12-03T11:14:10.684474+00:00",
         "lead_to_90_s": 1677.09037,
         "lead_to_95_s": 1812.091187,
+        "late_95": false,
         "extrapolated": false,
         "eta_error_at_alert_s": 6.021232,
         "eta_error_25_s": 4.959125,
@@ -1572,6 +1877,7 @@
         "t95": "2026-12-03T12:35:25.140744+00:00",
         "lead_to_90_s": 1004.145256,
         "lead_to_95_s": 1079.150263,
+        "late_95": false,
         "extrapolated": false,
         "eta_error_at_alert_s": 90.722265,
         "eta_error_25_s": 313.448243,
@@ -1591,6 +1897,7 @@
         "t95": "2026-12-03T13:53:10.685420+00:00",
         "lead_to_90_s": 1689.503016,
         "lead_to_95_s": 1809.503751,
+        "late_95": false,
         "extrapolated": false,
         "eta_error_at_alert_s": 12.376875,
         "eta_error_25_s": 9.762627,
@@ -1610,6 +1917,7 @@
         "t95": "2026-12-03T14:53:10.136778+00:00",
         "lead_to_90_s": 989.221479,
         "lead_to_95_s": 1064.221394,
+        "late_95": false,
         "extrapolated": false,
         "eta_error_at_alert_s": 100.195946,
         "eta_error_25_s": 380.02969,
@@ -1629,6 +1937,7 @@
         "t95": "2026-12-03T15:45:10.687659+00:00",
         "lead_to_90_s": 1679.708847,
         "lead_to_95_s": 1814.713027,
+        "late_95": false,
         "extrapolated": false,
         "eta_error_at_alert_s": 6.008435,
         "eta_error_25_s": 4.95482,
@@ -1648,6 +1957,7 @@
         "t95": "2026-12-03T16:45:10.136559+00:00",
         "lead_to_90_s": 984.209976,
         "lead_to_95_s": 1059.209825,
+        "late_95": false,
         "extrapolated": false,
         "eta_error_at_alert_s": 100.210975,
         "eta_error_25_s": 460.703838,
@@ -1667,6 +1977,7 @@
         "t95": "2026-12-03T18:35:25.686609+00:00",
         "lead_to_90_s": 1688.781954,
         "lead_to_95_s": 1823.784158,
+        "late_95": false,
         "extrapolated": false,
         "eta_error_at_alert_s": 0.983231,
         "eta_error_25_s": -0.188696,
@@ -1686,6 +1997,7 @@
         "t95": null,
         "lead_to_90_s": 980.188317,
         "lead_to_95_s": null,
+        "late_95": false,
         "extrapolated": true,
         "eta_error_at_alert_s": 32.312684,
         "eta_error_25_s": 367.923118,
@@ -1766,7 +2078,8 @@
             577.679188
           ],
           "n": 5
-        }
+        },
+        "late_95": 0
       },
       "file_disk_fill_fast": {
         "k": 5,
@@ -1838,7 +2151,8 @@
             433.03852
           ],
           "n": 5
-        }
+        },
+        "late_95": 0
       }
     },
     "limit_percent": 95.0,

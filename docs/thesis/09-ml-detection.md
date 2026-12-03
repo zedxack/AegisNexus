@@ -125,7 +125,7 @@ prognoz `(600 s, 0.7)`. Parametrlar run'dan oldin ham, keyin ham o'zgartirilmadi
 3 node baholandi, prognoz «o'sish yo'q», 0 alert. **Qo'llar bitta run alertlarini `detector` bo'yicha filtrlash bilan olingan**
 (bir xil injeksiyalar): A = static, B = static + adaptive, C = B + ML anomaliya; prognoz hech bir qo'lga kirmaydi, alohida baholanadi.
 Moslashtirish — o'zgarmagan `match()` (qoida 1); qoida 1b — ikkilamchi. Hisobot: `experiments/results/holdout-detection-01a23aec/`
-(`summary.md`, `results.json`, `injections.csv`, `first-alerts.csv`, `forecast.csv`, `false-positives.csv`, `ml-posthoc.csv`).
+(`summary.md`, `results.json`, `injections.csv`, `first-alerts.csv`, `mem-effect.csv`, `forecast.csv`, `false-positives.csv`, `ml-posthoc.csv`).
 Jonli alertlar: adaptive 25 (`mem_drift` 17, `mem_anomaly` 8), static 10 (`disk_warn`), forecast 10 (`disk_forecast`), **ml 0**.
 
 ### 8.1 Recall (Wilson 95 %) va MTTD (mediana, bootstrap 95 % CI; n = 5 takror)
@@ -181,12 +181,17 @@ Barcha qo'llarda butun run (11.7 soat) davomida mos kelmagan alert yo'q — shu 
 | 1500 s (file_disk_fill_fast) | 5/5 [57–100 %] | 989 s [980…1004] | 1071 s [1059…1079] (n=4) | 107 s | +100 s [32…100] | **+380 s** | −0 s | +3 s |
 **Soxta prognoz: 0** (10 alert, hammasi disk-trend oynalarida). Prognoz ogohlantirishi ramp'ning ~24–29 % ida (569 s / 413–433 s)
 beradi: diskning 95 % ga yetishidan 1071–1812 s (18–30 daqiqa) oldin, static `disk_warn` esa atigi 107–201 s oldin. Kamchilik: tez ramp'da
-erta ETA **kech** (+380 s 25 % da): 600 s oyna ramp boshidagi tekis qismni ham o'z ichiga oladi (Theil-Sen median qiyalikni past
-baholaydi); 50 % dan keyin xato ±3 s. `file_disk_fill_fast` #5 da disk 94.5 % ga yetmadi (ekstrapolyatsiya; 95 % lead uchun n=4).
+erta ETA **kech** (+380 s 25 % da): 600 s oyna ramp boshidagi tekis qismni ham o'z ichiga oladi (**gipoteza**: Theil-Sen median qiyalikni past
+baholaydi; sintetik chiziqda `tests/test_experiments_holdout.py` buni xarakterlaydi — ETA xatosi musbat — lekin jonli run'da alohida
+tekshirilmagan); 50 % dan keyin xato ±3 s. `file_disk_fill_fast` #5 da disk 94.5 % ga yetmadi (ekstrapolyatsiya; 95 % lead uchun n=4).
 
 ### 8.4 ML anomaliya nima uchun 0 (post-hoc tavsif, sozlash emas)
-Muzlatilgan model xuddi shu yozilgan namunalarda qayta o'ynatildi: **0 alert, jonli bilan mos** (ya'ni jonli ML yo'li jim
-ishlamay qolmagan; ML chegaraga yetmagan). Skor/chegara eng yuqori: web_net_burst 1.09 (121 namunadan 52 tasi chegaradan yuqori, eng
+Muzlatilgan model xuddi shu yozilgan namunalarda qayta o'ynatildi: **0 alert; jonli run ham 0 alert berdi — mos keladi**. Bu jonli ML yo'li
+ishlaganini **mustaqil isbotlamaydi** (ikkala son 0): faqat bilvosita dalil bor — `run_ml` bir chaqiruvda anomaliya va prognozni
+ishga tushiradi va 10 ta `disk_forecast` alerti chiqdi, ya'ni ML runtime yuklangan va chaqirilgan; anomaliya shoxchasidagi istisnolar
+log'ga yoziladi, lekin run'ning analyzer log'lari saqlanmagan (konteyner runner tomonidan qayta yaratiladi). Run oldidagi smoke (5+ daqiqa:
+`run_ml` xatosiz, 3 node baholandi) buyruq chiqishi sessiya log'ida, repoga commit qilinmagan. Replay esa o'z `gap`/`tolerance` sozlamalari
+bilan ishlaydi. Skor/chegara eng yuqori: web_net_burst 1.09 (121 namunadan 52 tasi chegaradan yuqori, eng
 uzun ketma-ket **90 s**, kerak 120 s), web_cpu_mem 1.10 (28/180; 60 s), file_disk_fill_fast 1.08 (37/520; 45 s), db_disk_io 1.01
 (3/140; 0 s); db_mem_sawtooth 0.99, db_disk_fill_slow 0.99, negativlar 0.94–0.97 (chegaradan yuqori 0 namuna). Ya'ni model
 yangi nosozliklarni «sezadi» (skor chegaraga yaqinlashadi/oshadi), lekin `for_seconds=120` + 0.999 kvantili ularni alertga aylantirmaydi.
@@ -197,10 +202,10 @@ kelgusi ishda yangi tuning to'plamida tekshiriladigan gipoteza.
 * **n = 5 takror/stsenariy**: Wilson/bootstrap intervallari keng; per-stsenariy McNemar'da diskordant juftlar < 6.
 * **Qoida 1 — «shu node'dagi istalgan alert»** (validlikka tahdid): off-topic alertlar ham aniqlash hisoblanadi. Disk to'ldirish
   stsenariylarida bu **tmpfs yon ta'siri**: `/data` — 32 MB tmpfs (`deploy/docker-compose.testbed.yml`), shuning uchun to'ldirish xotira
-  sifatida ham hisoblanadi: xom ma'lumotda `mem.percent` har bir to'ldirishda ~12 punktga o'sdi (db-01: 30.3 → 42.2 %, file-01: 14.8 → 26.8 %,
-  5/5 takrorda). Sekin (2400 s) to'ldirishda bu `adaptive/mem_drift` ni 5/5 takrorda ishga tushirdi (birinchi alert 3/5 da) — shuning uchun
+  sifatida ham hisoblanadi: `mem.percent` har bir to'ldirishda ~12 punktga o'sdi (`mem-effect.csv`, nosozlik oynasida oxirgi − birinchi namuna: `db_disk_fill_slow`
+  +11.8…+12.1, `file_disk_fill_fast` +11.6…+11.9; 5/5 takrorda). Sekin (2400 s) to'ldirishda bu `adaptive/mem_drift` ni 5/5 takrorda ishga tushirdi (birinchi alert 3/5 da) — shuning uchun
   B ning slow-fill MTTD'si «tezroq disk detektori» emas. Tez (1500 s) to'ldirishda `mem_drift` chiqmadi. **`db_disk_io`** dagi 2/5 `mem_drift`
-  boshqa hodisa: bu stsenariyda `mem.percent` tekis (30.9 → 30.8 %), ya'ni I/O xotirani siljitmagan; sababi aniqlanmadi (adaptiv bazaning
+  boshqa hodisa: bu stsenariyda `mem.percent` tekis (`mem-effect.csv`: −0.9…0.0 punkt), ya'ni I/O xotirani siljitmagan; sababi aniqlanmadi (adaptiv bazaning
   oldingi stsenariydan qolgan holati taxmin, tekshirilmagan). Atribusiya jadvali (§8.1) buni ochiq ko'rsatadi; A, B, C uchun qoida bir xil.
 * **`file_disk_fill_fast` #5 disk 94.5 % ga yetmadi** (ramp tugadi, ekstrapolyatsiya qilingan «haqiqiy» vaqt): 95 % ga lead faqat **n = 4**
   takror bo'yicha; ETA xatosi va 90 % lead 5/5 bo'yicha (90 % ga yetgan). Disk-fill stsenariylar soni (2 tezlik × 5) kichik.
@@ -210,8 +215,8 @@ kelgusi ishda yangi tuning to'plamida tekshiriladigan gipoteza.
 * v2 holdout'da sinalmadi (§14: g'olib emas, muzlatilmagan).
 
 ### 8.6 Xulosa
-Adaptiv qatlam (B) static'ga nisbatan nozik nosozliklarni sezilarli yaxshiladi (qoida 1: 10/30 → 22/30, p=0.0005; kutilgan detektor
-bo'yicha 10/30 → 20/30, p=0.002; ko'p o'zgaruvchan va sawtooth 5/5). ML anomaliya detektori muzlatilgan shaklda **hech narsa qo'shmadi** (0/30, FP ham 0). Disk prognozi esa aniq foyda berdi:
+Adaptiv qatlam (B) static'ga nisbatan nozik nosozliklarni sezilarli yaxshiladi (asosiy, oldindan belgilangan qoida 1: 10/30 → 22/30, p=0.0005;
+**ikkilamchi, natijadan keyin kiritilgan** kutilgan-detektor xaritalashi bo'yicha 10/30 → 20/30, p=0.002; ko'p o'zgaruvchan va sawtooth 5/5). ML anomaliya detektori muzlatilgan shaklda **hech narsa qo'shmadi** (0/30, FP ham 0). Disk prognozi esa aniq foyda berdi:
 to'lishdan 18–30 daqiqa oldin, soxta signalsiz. Tezis uchun halol xulosa: ML'ning isbotlangan hissasi — prognoz; anomaliya
 detektori — salbiy natija, sabablari §7 va §8.4.
 

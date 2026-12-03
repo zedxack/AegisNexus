@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.analyzer.ml.config import AnomalyConfig, ForecastConfig, MlConfig
@@ -116,8 +117,8 @@ def first_alerts(d: RunData) -> list[dict[str, Any]]:
 
         f_any, f_on = desc(hits[0] if hits else None), desc(topic[0] if topic else None)
         rows.append({
-            "scenario": inj.scenario_key, "rep": inj.repetition, "node": inj.node,
-            "first_any": f_any[0], "first_any_s": f_any[1],
+            "scenario": inj.scenario_key, "kind": inj.kind, "rep": inj.repetition,
+            "node": inj.node, "first_any": f_any[0], "first_any_s": f_any[1],
             "first_on_topic": f_on[0], "first_on_topic_s": f_on[1],
             "all_rules": ",".join(sorted({f"{a.detector}/{a.rule_key}" for a in hits})),
         })  # fmt: skip
@@ -295,6 +296,9 @@ def forecast_core(
             "t90": cross[90.0].isoformat() if cross[90.0] else None,
             "t95": cross[95.0].isoformat() if cross[95.0] else None,
             "lead_to_90_s": lead(first_fc, cross[90.0]), "lead_to_95_s": lead(first_fc, cross[95.0]),
+            # signed on purpose: a forecast that arrives after the disk is already there has a
+            # NEGATIVE lead and is counted in `late_95`, never silently dropped or clipped
+            "late_95": (lead(first_fc, cross[95.0]) or 0.0) < 0,
             "extrapolated": ev.extrapolated if ev else None,
             "eta_error_at_alert_s": ev.eta_error_at_alert if ev else None,
             "eta_error_25_s": ev.eta_error_at_fraction.get("0.25") if ev else None,
@@ -326,6 +330,7 @@ def forecast_core(
             "eta_error_50": med("eta_error_50_s"), "eta_error_75": med("eta_error_75_s"),
             "static_lead_to_95": med("static_lead_to_95_s"),
             "alert_after_start": med("alert_after_start_s"),
+            "late_95": sum(1 for r in sel if r["late_95"]),
         }  # fmt: skip
     return {
         "rows": rows,
@@ -414,6 +419,45 @@ def plan_sha(d: RunData, repo_root: Path) -> dict[str, Any]:
             "equal": d.config.get("plan_sha256") == on_disk}  # fmt: skip
 
 
+def check_run(d: RunData) -> None:
+    """Only a finished, uninterrupted holdout/detection run may be reported."""
+    if d.name != PLAN or d.status != "completed" or d.mode != "detection":
+        raise ValueError(
+            f"run {d.run_id} is {d.name}/{d.mode}/{d.status}; need completed holdout/detection"
+        )
+    if d.pending or d.aborted:
+        raise ValueError("the run has pending/aborted injections or gaps: resume it first")
+
+
+async def mem_effect(engine: AsyncEngine, d: RunData) -> list[dict[str, Any]]:
+    """mem.percent at the first and last sample of every fault window: backs the tmpfs side-effect
+    claim (a /data fill is memory too) and shows which faults do NOT move memory."""
+    rows: list[dict[str, Any]] = []
+    async with engine.connect() as conn:
+        for inj in sorted(d.injections, key=lambda i: i.injected_at):
+            if inj.negative:
+                continue
+            r = (
+                await conn.execute(
+                    text(
+                        "SELECT (array_agg(x.value ORDER BY x.ts))[1] AS first, "
+                        "(array_agg(x.value ORDER BY x.ts DESC))[1] AS last FROM metric_samples x "
+                        "JOIN servers s ON s.id = x.server_id WHERE s.hostname = :h "
+                        "AND x.metric = 'mem.percent' AND x.ts BETWEEN :a AND :b"
+                    ),
+                    {"h": inj.node, "a": inj.injected_at, "b": inj.cleared_at},
+                )
+            ).first()
+            if r is None or r.first is None:
+                continue
+            rows.append({
+                "scenario": inj.scenario_key, "kind": inj.kind, "rep": inj.repetition,
+                "node": inj.node, "mem_first": r.first, "mem_last": r.last,
+                "mem_delta": r.last - r.first,
+            })  # fmt: skip
+    return rows
+
+
 async def holdout_report(
     engine: AsyncEngine,
     run_id: UUID,
@@ -424,12 +468,7 @@ async def holdout_report(
     repo_root: Path,
 ) -> dict[str, Any]:
     d = await load_run(engine, run_id)
-    if d.name != PLAN or d.status != "completed" or d.mode != "detection":
-        raise ValueError(
-            f"run {run_id} is {d.name}/{d.mode}/{d.status}; need completed holdout/detection"
-        )
-    if d.pending or d.aborted:
-        raise ValueError("the run has pending/aborted injections or gaps: resume it first")
+    check_run(d)
     outs = {name: match_arm(d, arm_alerts(d, dets)) for name, dets in ARMS.items()}
     solo = {name: match_arm(d, arm_alerts(d, dets)) for name, dets in SOLO.items()}
     keys = [k for k in scenario_order(d) if not any(
@@ -443,6 +482,7 @@ async def holdout_report(
         "alerts_by_rule": {f"{a}/{b}": n for (a, b), n in Counter((x.detector, x.rule_key) for x in d.alerts).items()},
         "recall": recall_rows(d, {**outs, **{f"solo:{k}": v for k, v in solo.items()}}),
         "first_alerts": first_alerts(d),
+        "mem_effect": await mem_effect(engine, d),
         "mcnemar_on_topic": paired_on_topic(outs),
         "mcnemar": paired_tests(outs, keys),
         "fp": fp_summary, "fp_detail": fp_detail,
@@ -454,6 +494,7 @@ async def holdout_report(
     (out_dir / "results.json").write_text(json.dumps(res, default=str, indent=2) + "\n")
     _csv(out_dir / "injections.csv", res["injection_rows"])
     _csv(out_dir / "first-alerts.csv", res["first_alerts"])
+    _csv(out_dir / "mem-effect.csv", res["mem_effect"])
     _csv(out_dir / "forecast.csv", res["forecast"]["rows"])
     _csv(out_dir / "false-positives.csv", [{**r, "arms": "".join(r["arms"])} for r in fp_detail])
     _csv(out_dir / "ml-posthoc.csv", res["ml_posthoc"]["rows"])
@@ -522,7 +563,8 @@ def _rate(t: tuple[float, float, float] | None) -> str:
 def _med(c: dict[str, Any] | None, unit: str = "s") -> str:
     if c is None:
         return "—"
-    return f"{c['median']:.0f} {unit} [{c['ci'][0]:.0f}…{c['ci'][1]:.0f}] (n={c['n']})"
+    med, lo, hi = (round(v) for v in (c["median"], c["ci"][0], c["ci"][1]))  # round(): no "-0"
+    return f"{med} {unit} [{lo}…{hi}] (n={c['n']})"
 
 
 def render_markdown(r: dict[str, Any]) -> str:
@@ -584,7 +626,7 @@ def render_markdown(r: dict[str, Any]) -> str:
     )
     w("|---|---|---|---|---|")
     for x in r["first_alerts"]:
-        if "fill" not in x["scenario"]:
+        if x["kind"] != "disk-trend":
             continue
         fa = "—" if x["first_any"] is None else f"{x['first_any']} ({x['first_any_s']:.0f})"
         fo = (
@@ -595,8 +637,18 @@ def render_markdown(r: dict[str, Any]) -> str:
         w(f"| {x['scenario']} | {x['rep']} | {fa} | {fo} | {x['all_rules']} |")  # fmt: skip
     cnt: dict[str, Counter[str]] = defaultdict(Counter)
     for x in r["first_alerts"]:
-        if "fill" in x["scenario"]:
+        if x["kind"] == "disk-trend":
             cnt[x["scenario"]][x["first_any"] or "—"] += 1
+    me: dict[str, list[float]] = defaultdict(list)
+    for x in r["mem_effect"]:
+        me[x["scenario"]].append(x["mem_delta"])
+    w(
+        "\n`mem.percent` o'zgarishi nosozlik oynasida (oxirgi − birinchi namuna, punkt; tmpfs yon ta'siri dalili):\n"
+    )
+    w("| stsenariy | takrorlar bo'yicha o'zgarish |")
+    w("|---|---|")
+    for k, v in me.items():
+        w(f"| {k} | {', '.join(f'{x:+.1f}' for x in v)} |")
     w(
         "\nBirinchi alert qoidasi bo'yicha: "
         + "; ".join(f"{k}: {dict(v)}" for k, v in cnt.items())
@@ -616,16 +668,15 @@ def render_markdown(r: dict[str, Any]) -> str:
         "FP/soat = oynalar ichidagi mos kelmagan alertlar / negativ soatlar; aniq Poisson 95 % CI. "
         "`raw` = `match()`, `1b` = collateral (cross-node / 180 s aftermath) chiqarilgan.\n"
     )
-    w(
-        "| qo' | neg_normal_web raw (1b) | neg_level_shift raw (1b) | jami neg raw FP/soat [CI] | jami neg 1b FP/soat [CI] | butun run raw FP (1b) | butun run raw FP/soat |"
-    )
-    w("|---|---|---|---|---|---|---|")
-    for arm, s in r["fp"].items():
-        n = s["negatives"]
-        a, b, p = n.get("neg_normal_web"), n.get("neg_level_shift"), n["pooled"]
-        w(f"| {arm} | {a['fp_raw']} ({a['fp_1b']}) | {b['fp_raw']} ({b['fp_1b']}) | "
+    negs = sorted(k for k in next(iter(r["fp"].values()))["negatives"] if k != "pooled")
+    w("| qo' | " + " | ".join(f"{k} raw (1b)" for k in negs) + " | jami neg raw FP/soat [CI] | jami neg 1b FP/soat [CI] | butun run raw FP (1b) | butun run raw FP/soat |")  # fmt: skip
+    w("|---|" + "---|" * (len(negs) + 4))
+    for arm, s_ in r["fp"].items():
+        n, p = s_["negatives"], s_["negatives"]["pooled"]
+        cols = " | ".join(f"{n[k]['fp_raw']} ({n[k]['fp_1b']})" for k in negs)
+        w(f"| {arm} | {cols} | "
           f"{p['fp_raw']} / {p['hours']:.2f} h = {_rate(p['rate_raw'])} | {_rate(p['rate_1b'])} | "
-          f"{s['run_fp_raw']} ({s['run_fp_1b']}) | {_rate(s['run_rate_raw'])} |")  # fmt: skip
+          f"{s_['run_fp_raw']} ({s_['run_fp_1b']}) | {_rate(s_['run_rate_raw'])} |")  # fmt: skip
     w("\n### FP ro'yxati (barcha qo'llar birlashmasi)\n")
     w("| vaqt (UTC) | node | detektor/qoida | joyi | 1b collateral | qo'llar |")
     w("|---|---|---|---|---|---|")
@@ -644,7 +695,8 @@ def render_markdown(r: dict[str, Any]) -> str:
           f"{_med(s['lead_to_95'])} | {_med(s['static_lead_to_95'])} | {_med(s['eta_error_at_alert'])} | "
           f"{_med(s['eta_error_25'])} | {_med(s['eta_error_50'])} | {_med(s['eta_error_75'])} |")  # fmt: skip
     w(
-        f"\nPrognoz alertlari jami: {f['forecast_alerts']}; **soxta prognozlar** (hech bir disk-trend oynasiga tushmagan): {len(f['false_forecasts'])}."
+        f"\nPrognoz alertlari jami: {f['forecast_alerts']}; **soxta prognozlar** (hech bir disk-trend oynasiga tushmagan): {len(f['false_forecasts'])}; "
+        f"95 % ga yetgandan KEYIN kelgan (manfiy lead): {sum(v['late_95'] for v in f['summary'].values())}."
     )
     for x in f["false_forecasts"]:
         w(f"  * {x['at'][:19]} {x['node']} {x['label']} — {x['context']}")

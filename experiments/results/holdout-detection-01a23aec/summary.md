@@ -48,6 +48,17 @@ Disk to'ldirish stsenariylarida **birinchi** alert (har qanday detektor) va biri
 | db_disk_fill_slow | 5 | adaptive/mem_drift (384) | forecast/disk_forecast (568) | adaptive/mem_drift,forecast/disk_forecast,static/disk_warn |
 | file_disk_fill_fast | 5 | forecast/disk_forecast (433) | forecast/disk_forecast (433) | forecast/disk_forecast,static/disk_warn |
 
+`mem.percent` o'zgarishi nosozlik oynasida (oxirgi − birinchi namuna, punkt; tmpfs yon ta'siri dalili):
+
+| stsenariy | takrorlar bo'yicha o'zgarish |
+|---|---|
+| db_disk_io | -0.9, -0.1, -0.2, -0.1, -0.0 |
+| web_cpu_mem | +24.4, +27.3, +26.8, +29.5, +29.7 |
+| db_disk_fill_slow | +11.8, +12.1, +12.0, +11.8, +11.9 |
+| db_mem_sawtooth | -1.5, +0.1, -3.0, +0.8, -2.9 |
+| web_net_burst | +0.1, -0.1, -0.3, -0.0, -0.1 |
+| file_disk_fill_fast | +11.9, +11.6, +11.7, +11.9, +11.8 |
+
 Birinchi alert qoidasi bo'yicha: db_disk_fill_slow: {'adaptive/mem_drift': 3, 'forecast/disk_forecast': 2}; file_disk_fill_fast: {'forecast/disk_forecast': 5}.
 
 ## 2. McNemar exact (juftlangan injeksiyalar)
@@ -63,7 +74,7 @@ Birinchi alert qoidasi bo'yicha: db_disk_fill_slow: {'adaptive/mem_drift': 3, 'f
 
 FP/soat = oynalar ichidagi mos kelmagan alertlar / negativ soatlar; aniq Poisson 95 % CI. `raw` = `match()`, `1b` = collateral (cross-node / 180 s aftermath) chiqarilgan.
 
-| qo' | neg_normal_web raw (1b) | neg_level_shift raw (1b) | jami neg raw FP/soat [CI] | jami neg 1b FP/soat [CI] | butun run raw FP (1b) | butun run raw FP/soat |
+| qo' | neg_level_shift raw (1b) | neg_normal_web raw (1b) | jami neg raw FP/soat [CI] | jami neg 1b FP/soat [CI] | butun run raw FP (1b) | butun run raw FP/soat |
 |---|---|---|---|---|---|---|
 | A | 0 (0) | 0 (0) | 0 / 2.50 h = 0.00 [0.00–1.47] | 0.00 [0.00–1.47] | 0 (0) | 0.00 [0.00–0.31] |
 | B | 0 (0) | 0 (0) | 0 / 2.50 h = 0.00 [0.00–1.47] | 0.00 [0.00–1.47] | 0 (0) | 0.00 [0.00–0.31] |
@@ -78,8 +89,8 @@ FP/soat = oynalar ichidagi mos kelmagan alertlar / negativ soatlar; aniq Poisson
 
 | stsenariy | aniqlandi | lead → 90 % | lead → 95 % | static lead → 95 % | ETA xatosi alertda | 25 % | 50 % | 75 % |
 |---|---|---|---|---|---|---|---|---|
-| db_disk_fill_slow | 5/5 [57–100%] | 1689 s [1677…1691] (n=5) | 1812 s [1810…1824] (n=5) | 201 s [199…204] (n=5) | 6 s [1…12] (n=5) | 5 s [-0…10] (n=5) | 7 s [1…13] (n=5) | 8 s [1…11] (n=5) |
-| file_disk_fill_fast | 5/5 [57–100%] | 989 s [980…1004] (n=5) | 1071 s [1059…1079] (n=4) | 107 s [105…110] (n=4) | 100 s [32…100] (n=5) | 380 s [313…461] (n=5) | -0 s [-6…3] (n=5) | 3 s [-4…6] (n=5) |
+| db_disk_fill_slow | 5/5 [57–100%] | 1689 s [1677…1691] (n=5) | 1812 s [1810…1824] (n=5) | 201 s [199…204] (n=5) | 6 s [1…12] (n=5) | 5 s [0…10] (n=5) | 7 s [1…13] (n=5) | 8 s [1…11] (n=5) |
+| file_disk_fill_fast | 5/5 [57–100%] | 989 s [980…1004] (n=5) | 1071 s [1059…1079] (n=4) | 107 s [105…110] (n=4) | 100 s [32…100] (n=5) | 380 s [313…461] (n=5) | 0 s [-6…3] (n=5) | 3 s [-4…6] (n=5) |
 
 Prognoz alertlari jami: 10; **soxta prognozlar** (hech bir disk-trend oynasiga tushmagan): 0.
 

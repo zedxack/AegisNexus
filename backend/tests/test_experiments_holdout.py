@@ -1,8 +1,10 @@
 """Arm filtering, recall rows and FP/hour of the Stage 9 holdout report (hand-made run data; the
 statistics themselves are tested in test_experiments_stats*.py)."""
 
+import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 
@@ -239,4 +241,135 @@ def test_posthoc_core_scores_fault_above_threshold_and_clean_below() -> None:
     assert q["max_over_threshold"] < f["max_over_threshold"]
     assert (
         q["negative"] is True and f["negative"] is False and out["model"] == model.manifest.version
+    )
+
+
+# ------------------------------------------------------------------ attribution, pairing, gates
+
+
+def test_on_topic_rules_by_fault_kind_and_off_topic_mem_drift_on_a_disk_fill() -> None:
+    assert holdout.on_topic("disk-trend", "disk_forecast") and holdout.on_topic(
+        "disk-trend", "disk_warn"
+    )
+    assert not holdout.on_topic("disk-trend", "mem_drift")  # the tmpfs side effect
+    assert not holdout.on_topic("disk-io", "mem_drift")
+    assert holdout.on_topic("cpu-mem", "mem_anomaly") and holdout.on_topic("cpu-mem", "cpu_high")
+    assert holdout.on_topic("net-burst", "ml_anomaly")  # multivariate detector: on topic everywhere
+    assert not holdout.on_topic("net-burst", "disk_warn") and not holdout.on_topic("unknown", "x")
+
+
+def _fill_inj(rep: int = 1, node: str = "db-01") -> m.Injection:
+    start = T0 + timedelta(minutes=30 * rep)
+    return m.Injection(uuid.uuid4(), "fill", rep, node, "disk-trend", True, start,
+                       start + timedelta(minutes=20), 1200)  # fmt: skip
+
+
+def test_rule_1_counts_an_off_topic_alert_but_on_topic_recall_and_first_alerts_do_not() -> None:
+    inj = _fill_inj()
+    alerts = [
+        _alert("adaptive", "db-01", inj.injected_at + timedelta(seconds=50), "mem_drift"),
+        _alert("forecast", "db-01", inj.injected_at + timedelta(seconds=570), "disk_forecast"),
+    ]
+    d = _fill_run(alerts, inj)
+    outs = {n: match_arm(d, holdout.arm_alerts(d, s)) for n, s in holdout.ARMS.items()}
+    solo = {"forecast": match_arm(d, holdout.arm_alerts(d, holdout.SOLO["forecast"]))}
+    row = {
+        r["scenario"]: r
+        for r in holdout.recall_rows(d, {**outs, "solo:forecast": solo["forecast"]})
+    }["fill"]
+    assert row["B"]["k"] == 1 and row["B"]["k_on"] == 0  # rule 1: detected; on-topic: not
+    assert (
+        row["A"]["k"] == 0 and row["solo:forecast"]["k"] == 1 and row["solo:forecast"]["k_on"] == 1
+    )
+    (fa,) = holdout.first_alerts(d)
+    assert fa["first_any"] == "adaptive/mem_drift" and fa["first_any_s"] == 50
+    assert fa["first_on_topic"] == "forecast/disk_forecast" and fa["first_on_topic_s"] == 570
+    assert fa["kind"] == "disk-trend" and "forecast/disk_forecast" in fa["all_rules"]
+
+
+def test_mcnemar_pairing_and_on_topic_pairing_count_discordant_injections() -> None:
+    injs = [_fill_inj(rep) for rep in range(1, 9)]
+    alerts = [
+        _alert("adaptive", "db-01", i.injected_at + timedelta(seconds=40), "disk_anomaly")
+        for i in injs
+    ]
+    alerts += [
+        _alert("adaptive", "db-01", injs[0].injected_at + timedelta(seconds=41), "mem_drift")
+    ]
+    d = RunData(uuid.uuid4(), "holdout", "detection", "completed", {}, T0, T0 + timedelta(hours=6),
+                injs, [], alerts, [], timedelta(seconds=60))  # fmt: skip
+    outs = {n: match_arm(d, holdout.arm_alerts(d, s)) for n, s in holdout.ARMS.items()}
+    t = holdout.paired_tests(outs, ["fill"])
+    ab = t["A-B"]
+    assert (ab["only_left"], ab["only_right"], ab["both"], ab["neither"], ab["n"]) == (
+        0,
+        8,
+        0,
+        0,
+        8,
+    )
+    assert abs(ab["p"] - 2 * 0.5**8) < 1e-12  # exact two-sided binomial
+    assert t["B-C"]["only_left"] == t["B-C"]["only_right"] == 0 and t["B-C"]["p"] == 1.0
+    on = holdout.paired_on_topic(outs)["A-B"]
+    assert (on["only_left"], on["only_right"], on["n"]) == (0, 8, 8)  # disk_anomaly is on topic
+
+
+def test_rule_1b_collateral_is_separated_from_the_raw_count() -> None:
+    fault = m.Injection(uuid.uuid4(), "cpu", 1, "web-01", "cpu-mem", True, T0 + timedelta(minutes=5),
+                        T0 + timedelta(minutes=10), 300)  # fmt: skip
+    neg = m.Injection(uuid.uuid4(), "neg_a", 1, "web-01", "none", False, T0 + timedelta(minutes=11),
+                      T0 + timedelta(minutes=26), 900)  # fmt: skip
+    alerts = [
+        _alert(
+            "static", "web-01", T0 + timedelta(minutes=12), "cpu_high"
+        ),  # 120 s after the fault ended
+        _alert("static", "web-01", T0 + timedelta(minutes=20), "cpu_high"),  # genuinely unexplained
+    ]
+    d = RunData(uuid.uuid4(), "holdout", "detection", "completed", {}, T0, T0 + timedelta(hours=1),
+                [fault, neg], [], alerts, [], timedelta(seconds=60))  # fmt: skip
+    outs = {n: match_arm(d, holdout.arm_alerts(d, s)) for n, s in holdout.ARMS.items()}
+    summary, detail = holdout.fp_rows(d, outs)
+    pooled = summary["A"]["negatives"]["pooled"]
+    assert pooled["fp_raw"] == 2 and pooled["fp_1b"] == 1  # the aftermath alert is collateral
+    assert sorted(x["collateral_1b"] for x in detail) == [False, True]
+
+
+def test_check_run_refuses_wrong_plan_unfinished_and_interrupted_runs() -> None:
+    ok = _run()
+    holdout.check_run(ok)  # name holdout, detection, completed, nothing pending
+    for change in ({"name": "baseline"}, {"mode": "full"}, {"status": "interrupted"}, {"pending": 2},
+                   {"aborted": [(T0, T0 + timedelta(minutes=1), None)]}):  # fmt: skip
+        bad = _run()
+        for k, v in change.items():
+            setattr(bad, k, v)
+        try:
+            holdout.check_run(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"check_run accepted {change}")
+
+
+def test_plan_sha_compares_the_run_hash_with_the_plan_file(tmp_path: Path) -> None:
+    plans = tmp_path / "experiments" / "plans"
+    plans.mkdir(parents=True)
+    (plans / "holdout.yml").write_text("name: holdout\n")
+    sha = hashlib.sha256(b"name: holdout\n").hexdigest()
+    d = _run()
+    d.config = {"plan_sha256": sha}
+    assert holdout.plan_sha(d, tmp_path)["equal"] is True
+    d.config = {"plan_sha256": "0" * 64}
+    assert holdout.plan_sha(d, tmp_path)["equal"] is False
+
+
+def test_a_forecast_after_the_disk_is_full_has_a_negative_lead_and_is_flagged_not_dropped() -> None:
+    start = T0 + timedelta(minutes=20)
+    inj = m.Injection(uuid.uuid4(), "fill", 1, "file-01", "disk-trend", True, start,
+                      start + timedelta(seconds=FILL_S), FILL_S)  # fmt: skip
+    late = _alert("forecast", "file-01", start + timedelta(seconds=FILL_S + 30), "disk_forecast")
+    res = holdout.forecast_core(_fill_run([late], inj), _ramp("file-01", start), _fcfg())
+    (row,) = res["rows"]
+    assert row["lead_to_95_s"] == -30 and row["lead_to_90_s"] < 0 and row["late_95"] is True
+    assert (
+        res["summary"]["fill"]["late_95"] == 1
+        and res["summary"]["fill"]["lead_to_95"]["median"] == -30
     )
