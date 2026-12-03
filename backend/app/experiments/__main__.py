@@ -138,6 +138,26 @@ async def cmd_ml_tune(a: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_ml_fpdiag(a: argparse.Namespace) -> int:
+    from app.core.config import get_settings
+    from app.experiments import ml_fpdiag
+    from app.experiments.ml_tuning import AParams
+
+    settings = get_settings()
+    cfgs = [AParams(float(q), int(f), int(z)) for q, f, z in (c.split(",") for c in a.config_set)]
+    out = Path(a.out) if a.out else RESULTS_DIR / f"tuning-ml-{a.run_id[:8]}"
+    try:
+        rows = await ml_fpdiag.diagnose(
+            get_engine(), UUID(a.run_id), Path(a.config or settings.ml_file),
+            Path(a.model_dir or settings.ml_model_dir), a.version, settings, cfgs, out,
+        )  # fmt: skip
+    except (ValueError, LookupError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(ml_fpdiag.render_md(rows, cfgs))
+    return 0
+
+
 async def cmd_list(_: argparse.Namespace) -> int:
     async with get_engine().connect() as conn:
         rows = await conn.execute(
@@ -204,6 +224,14 @@ def build_parser() -> argparse.ArgumentParser:
     mt.add_argument("--version")
     mt.add_argument("--out")
     mt.set_defaults(fn=cmd_ml_tune)
+    fd = sub.add_parser("ml-fpdiag", help="diagnose ML anomaly false positives (Stage 9)")
+    fd.add_argument("run_id")
+    fd.add_argument("--config-set", nargs="+", required=True, metavar="Q,FOR,QUIET")
+    fd.add_argument("--config")
+    fd.add_argument("--model-dir")
+    fd.add_argument("--version")
+    fd.add_argument("--out")
+    fd.set_defaults(fn=cmd_ml_fpdiag)
     sub.add_parser("list", help="recent runs").set_defaults(fn=cmd_list)
     return p
 

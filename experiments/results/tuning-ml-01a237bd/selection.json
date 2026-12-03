@@ -1,0 +1,1062 @@
+{
+  "run_id": "01a237bd-96a7-7df1-9762-21c0301622e4",
+  "model": "20261202T171137Z-b60ec452",
+  "plan_sha256": "a00e882c887020ffc865338f327d82a9d4a0376dadbce48eaab754239c180947",
+  "anomaly": {
+    "chosen": {
+      "p": {
+        "q": 0.999,
+        "for_seconds": 120,
+        "quiet": 0
+      },
+      "detected": 1,
+      "total": 15,
+      "by_kind": {
+        "cpu-sustained": [
+          0,
+          3
+        ],
+        "disk-trend": [
+          1,
+          6
+        ],
+        "mem-leak": [
+          0,
+          3
+        ],
+        "service-flap": [
+          0,
+          3
+        ]
+      },
+      "fp": 0,
+      "fp_rule_1b": 0,
+      "clean_hours": 2.264487533888888,
+      "alerts": 1
+    },
+    "feasible": 3,
+    "fallback": false,
+    "grid": [
+      {
+        "p": {
+          "q": 0.99,
+          "for_seconds": 30,
+          "quiet": 0
+        },
+        "detected": 5,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            2,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 16,
+        "fp_rule_1b": 11,
+        "clean_hours": 2.264487533888888,
+        "alerts": 24
+      },
+      {
+        "p": {
+          "q": 0.99,
+          "for_seconds": 30,
+          "quiet": 120
+        },
+        "detected": 5,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            2,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 15,
+        "fp_rule_1b": 11,
+        "clean_hours": 2.264487533888888,
+        "alerts": 20
+      },
+      {
+        "p": {
+          "q": 0.99,
+          "for_seconds": 30,
+          "quiet": 180
+        },
+        "detected": 5,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            2,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 15,
+        "fp_rule_1b": 11,
+        "clean_hours": 2.264487533888888,
+        "alerts": 20
+      },
+      {
+        "p": {
+          "q": 0.99,
+          "for_seconds": 60,
+          "quiet": 0
+        },
+        "detected": 4,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 12,
+        "fp_rule_1b": 7,
+        "clean_hours": 2.264487533888888,
+        "alerts": 16
+      },
+      {
+        "p": {
+          "q": 0.99,
+          "for_seconds": 60,
+          "quiet": 120
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 9,
+        "fp_rule_1b": 7,
+        "clean_hours": 2.264487533888888,
+        "alerts": 10
+      },
+      {
+        "p": {
+          "q": 0.99,
+          "for_seconds": 60,
+          "quiet": 180
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 9,
+        "fp_rule_1b": 7,
+        "clean_hours": 2.264487533888888,
+        "alerts": 10
+      },
+      {
+        "p": {
+          "q": 0.99,
+          "for_seconds": 120,
+          "quiet": 0
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 3,
+        "fp_rule_1b": 3,
+        "clean_hours": 2.264487533888888,
+        "alerts": 4
+      },
+      {
+        "p": {
+          "q": 0.99,
+          "for_seconds": 120,
+          "quiet": 120
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 3,
+        "fp_rule_1b": 3,
+        "clean_hours": 2.264487533888888,
+        "alerts": 4
+      },
+      {
+        "p": {
+          "q": 0.99,
+          "for_seconds": 120,
+          "quiet": 180
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 3,
+        "fp_rule_1b": 3,
+        "clean_hours": 2.264487533888888,
+        "alerts": 4
+      },
+      {
+        "p": {
+          "q": 0.995,
+          "for_seconds": 30,
+          "quiet": 0
+        },
+        "detected": 5,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            2,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 15,
+        "fp_rule_1b": 10,
+        "clean_hours": 2.264487533888888,
+        "alerts": 23
+      },
+      {
+        "p": {
+          "q": 0.995,
+          "for_seconds": 30,
+          "quiet": 120
+        },
+        "detected": 5,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            2,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 14,
+        "fp_rule_1b": 10,
+        "clean_hours": 2.264487533888888,
+        "alerts": 19
+      },
+      {
+        "p": {
+          "q": 0.995,
+          "for_seconds": 30,
+          "quiet": 180
+        },
+        "detected": 5,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            2,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 14,
+        "fp_rule_1b": 10,
+        "clean_hours": 2.264487533888888,
+        "alerts": 19
+      },
+      {
+        "p": {
+          "q": 0.995,
+          "for_seconds": 60,
+          "quiet": 0
+        },
+        "detected": 4,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 12,
+        "fp_rule_1b": 7,
+        "clean_hours": 2.264487533888888,
+        "alerts": 16
+      },
+      {
+        "p": {
+          "q": 0.995,
+          "for_seconds": 60,
+          "quiet": 120
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 9,
+        "fp_rule_1b": 7,
+        "clean_hours": 2.264487533888888,
+        "alerts": 10
+      },
+      {
+        "p": {
+          "q": 0.995,
+          "for_seconds": 60,
+          "quiet": 180
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 9,
+        "fp_rule_1b": 7,
+        "clean_hours": 2.264487533888888,
+        "alerts": 10
+      },
+      {
+        "p": {
+          "q": 0.995,
+          "for_seconds": 120,
+          "quiet": 0
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 2,
+        "fp_rule_1b": 2,
+        "clean_hours": 2.264487533888888,
+        "alerts": 3
+      },
+      {
+        "p": {
+          "q": 0.995,
+          "for_seconds": 120,
+          "quiet": 120
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 2,
+        "fp_rule_1b": 2,
+        "clean_hours": 2.264487533888888,
+        "alerts": 3
+      },
+      {
+        "p": {
+          "q": 0.995,
+          "for_seconds": 120,
+          "quiet": 180
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 2,
+        "fp_rule_1b": 2,
+        "clean_hours": 2.264487533888888,
+        "alerts": 3
+      },
+      {
+        "p": {
+          "q": 0.999,
+          "for_seconds": 30,
+          "quiet": 0
+        },
+        "detected": 5,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            2,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 11,
+        "fp_rule_1b": 8,
+        "clean_hours": 2.264487533888888,
+        "alerts": 19
+      },
+      {
+        "p": {
+          "q": 0.999,
+          "for_seconds": 30,
+          "quiet": 120
+        },
+        "detected": 5,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            2,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 11,
+        "fp_rule_1b": 8,
+        "clean_hours": 2.264487533888888,
+        "alerts": 16
+      },
+      {
+        "p": {
+          "q": 0.999,
+          "for_seconds": 30,
+          "quiet": 180
+        },
+        "detected": 5,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            2,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 11,
+        "fp_rule_1b": 8,
+        "clean_hours": 2.264487533888888,
+        "alerts": 16
+      },
+      {
+        "p": {
+          "q": 0.999,
+          "for_seconds": 60,
+          "quiet": 0
+        },
+        "detected": 4,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            3,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 12,
+        "fp_rule_1b": 7,
+        "clean_hours": 2.264487533888888,
+        "alerts": 16
+      },
+      {
+        "p": {
+          "q": 0.999,
+          "for_seconds": 60,
+          "quiet": 120
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 9,
+        "fp_rule_1b": 7,
+        "clean_hours": 2.264487533888888,
+        "alerts": 10
+      },
+      {
+        "p": {
+          "q": 0.999,
+          "for_seconds": 60,
+          "quiet": 180
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 9,
+        "fp_rule_1b": 7,
+        "clean_hours": 2.264487533888888,
+        "alerts": 10
+      },
+      {
+        "p": {
+          "q": 0.999,
+          "for_seconds": 120,
+          "quiet": 0
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 0,
+        "fp_rule_1b": 0,
+        "clean_hours": 2.264487533888888,
+        "alerts": 1
+      },
+      {
+        "p": {
+          "q": 0.999,
+          "for_seconds": 120,
+          "quiet": 120
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 0,
+        "fp_rule_1b": 0,
+        "clean_hours": 2.264487533888888,
+        "alerts": 1
+      },
+      {
+        "p": {
+          "q": 0.999,
+          "for_seconds": 120,
+          "quiet": 180
+        },
+        "detected": 1,
+        "total": 15,
+        "by_kind": {
+          "cpu-sustained": [
+            0,
+            3
+          ],
+          "disk-trend": [
+            1,
+            6
+          ],
+          "mem-leak": [
+            0,
+            3
+          ],
+          "service-flap": [
+            0,
+            3
+          ]
+        },
+        "fp": 0,
+        "fp_rule_1b": 0,
+        "clean_hours": 2.264487533888888,
+        "alerts": 1
+      }
+    ]
+  },
+  "forecast": {
+    "chosen": {
+      "p": {
+        "window": 600,
+        "gate": 0.7
+      },
+      "detected": 6,
+      "total": 6,
+      "false_forecasts": 0,
+      "lead_median": 554.383776,
+      "leads": [
+        704.997648,
+        403.769904,
+        720.000767,
+        374.996023,
+        719.999685,
+        390.001529
+      ]
+    },
+    "feasible": 9,
+    "fallback": false,
+    "grid": [
+      {
+        "p": {
+          "window": 600,
+          "gate": 0.7
+        },
+        "detected": 6,
+        "total": 6,
+        "false_forecasts": 0,
+        "lead_median": 554.383776,
+        "leads": [
+          704.997648,
+          403.769904,
+          720.000767,
+          374.996023,
+          719.999685,
+          390.001529
+        ]
+      },
+      {
+        "p": {
+          "window": 600,
+          "gate": 0.8
+        },
+        "detected": 6,
+        "total": 6,
+        "false_forecasts": 0,
+        "lead_median": 509.3823645,
+        "leads": [
+          675.00035,
+          343.769829,
+          675.00009,
+          314.997068,
+          674.9949,
+          330.002277
+        ]
+      },
+      {
+        "p": {
+          "window": 600,
+          "gate": 0.9
+        },
+        "detected": 6,
+        "total": 6,
+        "false_forecasts": 0,
+        "lead_median": 427.4969325,
+        "leads": [
+          599.999346,
+          253.771165,
+          599.996826,
+          254.997039,
+          614.996968,
+          240.003307
+        ]
+      },
+      {
+        "p": {
+          "window": 900,
+          "gate": 0.7
+        },
+        "detected": 6,
+        "total": 6,
+        "false_forecasts": 0,
+        "lead_median": 441.884013,
+        "leads": [
+          614.99866,
+          268.771058,
+          615.000889,
+          239.996801,
+          614.996968,
+          240.003307
+        ]
+      },
+      {
+        "p": {
+          "window": 900,
+          "gate": 0.8
+        },
+        "detected": 6,
+        "total": 6,
+        "false_forecasts": 0,
+        "lead_median": 344.3855075,
+        "leads": [
+          509.999758,
+          178.771257,
+          524.997738,
+          164.998099,
+          524.996945,
+          165.003207
+        ]
+      },
+      {
+        "p": {
+          "window": 900,
+          "gate": 0.9
+        },
+        "detected": 6,
+        "total": 6,
+        "false_forecasts": 0,
+        "lead_median": 224.382374,
+        "leads": [
+          389.998861,
+          58.768029,
+          389.997628,
+          29.998754,
+          389.996719,
+          44.999058
+        ]
+      },
+      {
+        "p": {
+          "window": 1200,
+          "gate": 0.7
+        },
+        "detected": 6,
+        "total": 6,
+        "false_forecasts": 0,
+        "lead_median": 292.496938,
+        "leads": [
+          614.99866,
+          118.767146,
+          464.996857,
+          119.997019,
+          479.996052,
+          104.998866
+        ]
+      },
+      {
+        "p": {
+          "window": 1200,
+          "gate": 0.8
+        },
+        "detected": 6,
+        "total": 6,
+        "false_forecasts": 0,
+        "lead_median": 186.8819685,
+        "leads": [
+          405.0009,
+          13.766886,
+          359.997707,
+          0.0,
+          359.997051,
+          0.0
+        ]
+      },
+      {
+        "p": {
+          "window": 1200,
+          "gate": 0.9
+        },
+        "detected": 3,
+        "total": 6,
+        "false_forecasts": 0,
+        "lead_median": 194.999889,
+        "leads": [
+          194.997325,
+          194.999891,
+          194.999889
+        ]
+      }
+    ]
+  }
+}
