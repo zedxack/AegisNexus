@@ -85,7 +85,7 @@ def replay_anomaly(
         if nm is None or frame is None:
             continue
         thr = model.threshold(host, cfg.threshold_override, cfg.threshold_quantile)
-        series, _ = anomaly_scores(frame, nm, cfg, max_gap)
+        series, _ = anomaly_scores(frame, nm, cfg, max_gap, spec=model.manifest.feature_spec)
         out += stream_alerts(
             [(ts, s > thr) for ts, s in series], rule_key=cfg.key, hostname=host, label="",
             metric=ANOMALY_METRIC, for_seconds=cfg.for_seconds,

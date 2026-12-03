@@ -47,6 +47,7 @@ async def cmd_train(a: argparse.Namespace, s: Settings) -> int:
         manifest, models = await train(
             get_engine(), [UUID(r) for r in a.run], cfg.anomaly, params, s.sample_gap_seconds,
             hosts=a.host or None, exclude=[parse_interval(x) for x in a.exclude],
+            spec=a.feature_spec,
         )  # fmt: skip
         root = Path(a.model_dir or s.ml_model_dir)
         path = mdl.save_model(root, manifest, models, activate=not a.no_activate)
@@ -114,6 +115,10 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument(
         "--exclude", action="append", default=[], metavar="START/END",
         help="ISO-8601 UTC interval cut out of the training data (repeatable)",
+    )  # fmt: skip
+    t.add_argument(
+        "--feature-spec", default="v1", choices=["v1", "v2"],
+        help="v1 raw levels (default); v2 baseline-relative means (ADR 0009 section 14)",
     )  # fmt: skip
     t.add_argument("--quantile", type=float, default=0.995)
     t.add_argument("--val-fraction", type=float, default=0.2)

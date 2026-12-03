@@ -22,7 +22,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.analyzer import engine as core
 from app.analyzer.ml.config import AnomalyConfig, ForecastConfig, MlConfig
 from app.analyzer.ml.detect import anomaly_scores, forecast_series
-from app.analyzer.ml.features import SIGNAL_METRICS, build_frame
+from app.analyzer.ml.features import (
+    BASELINE_HISTORY_SECONDS,
+    SIGNAL_METRICS,
+    SPEC_V2,
+    build_frame,
+    feature_names,
+)
 from app.analyzer.ml.model import LoadedModel, describe, explain
 from app.analyzer.window import should_fire, should_resolve, trailing_run
 from app.core.config import Settings
@@ -116,7 +122,10 @@ async def _run_anomaly(
 ) -> None:
     gap = settings.sample_gap_seconds
     tail = _tail(cfg.for_seconds, cfg.clear_for_seconds, gap)
+    spec = model.manifest.feature_spec
     lookback = cfg.window_seconds + tail * SAMPLE_INTERVAL + gap
+    if spec == SPEC_V2:  # baseline-relative features need the history the baseline is built from
+        lookback += BASELINE_HISTORY_SECONDS
     meta, data = await _fetch(conn, SIGNAL_METRICS, now - timedelta(seconds=lookback))
     firing = await core._firing_by_fingerprint(conn, cfg.key)
     kept: set[UUID] = set()
@@ -129,7 +138,7 @@ async def _run_anomaly(
         thr = model.threshold(hostname, cfg.threshold_override, cfg.threshold_quantile)
         if (existing := firing.get(core.fingerprint(server_id, cfg.key, ""))) is not None:
             kept.add(existing)
-        series, x = anomaly_scores(frame, nm, cfg, gap, last=tail)
+        series, x = anomaly_scores(frame, nm, cfg, gap, last=tail, spec=spec)
         run = trailing_run(series, partial(_above, thr), now, gap)
         alert_id = firing.get(core.fingerprint(server_id, cfg.key, ""))
         if alert_id is None:
@@ -139,7 +148,7 @@ async def _run_anomaly(
                 and not await _in_quiet_window(conn, server_id, cfg.quiet_after_seconds, now)
             ):
                 assert run is not None
-                top = describe(explain(nm, x[-1], cfg.explain_top))
+                top = describe(explain(nm, x[-1], cfg.explain_top, feature_names(spec)))
                 alert = await core._fire_alert(
                     conn, now, server_id=server_id, hostname=hostname, rule_key=cfg.key,
                     metric=ANOMALY_METRIC, label="", severity=cfg.severity,

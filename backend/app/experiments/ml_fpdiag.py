@@ -32,7 +32,12 @@ import yaml
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.analyzer.ml.config import load_config
-from app.analyzer.ml.features import SIGNAL_METRICS, build_frame, window_features
+from app.analyzer.ml.features import (
+    SIGNAL_METRICS,
+    build_frame,
+    feature_names,
+    window_features,
+)
 from app.analyzer.ml.model import explain, load_model
 from app.analyzer.ml.replay import replay_anomaly
 from app.core.config import Settings
@@ -121,6 +126,7 @@ async def diagnose(
     others = other_alerts(d)
     shifts = shift_scenarios()
     aftermath = timedelta(seconds=cfg.anomaly.window_seconds)
+    spec = model.manifest.feature_spec
     per_host: dict[str, dict[Any, Any]] = {}
     for (host, metric, label), samples in data.items():
         per_host.setdefault(host, {})[(metric, label)] = list(samples)
@@ -143,10 +149,13 @@ async def diagnose(
             if fr is not None and nm is not None and a.started_at in fr.ts:
                 e = fr.ts.index(a.started_at)
                 idx, x = window_features(
-                    fr, c.window_seconds, c.min_rows, settings.sample_gap_seconds, [e]
+                    fr, c.window_seconds, c.min_rows, settings.sample_gap_seconds, [e], spec
                 )
                 if idx:
-                    top = [f"{k.feature} z={k.z:+.1f}" for k in explain(nm, x[0], c.explain_top)]
+                    top = [
+                        f"{k.feature} z={k.z:+.1f}"
+                        for k in explain(nm, x[0], c.explain_top, feature_names(spec))
+                    ]
             rows.append(
                 FpRow(p.tup(), a.node, a.started_at, scen, rel, what, rel_shift, cause, top)
             )

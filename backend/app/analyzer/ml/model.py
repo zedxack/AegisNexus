@@ -12,6 +12,7 @@ it must never be loaded unverified), the feature spec, and the scikit-learn/nump
 import hashlib
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,7 +25,7 @@ import sklearn
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sklearn.ensemble import IsolationForest
 
-from app.analyzer.ml.features import FEATURE_NAMES, FEATURE_SPEC_VERSION
+from app.analyzer.ml.features import FEATURE_NAMES, SPECS
 
 Matrix = npt.NDArray[np.float64]
 CURRENT_FILE = "CURRENT"
@@ -132,7 +133,9 @@ def fit_node(
     return nm, thr, qs, float((vs > thr).mean())
 
 
-def explain(nm: NodeModel, x: Matrix, top: int = 3) -> list[Contribution]:
+def explain(
+    nm: NodeModel, x: Matrix, top: int = 3, names: Sequence[str] = FEATURE_NAMES
+) -> list[Contribution]:
     """Counterfactual attribution for ONE feature vector: replace each feature in turn by its
     training median and report how much the anomaly score drops (largest drops first). Works for
     multivariate anomalies: the features that jointly make the window unusual all show a drop."""
@@ -143,9 +146,7 @@ def explain(nm: NodeModel, x: Matrix, top: int = 3) -> list[Contribution]:
     z = (x - nm.median) / nm.scale
     order = np.argsort(-drops)[:top]
     return [
-        Contribution(
-            FEATURE_NAMES[i], float(drops[i]), float(x[i]), float(nm.median[i]), float(z[i])
-        )
+        Contribution(names[i], float(drops[i]), float(x[i]), float(nm.median[i]), float(z[i]))
         for i in order
     ]
 
@@ -230,7 +231,7 @@ def load_model(root: Path, version: str | None = None) -> LoadedModel:
     if version is None:
         raise ModelError(f"no active model in {root} (no {CURRENT_FILE} file; run `ml train`)")
     m = read_manifest(root, version)
-    if m.feature_spec != FEATURE_SPEC_VERSION or m.feature_names != list(FEATURE_NAMES):
+    if m.feature_spec not in SPECS or m.feature_names != list(SPECS[m.feature_spec]):
         raise ModelError(f"model {version}: feature spec differs from the code; retrain")
     if m.sklearn_version != sklearn.__version__ or m.numpy_version != np.__version__:
         raise ModelError(

@@ -17,7 +17,14 @@ from datetime import datetime
 import numpy as np
 import numpy.typing as npt
 
-FEATURE_SPEC_VERSION = "v1"
+FEATURE_SPEC_VERSION = "v1"  # default spec; a model's manifest names the spec it was trained with
+SPEC_V2 = "v2"  # ADR 0009 section 14: `mean` becomes mean(window) - EWMA baseline before the window
+BASELINE_ALPHA = 0.01  # per 15 s sample (the Stage 8 adaptive detectors' alpha); time-weighted
+BASELINE_SAMPLE_SECONDS = 15.0
+MIN_BASELINE_SECONDS = 900.0  # v2: a window needs this much history before it (else: no evidence)
+BASELINE_HISTORY_SECONDS = (
+    7200.0  # v2: history the live analyzer reads (0.99^480 = 0.8 % weight left)
+)
 
 # (metric, transform); every label of the metric is summed (net: all NICs; others have one label)
 SIGNALS: tuple[tuple[str, str], ...] = (
@@ -31,6 +38,18 @@ SIGNALS: tuple[tuple[str, str], ...] = (
 STATS = ("mean", "std", "slope")
 FEATURE_NAMES: tuple[str, ...] = tuple(f"{m}:{s}" for m, _ in SIGNALS for s in STATS)
 SIGNAL_METRICS: frozenset[str] = frozenset(m for m, _ in SIGNALS)
+FEATURE_NAMES_V2: tuple[str, ...] = tuple(
+    f"{m}:{'dmean' if s == 'mean' else s}" for m, _ in SIGNALS for s in STATS
+)
+SPECS: dict[str, tuple[str, ...]] = {FEATURE_SPEC_VERSION: FEATURE_NAMES, SPEC_V2: FEATURE_NAMES_V2}
+
+
+def feature_names(spec: str) -> tuple[str, ...]:
+    try:
+        return SPECS[spec]
+    except KeyError:
+        raise ValueError(f"unknown feature spec {spec!r}; known: {sorted(SPECS)}") from None
+
 
 Samples = Mapping[tuple[str, str], Sequence[tuple[datetime, float]]]  # (metric, label) -> series
 Matrix = npt.NDArray[np.float64]
@@ -73,16 +92,39 @@ def build_frame(samples: Samples) -> Frame | None:
     return Frame(common, x)
 
 
+def ewma_prior(frame: Frame) -> Matrix:
+    """Row i = time-weighted EWMA of the rows BEFORE row i (row 0: its own value), per signal.
+    alpha for a step of dt seconds is 1-(1-BASELINE_ALPHA)^(dt/15): a long gap resets the state."""
+    x = frame.x
+    out = np.empty_like(x)
+    if len(x) == 0:
+        return out
+    t = np.array([ts.timestamp() for ts in frame.ts])
+    state = x[0].copy()
+    out[0] = state
+    for i in range(1, len(x)):
+        out[i] = state
+        a = 1.0 - (1.0 - BASELINE_ALPHA) ** ((t[i] - t[i - 1]) / BASELINE_SAMPLE_SECONDS)
+        state = state + a * (x[i] - state)
+    return out
+
+
 def window_features(
     frame: Frame,
     window_seconds: float,
     min_rows: int,
     max_gap: float,
     ends: Sequence[int] | None = None,
+    spec: str = FEATURE_SPEC_VERSION,
 ) -> tuple[list[int], Matrix]:
     """Feature rows for the window ending at each index in `ends` (default: all indices).
     A window is valid when it holds >= min_rows rows and no hole larger than max_gap. Returns
-    (indices of the valid windows, matrix (len(indices), len(FEATURE_NAMES)))."""
+    (indices of the valid windows, matrix (len(indices), len(FEATURE_NAMES))).
+    spec "v2": the `mean` columns are mean(window) - ewma_prior at the window's first row, and a
+    window with less than MIN_BASELINE_SECONDS of history before it is not valid."""
+    if spec not in SPECS:
+        feature_names(spec)  # raises
+    prior = ewma_prior(frame) if spec == SPEC_V2 else None
     ts = frame.ts
     t_sec = np.array([t.timestamp() for t in ts])
     idx_out: list[int] = []
@@ -99,13 +141,16 @@ def window_features(
         # a hole inside the window (the loop above stops at it) must not hide behind a long window
         if lo > 0 and t_sec[e] - t_sec[lo - 1] < window_seconds:
             continue
+        if prior is not None and t_sec[lo] - t_sec[0] < MIN_BASELINE_SECONDS:
+            continue
         w = frame.x[lo : e + 1]
         t = (t_sec[lo : e + 1] - t_sec[e]) / 60.0  # minutes
         tc = t - t.mean()
         mean = w.mean(axis=0)
         std = w.std(axis=0)
         slope = (tc[:, None] * (w - mean)).sum(axis=0) / (tc**2).sum()
-        rows.append(np.stack([mean, std, slope], axis=1).reshape(-1))
+        level = mean if prior is None else mean - prior[lo]
+        rows.append(np.stack([level, std, slope], axis=1).reshape(-1))
         idx_out.append(e)
     if not rows:
         return [], np.empty((0, len(FEATURE_NAMES)))

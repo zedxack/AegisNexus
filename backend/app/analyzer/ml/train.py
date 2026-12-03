@@ -23,9 +23,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.analyzer.ml.config import AnomalyConfig
 from app.analyzer.ml.features import (
-    FEATURE_NAMES,
     FEATURE_SPEC_VERSION,
+    SPEC_V2,
     build_frame,
+    feature_names,
     window_features,
 )
 from app.analyzer.ml.model import (
@@ -189,7 +190,9 @@ async def train(
     max_gap: float,
     hosts: list[str] | None = None,
     exclude: list[tuple[datetime, datetime]] | None = None,
+    spec: str = FEATURE_SPEC_VERSION,
 ) -> tuple[Manifest, dict[str, NodeModel]]:
+    feature_names(spec)  # validates
     windows = await clean_windows(engine, run_ids, exclude=exclude)
     lo, hi = min(w.lo for w in windows), max(w.hi for w in windows)
     data = await load_series(engine, _metrics(), lo, hi)
@@ -202,15 +205,11 @@ async def train(
     for host in sorted(by_host):
         if hosts and host not in hosts:
             continue
-        per_window = []
-        for w in windows:
-            sub = {k: [(t, v) for t, v in s if w.lo <= t <= w.hi] for k, s in by_host[host].items()}
-            frame = build_frame(sub)
-            if frame is None:
-                continue
-            idx, x = window_features(frame, cfg.window_seconds, cfg.min_rows, max_gap)
-            if idx:
-                per_window.append((w, x, [frame.ts[i] for i in idx]))
+        per_window = (
+            _windows_v2(by_host[host], windows, cfg, max_gap)
+            if spec == SPEC_V2
+            else _windows_v1(by_host[host], windows, cfg, max_gap)
+        )
         if not per_window:
             continue
         mat, val_start, t0, t_val, t1 = split_and_stack(
@@ -231,8 +230,8 @@ async def train(
     manifest = Manifest(
         version=make_version(digest.hexdigest(), now),
         created_at=now,
-        feature_spec=FEATURE_SPEC_VERSION,
-        feature_names=list(FEATURE_NAMES),
+        feature_spec=spec,
+        feature_names=list(feature_names(spec)),
         window_seconds=cfg.window_seconds,
         min_rows=cfg.min_rows,
         max_gap=max_gap,
@@ -243,6 +242,56 @@ async def train(
         nodes=infos,
     )
     return manifest, models
+
+
+PerWindow = list[tuple[CleanWindow, npt.NDArray[np.float64], list[datetime]]]
+HostSamples = dict[tuple[str, str], list[tuple[datetime, float]]]
+
+
+def _windows_v1(
+    samples: HostSamples, windows: list[CleanWindow], cfg: AnomalyConfig, max_gap: float
+) -> PerWindow:
+    """Raw-level features: every clean window is its own frame (nothing outside it is read)."""
+    out: PerWindow = []
+    for w in windows:
+        sub = {k: [(t, v) for t, v in s if w.lo <= t <= w.hi] for k, s in samples.items()}
+        frame = build_frame(sub)
+        if frame is None:
+            continue
+        idx, x = window_features(frame, cfg.window_seconds, cfg.min_rows, max_gap)
+        if idx:
+            out.append((w, x, [frame.ts[i] for i in idx]))
+    return out
+
+
+def _windows_v2(
+    samples: HostSamples, windows: list[CleanWindow], cfg: AnomalyConfig, max_gap: float
+) -> PerWindow:
+    """Baseline-relative features (ADR 0009 section 14): the EWMA baseline needs history, so each
+    RUN's span (first clean window start .. last clean window end of that run) is one frame, exactly
+    like the live analyzer reads history. Soak runs contain no faults; baseline/holdout runs are
+    refused by clean_windows, and the span never leaves the run's own clean windows' hull. Windows
+    wholly inside a clean window only (the feature window may not reach outside it)."""
+    out: PerWindow = []
+    for run_id in dict.fromkeys(w.run_id for w in windows):
+        mine = [w for w in windows if w.run_id == run_id]
+        lo, hi = min(w.lo for w in mine), max(w.hi for w in mine)
+        sub = {k: [(t, v) for t, v in s if lo <= t <= hi] for k, s in samples.items()}
+        frame = build_frame(sub)
+        if frame is None:
+            continue
+        for w in mine:
+            ends = [
+                i
+                for i, t in enumerate(frame.ts)
+                if w.lo + timedelta(seconds=cfg.window_seconds) <= t <= w.hi
+            ]
+            idx, x = window_features(
+                frame, cfg.window_seconds, cfg.min_rows, max_gap, ends, SPEC_V2
+            )
+            if idx:
+                out.append((w, x, [frame.ts[i] for i in idx]))
+    return out
 
 
 def _metrics() -> set[str]:
