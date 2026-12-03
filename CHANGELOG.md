@@ -17,6 +17,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 9 phase 2b (live holdout): one live `holdout.yml` run (REPEAT=5, detection, frozen v1/ML params, 40/40, 11.7 h) and
+  `python -m app.experiments holdout-report RUN` (arms A/B/C by filtering one run's alerts by detector, Wilson / bootstrap
+  median / McNemar exact / exact Poisson FP per hour from the negatives, forecast lead time + ETA error, post-hoc ML score replay).
+  Result: A 10/30, B 22/30 (p=0.0005), C 22/30 (ML adds 0, ML-only 0/30, 0 FP); forecast 10/10 detected, 0 false, 18-30 min lead.
+  Attribution (rule 1 vs on-topic rule: B/C 22/30 -> 20/30, p=0.002) and first-detector tables disclose the tmpfs side effect
+  (`mem_drift` fires on 2400 s fills); lead time comes only from `disk_forecast`. Details: thesis 09 section 8.
 - Stage 9 phase 2 (ML tuning): offline grid on tuning run `01a237bd`, `ml-fpdiag` (FP diagnosis by cause, top features),
   `FEATURE_SPEC v2` (baseline-relative means; `train --feature-spec v2`; v1 models unchanged) pre-registered in ADR 0009
   section 14 and evaluated once: it did not win. Frozen: v1 model, anomaly `(0.999, 120 s, quiet 0)` (recall 1/15, not useful),
