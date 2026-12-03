@@ -22,9 +22,11 @@ ml:
     severity: warning
     window_seconds: 120 # 8 samples at 15 s; also stored in the model manifest
     min_rows: 6
-    for_seconds: 60
+    for_seconds: 120
     clear_for_seconds: 60
     # threshold_override: 0.62   # default: the per-node threshold in the model manifest
+    threshold_quantile: 0.999
+    quiet_after_seconds: 0
     explain_top: 3
     message_uz: "Nomuvofiq xatti-harakat (ML) — {server}: anomaliya bali {value:.2f} (chegara {threshold:.2f}); asosiy omillar: {top}"
 
@@ -40,7 +42,7 @@ ml:
     horizon_seconds: 3600
     min_slope_pph: 1.0
     min_used_percent: 20
-    min_positive_fraction: 0.9
+    min_positive_fraction: 0.7
     for_seconds: 60
     clear_for_seconds: 60
     message_uz: "Disk {label} taxminan {eta_min:.0f} daqiqada to'ladi (hozir {baseline:.0f}%, o'sish {slope:.1f}%/soat)"

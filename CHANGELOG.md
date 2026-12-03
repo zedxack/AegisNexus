@@ -17,6 +17,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 9 phase 2 (ML tuning): offline grid on tuning run `01a237bd`, `ml-fpdiag` (FP diagnosis by cause, top features),
+  `FEATURE_SPEC v2` (baseline-relative means; `train --feature-spec v2`; v1 models unchanged) pre-registered in ADR 0009
+  section 14 and evaluated once: it did not win. Frozen: v1 model, anomaly `(0.999, 120 s, quiet 0)` (recall 1/15, not useful),
+  forecast `(600 s, 0.7)` (6/6). Details: thesis 09 section 7.
 - Stage 9 phase 1 (ML, behind `ML_ENABLED=false`): ADR 0009; `app/analyzer/ml/` (per-node window features, Isolation
   Forest per node with versioned/sha256-verified model files, counterfactual explanations, Theil-Sen `disk_forecast`,
   stateless live runner, offline replay), `python -m app.analyzer.ml train|status|versions|activate` (clean-data-only
