@@ -152,3 +152,38 @@ topilgan disk-trend injeksiyalari soni ↑, so'ng **lead-vaqt mediana** ↑ (`t(
 **Hisobot.** Xom FP **va** 1b qoidasi bo'yicha son (ikkilamchi, §8); panjaraning hammasi (CSV/MD) — yomon
 natijalar ham. Tanlangan qiymatlar `deploy/rules/ml.yml` ga yoziladi va **"chore: freeze ML params"**
 commit'i bilan muzlatiladi; shundan keyin `holdout.yml` gacha o'zgartirilmaydi.
+
+## 14. 2b-faza: BITTA dizayn iteratsiyasi (OLDINDAN e'lon qilingan — v2 natijasi hisoblanmasdan yozilgan)
+Bu bo'lim v2 kodi va v2 natijasidan oldin commit qilinadi. Keyin o'zgartirilmaydi.
+
+**Boshlang'ich holat (v1, §13 bo'yicha).** Tuning run `01a237bd` (27 injeksiya, 2.26 toza soat): anomaliya 3/27 nuqta
+byudjetga (FP ≤ 0.5/soat) sig'adi; tanlangan `(q=0.999, for=120 s, quiet=0)` — recall **1/15**, 0 FP. Eng yuqori
+recall (5/15) faqat `for_seconds=30` da, FP 4.9–7.1/soat. Prognoz yaxshi (6/6, 9/9 nuqta feasible, soxta 0).
+
+**FP diagnozi (v2 dan oldin, faqat tuning to'plamida: `experiments/results/tuning-ml-01a237bd/fp-diagnosis.md`).**
+`(0.999, 30, 0)` — 11 FP: **11/11 benign yuk o'zgarishi** (6 profil siljishi `neg_shift_*` ichida yoki uning orqaga
+qaytishida, 5 «yuk qayta tiklanishi»: scenariylar orasida node bo'sh turgach loadgen yana ko'tariladi; xom
+ma'lumotda tekshirildi: cpu 1 % → 51 %, tx 0.4 → 1200 kB/s). Post-fault 0. `(0.995, 60, 0)` — 12 FP: 9 yuk
+o'zgarishi, 3 post-fault (web-01, mem.percent). Deyarli har bir FP'ning asosiy omillari `net.tx_bps`/`net.rx_bps`
+(mean z = −15…−27: **idle** darajasi o'qitishda hech ko'rilmagan — soak faqat normal/busy; std/slope z = +10…+25:
+oyna ichida pog'ona). **Dominant sabab: xom daraja (level) feature'lari — profil o'zgarganda tarmoq o'tkazuvchanligi
+darajasi o'qitish taqsimotidan tashqariga chiqadi.**
+
+**Iteratsiya (v2 = `FEATURE_SPEC v2`): baza chizig'idan farq sifatida «mean» feature'lari.** Faqat bitta o'zgarish:
+har signal uchun `mean` o'rniga `mean(oyna) − B`, bu yerda `B` — oyna boshigacha bo'lgan (oynaning o'zi kirmaydi)
+qatorlar bo'yicha **EWMA** (vaqt-vaznli: `alpha = 1−(1−0.01)^(dt/15 s)`, ya'ni Stage 8 adaptiv detektori bilan bir xil
+`alpha=0.01`/15 s; birinchi qator bilan boshlanadi). `std` va `slope` o'zgarmaydi (18 feature, nomlari `…:dmean`).
+Baza tarixi: ≥ 900 s (undan kam bo'lsa oyna yaroqsiz = dalil yo'q); jonli rejimda 7200 s tarix o'qiladi. Model,
+`n_estimators`, `max_samples`, seed, `val_fraction`, `threshold_quantile=0.995` — o'zgarmaydi. **Yangi parametr tuning
+qilinmaydi** (alpha=0.01 oldindan qat'iy). O'qitish ma'lumoti aynan v1 bilan bir xil (Stage 8 soak + ML soak, xuddi shu
+build-oynasi chiqarilgan); feature spec model manifestida saqlanadi, v1 modellar o'zgarishsiz ishlayveradi.
+**Halol kutilma:** residual faqat daraja (mean) ni tuzatadi; oyna ichidagi pog'ona (std/slope) qoladi — shuning uchun
+FP qisman kamayishi mumkin, to'liq yo'qolishi shart emas. Bu iteratsiya natijadan qat'i nazar *yagona*.
+
+**Baholash.** Xuddi shu tuning run `01a237bd`, xuddi shu 27 nuqtali panjara, xuddi shu tanlash qoidasi (§13). Prognoz
+panjarasi feature'larga bog'liq emas: qayta hisoblanmaydi, v1 natijasi qoladi. `holdout.yml` va baseline ma'lumoti ishlatilmaydi.
+**G'olib qoidasi (oldindan):** v2 faqat shunda g'olib, agar uning tanlangan nuqtasi FP ≤ 0.5/soat shartida v1 tanlaganidan
+**qat'iy ko'p** subtle injeksiyani topsa (v1: 1/15). Teng yoki kam bo'lsa — **v1 (asl) muzlatiladi** (kamroq harakatlanuvchi qism).
+**«Foydali recall» ostonasi (oldindan):** FP ≤ 0.5/soat da subtle recall ≥ 8/15 (≥ 50 %). G'olibda ham shu ostona
+bajarilmasa, hisobotda va tezisda «anomaliya detektori hozircha foydali emas» deb yoziladi; parametrlar baribir
+muzlatiladi (ML default `ML_ENABLED=false` qoladi). Ikkala panjara (v1 va v2), yomon natijalar bilan, tezis 09 ga yoziladi.
