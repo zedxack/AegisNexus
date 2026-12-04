@@ -245,3 +245,42 @@ async def test_every_role_can_read(engine: AsyncEngine, api: AsyncClient, role: 
     for path in ("/api/v1/overview", "/api/v1/servers", "/api/v1/incidents", "/api/v1/actions",
                  "/api/v1/playbooks", "/api/v1/protections", "/api/v1/experiments"):  # fmt: skip
         assert (await api.get(path)).status_code == 200, path
+
+
+async def test_parallel_guesses_cannot_outrun_the_login_throttle(
+    engine: AsyncEngine, api: AsyncClient
+) -> None:
+    """30 simultaneous wrong passwords for one user: only `limit` of them may be evaluated."""
+    import asyncio
+
+    _, username = await make_user(engine)
+    limit = get_settings().login_max_failures_per_user
+    rs = await asyncio.gather(
+        *(
+            api.post(LOGIN, json={"username": username, "password": f"guess-{i}-xxxx"})
+            for i in range(30)
+        )
+    )
+    codes = sorted(r.status_code for r in rs)
+    assert codes.count(401) == limit and codes.count(429) == 30 - limit
+    assert len(await audit_rows(engine, "auth.login_failed", actor_id=username)) == limit
+    # and the correct password is refused too while the lock holds
+    assert (
+        await api.post(LOGIN, json={"username": username, "password": PASSWORD})
+    ).status_code == 429
+
+
+async def test_login_purges_expired_sessions(engine: AsyncEngine, api: AsyncClient) -> None:
+    uid, username = await make_user(engine)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO user_sessions (user_id, token_hash, csrf_token, expires_at) "
+                "VALUES (:u, 'stale', 'c', now() - interval '1 day')"
+            ),
+            {"u": uid},
+        )
+    await login(api, username)
+    async with engine.connect() as conn:
+        n = await conn.scalar(text("SELECT count(*) FROM user_sessions WHERE token_hash = 'stale'"))
+    assert n == 0

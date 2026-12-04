@@ -255,3 +255,74 @@ async def test_trigger_moves_updated_at_for_any_writer_and_respects_an_explicit_
     async with engine.connect() as conn:
         assert await conn.scalar(text("SELECT updated_at FROM incidents")) == explicit
     assert (await one_action(engine, id=aid)).updated_at == after["actions"]
+
+
+# ------------------------------------------------------------------- review findings (stage 10a)
+
+
+def test_last_event_id_parsing_never_raises() -> None:
+    from app.api.v1.stream import parse_last_event_id
+
+    assert parse_last_event_id(None) is None and parse_last_event_id("") is None
+    for bad in ("abc", "²", "-5", "1.5", "9" * 30, "١٢٣"):  # incl. non-ASCII digits, overflow
+        assert parse_last_event_id(bad) is None, bad
+    assert parse_last_event_id("1796357425637837").year == 2026  # type: ignore[union-attr]
+
+
+async def test_stream_stops_when_the_session_is_no_longer_allowed(engine: AsyncEngine) -> None:
+    allowed = True
+
+    async def still_allowed() -> bool:
+        return allowed
+
+    gen = event_stream(engine, utcnow(), 0.05, 60, still_allowed)
+    await next_frame(gen)
+    allowed = False
+    with pytest.raises(StopAsyncIteration):
+        await next_frame(gen)
+
+
+async def test_open_stream_ends_when_the_user_is_disabled_and_bad_last_event_id_is_not_a_500(
+    engine: AsyncEngine,
+) -> None:
+    uid, username = await make_user(engine, "viewer")
+    async with live_server() as base, httpx.AsyncClient(base_url=base, timeout=10) as c:
+        await c.post("/api/v1/auth/login", json={"username": username, "password": PASSWORD})
+        async with c.stream(
+            "GET", "/api/v1/stream", headers={"Last-Event-ID": "²".encode("latin-1")}
+        ) as r:
+            assert r.status_code == 200  # was a 500 (int("²"))
+        async with c.stream("GET", "/api/v1/stream", headers={"Last-Event-ID": "9" * 30}) as r:
+            assert r.status_code == 200
+        async with c.stream("GET", "/api/v1/stream") as r:
+            lines = r.aiter_lines()
+            assert await anext(lines) == "retry: 3000"
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text("UPDATE users SET is_active = false WHERE id = :i"), {"i": uid}
+                )
+            async with asyncio.timeout(8):
+                async for _ in lines:  # the server closes the stream: the loop ends by itself
+                    pass
+
+
+async def test_a_row_committed_late_with_an_old_timestamp_is_still_delivered(
+    engine: AsyncEngine,
+) -> None:
+    gen = event_stream(
+        engine, utcnow() - timedelta(seconds=1), poll_seconds=0.1, heartbeat_seconds=60
+    )
+    await next_frame(gen)
+    async with engine.begin() as conn:
+        sid = await add_server(conn, "web-01")
+        await add_alert(conn, sid, "cpu_high", "", "warning", now=utcnow())
+    await frames_until(gen, {"alert"})  # the cursor is now at "now"
+    async with engine.begin() as conn:  # a slow cycle commits a row stamped 6 s ago
+        aid, _ = await add_alert(conn, sid, "mem_high", "", "warning", now=utcnow())
+        await conn.execute(
+            text("UPDATE alerts SET updated_at = now() - interval '6 seconds' WHERE id = :a"),
+            {"a": aid},
+        )
+    late = [e for e in await frames_until(gen, {"alert"}) if e["kind"] == "alert"]
+    assert late[-1]["data"]["id"] == str(aid)
+    await gen.aclose()
