@@ -74,7 +74,7 @@ function Entry({ e, no }: { e: Experiment; no: number }) {
         <div className="nb-facts">
           {m.mttd_median_s != null && <span>{s.experiments.mttd}: {num(m.mttd_median_s, 1)} {s.units.s}</span>}
           {m.mttr_median_s != null && <span>{s.experiments.mttr}: {num(m.mttr_median_s, 1)} {s.units.s}{m.mttr_n != null ? ` (n=${m.mttr_n})` : ""}</span>}
-          {m.alerts_by_detector && Object.entries(m.alerts_by_detector).map(([k, v]) => <span key={k}>{s.experiments.detectors}: {s.explain.detector[k] ?? k} {v}</span>)}
+          {m.alerts_by_detector && <span>{s.experiments.detectors}: {Object.entries(m.alerts_by_detector).map(([k, v]) => `${s.explain.detector[k] ?? k} ${v}`).join(" · ")}</span>}
         </div>
       )}
       {!m && <p className="nb-hand">{s.notebook.noCsv}</p>}

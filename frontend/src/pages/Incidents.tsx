@@ -92,7 +92,7 @@ export function Incidents() {
           const pendingRows = active.filter((i) => i.pending_approvals > 0 && keep(i));
           const openRows = active.filter((i) => i.pending_approvals === 0 && keep(i));
           const doneToday = rows.filter((i) => i.status === "resolved" && i.resolved_at && Date.parse(i.resolved_at) >= day);
-          const doneRows = rows.filter((i) => i.status === "resolved" && keep(i)).slice(0, 12);
+          const doneRows = doneToday.filter(keep);
           const mttr = median(doneToday.flatMap((i) => (i.resolved_at ? [(Date.parse(i.resolved_at) - Date.parse(i.detected_at)) / 1000] : [])));
           return (
             <>

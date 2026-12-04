@@ -16,7 +16,7 @@ export const useServers = () =>
 export const useServer = (hostname: string) =>
   useQuery({
     queryKey: ["server", hostname], queryFn: ({ signal }) => getJson<ServerDetail>(`/servers/${encodeURIComponent(hostname)}`, signal),
-    refetchInterval: POLL, retry: (n, e) => !(e as { status?: number }).status && n < 2,
+    enabled: hostname !== "", refetchInterval: POLL, retry: (n, e) => !(e as { status?: number }).status && n < 2,
   });
 
 export const useSeries = (hostname: string | undefined, metric: string | undefined, label: string, range: string) =>

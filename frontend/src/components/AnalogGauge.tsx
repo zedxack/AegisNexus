@@ -29,7 +29,9 @@ export function AnalogGauge({ name, value, scale, labels, expected, band, thresh
   const needle = value == null ? null : angleFor(value, scale);
   const th = thresholdArcs(thresholds, scale);
   const bandArc = band ? arcPath(C, C, 62, ...rangeAngles(band.lo, band.hi, scale)) : "";
-  const lcdW = Math.max(64, readout.length * 9 + 14);
+  // The LCD sits in the gap below the 0/max labels; long readouts get a smaller font, never a wider box.
+  const lcdFont = readout.length > 9 ? 15 : 17;
+  const lcdW = Math.min(88, Math.max(56, readout.length * lcdFont * 0.5 + 14));
   return (
     <figure className="gauge">
       <svg viewBox="0 0 180 180" role="img" aria-label={aria}>
@@ -46,13 +48,13 @@ export function AnalogGauge({ name, value, scale, labels, expected, band, thresh
           })}
         </g>
         <g fontFamily="Courier Prime, monospace" fontSize="11" fill="#3B3024" textAnchor="middle" dominantBaseline="central">
-          {labels.map((l, i) => { const p = polar(C, C, 55, START + (SWEEP / 5) * i); return <text key={i} x={p.x} y={p.y}>{l}</text>; })}
+          {labels.map((l, i) => { const p = polar(C, C, 49, START + (SWEEP / 5) * i); return <text key={i} x={p.x} y={p.y}>{l}</text>; })}
         </g>
         {expected != null && (
           <g transform={`rotate(${angleFor(expected, scale)} ${C} ${C})`}><path d="M150 90 L141 85 L141 95 Z" fill="#2F7D55" /></g>
         )}
-        <rect x={C - lcdW / 2} y="118" width={lcdW} height="24" rx="4" fill="#0D1A13" />
-        <text x={C} y="131" textAnchor="middle" dominantBaseline="central" fontFamily="VT323, monospace" fontSize="19" fill={alarm ? "#FFC857" : "#8CFFB8"}>{readout}</text>
+        <rect x={C - lcdW / 2} y="134" width={lcdW} height="22" rx="4" fill="#0D1A13" />
+        <text x={C} y="145" textAnchor="middle" dominantBaseline="central" fontFamily="VT323, monospace" fontSize={lcdFont} fill={alarm ? "#FFC857" : "#8CFFB8"}>{readout}</text>
         {needle != null && (
           <g transform={`rotate(${needle} ${C} ${C})`}>
             <g className="needle" style={vars({ "--from": `${-(needle - START)}deg`, transformOrigin: `${C}px ${C}px` })}>
