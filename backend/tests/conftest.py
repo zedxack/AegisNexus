@@ -86,7 +86,10 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     eng = create_async_engine(get_settings().database_url, poolclass=NullPool)
     async with eng.begin() as conn:
         await conn.execute(
-            text("TRUNCATE servers, users, playbooks, notifications, experiment_runs CASCADE")
+            text(
+                "TRUNCATE servers, users, playbooks, notifications, experiment_runs, "
+                "runtime_settings CASCADE"
+            )
         )
     yield eng
     await eng.dispose()
@@ -95,6 +98,19 @@ async def engine() -> AsyncIterator[AsyncEngine]:
 @pytest_asyncio.fixture
 async def client() -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+    await dispose_engine()
+
+
+@pytest_asyncio.fixture
+async def api(engine: AsyncEngine) -> AsyncIterator[httpx.AsyncClient]:
+    """Client for the dashboard API. Each test gets its own peer IP: the login rate limit counts
+    failures per IP in audit_logs (append-only, never truncated), so tests must not share one."""
+    import random
+
+    ip = f"10.{random.randint(1, 254)}.{random.randint(1, 254)}.{random.randint(1, 254)}"
+    transport = httpx.ASGITransport(app=app, client=(ip, 5000))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
     await dispose_engine()
