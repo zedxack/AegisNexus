@@ -1,6 +1,6 @@
-# 10 — Autentifikatsiya va dashboard API (Stage 10a)
+# 10 — Autentifikatsiya, dashboard API (10a) va web dashboard (10b)
 
-> Holat: **10a (auth + API) bajarildi; 10b (frontend) bajarilmagan.** Qaror: ADR 0010. Raqamlar — haqiqiy testbed
+> Holat: **10a (auth + API) va 10b (React dashboard, 8-bo'lim) bajarildi.** Qaror: ADR 0010. Raqamlar — haqiqiy testbed
 > stack'idagi o'lchovlar (3 server, 833 mingdan ortiq `metric_samples` qatori) va testlar chiqishi. Hali o'lchanmagan
 > narsa shunday deb yozilgan.
 
@@ -70,7 +70,7 @@ admin kill switch o'chirildi/yoqildi, `audit_logs` da foydalanuvchi va IP bilan 
 
 ## 6. Diplomga
 2-bob: sessiya vs JWT taqqoslash jadvali (ADR 0010 §2), CSRF uch qavati, "bir xil yo'l" prinsipi. 3-bob: modul sxemasi.
-4-bob: paritet testi va kechikish jadvali. Frontend (10b) natijalari keyingi bobda.
+4-bob: paritet testi va kechikish jadvali. Frontend (10b) — 8-bo'lim.
 
 ## 7. Mustaqil ko'rib chiqish (reviewer subagent) va tuzatishlar
 Reviewer auth chetlab o'tish, SQL in'ektsiya, path traversal, tasdiqlash paritetida **muammo topmadi**. Haqiqiy kamchiliklar: (1) login throttle
@@ -79,3 +79,70 @@ parallel so'rovlarda aylanib o'tilardi (hammasi "0 xato" ni o'qirdi) — tuzatil
 oqimdan tushib qolishi mumkin edi — oyna 2 s→10 s (test), qolgan cheklov ADR §13 da; (4) noto'g'ri `Last-Event-ID` 500 berardi (test);
 (5) argon2 event loop'ni to'sardi (`to_thread`). Hujjatlangan, kodga olinmagan: proksi ortida IP limiti, backend/responder env mosligi, viewer ko'radigan maydonlar.
 Migratsiya `0007→0009→0007→head→base` sikli xatosiz o'tdi.
+
+## 8. 10b — Web dashboard (frontend)
+**Usul.** React 19 + Vite + TypeScript (strict), TanStack Query; jonli yangilanish — `EventSource('/api/v1/stream')` hodisasi
+tegishli so'rovlarni invalidatsiya qiladi, ma'lumot esa doim oddiy o'qish API'sidan qayta olinadi (ruxsat va shakl bir joyda).
+Grafiklar qo'lda SVG (`src/lib/chart.ts`, sof funksiyalar, testlangan): haqiqiy chiziq, "kutilgan oraliq · joriy baza bo'yicha"
+(ADR §6 halollik izohi grafik ostida), anomaliya belgisi (alertning `first_breach_at`), disk uchun Theil–Sen prognoz chizig'i va
+95 % chegara. Barcha matnlar bitta modulda (`src/strings.ts`). Dashboard backend imijida (multi-stage, runtime'da Node yo'q)
+va API bilan **bitta origin**da (`app/web.py`): CORS yo'q, `SameSite=Strict` cookie ishlaydi, CSP `default-src 'self'` va
+`'unsafe-inline'` siz; shriftlar `dist` ichida — internetsiz ishlaydi (CI: HTML/CSS da tashqi URL yo'q).
+"Nima bo'lyapti?" — **deterministik shablon** (`src/lib/explain.ts`), "Avtomatik xulosa · sun'iy intellekt emas" deb
+belgilangan: kuzatilgan / kutilgan / σ / detektor / qachondan — faqat API maydonlaridan; kutilgan qiymat va σ faqat ochiq
+hodisada (joriy baza), hal bo'lganida — alert paytidagi qiymat, detektor chegarasi, davomiylik; birlashgan hodisada hozir faol
+alertlar (har biri o'z qiymati va chegarasi bilan) ham aytiladi.
+
+**Rollar.** Tasdiqlash / faqat kuzatish / rad etish tugmalari faqat `operator+` ga; kill switch faqat `admin` ga, env
+`AUTOREMEDIATION_ENABLED=false` bo'lsa qulflangan va sababi yoziladi. Server baribir 403/409 qaytaradi; tugmalar 10a dagi
+**o'sha** `decide()` ni chaqiradi (yangi yozish yo'li yo'q).
+
+**Natijalar (o'lchangan).**
+* **Bundle** (yakuniy build, `gzip -9`): JS jami 118 443 bayt (asosiy chunk 108 924 B; 7 ta sahifa lazy-chunk 0,9–4,3 KB), CSS 4,0 KB;
+  shriftlar (woff2) 136 KB. Byudjet 300 KB — ishlatilgani 39 %. CI ham har push'da o'lchaydi va > 307 200 B bo'lsa yiqiladi (`frontend` job).
+* **Testlar**: Vitest 29 (formatlash, rollar/kill switch qulfi, xulosa shabloni, grafik matematikasi, audit xronologiyasi, Markdown
+  kichik to'plami — HTML matn bo'lib qoladi); backend `test_web.py` 8 (SPA fallback — nuqtali hostname ham, `immutable` aktivlar, yo'q fayl 404,
+  noma'lum `/api/*` JSON 404, path traversal, NUL bayt 404, HEAD, CSP, build yo'qligida hech narsa ulanmaydi).
+* **E2E (haqiqiy stek, `scripts/e2e-frontend.sh`)**: Playwright (Chromium) desktop 1440 — 4/4, telefon 390 — 2/2 (yakuniy yugurish 2026-12-04 08:02–08:13 UTC, telefon takrori 08:16–08:26; tozalash/quritish ≈ 7 daq).
+  Har sahifada axe WCAG 2.1 A/AA (rang kontrasti bilan) — 0 buzilish; konsol/CSP xatosi — 0. Viewer haqiqiy kutilayotgan L3
+  amalni ko'radi, lekin tugma yo'q; operator **klaviatura** bilan (Tab → Enter, ko'rinadigan fokus) tasdiqlaydi; telefonda
+  qaror birinchi ekranda (tugma ≥ 48 px, yon tomonga scroll yo'q), "Toʻliq hodisani ochish" xronologiyani ochadi.
+* **Brauzer orqali tasdiqlangan haqiqiy L3 amallar** (testbed web-01; vaqtlar audit jurnalidan, nosozlik boshlanishi e2e
+  logidan; n = 5, kichik tanlama — taxminiy):
+
+| amal | nosozlik (kanal) | nosozlik → alert | so'rov → dry-run tayyor | tasdiq → tugadi (qadam + post-check) | natija |
+|---|---|---|---|---|---|
+| `kill_mem_hog` #3749df23 | mem (desktop) | 80 s | 6,2 s | 74,0 s | succeeded, post-check o'tdi |
+| `kill_mem_hog` #8889dd85 | mem (desktop) | 79 s | 3,3 s | 78,1 s | succeeded, post-check o'tdi |
+| `kill_cpu_hog` #1598a934 | cpu (telefon) | 93 s | 6,2 s | 87,7 s | succeeded, post-check o'tdi |
+| `kill_mem_hog` #8657f7f7 | mem (desktop) | 65 s | 3,1 s | 75,0 s | succeeded, post-check o'tdi |
+| `kill_cpu_hog` #eff7a681 | cpu (telefon) | 95 s | 3,1 s | 94,4 s | succeeded, post-check o'tdi |
+
+  Mediana: nosozlik → alert 80 s, dry-run 3,3 s, tasdiqdan keyin 78,1 s (qadam + post-check; post-check alert tugashini kutadi, alert esa
+  `clear_for_seconds: 60` dan keyin tugaydi). Nosozlik → alert ≈ statik qoidaning `for_seconds: 60` + agent davri 15 s
+  (`deploy/rules/static.yml`); bu MTTD baseline'idan (45 s) uzun, chunki bu yerda L3 playbook'ni ishga tushiradigan **statik**
+  `mem_high`/`cpu_high` alerti o'lchangan. Oltinchi tasdiq (#51284b10) **muvaffaqiyatsiz**: skript telefon testi tugashi bilan
+  nosozlikni to'xtatgan, agent qadamni bajarishdan oldin nishon o'zgarganini ko'rib rad etgan ("target changed ... nothing
+  killed") — skript xatosi, tuzatildi (nosozlik endi tasdiqlangan amal bajarilgandan keyin to'xtatiladi), takroriy yugurish
+  (#eff7a681) muvaffaqiyatli.
+
+**Skrinshotlar** (`docs/thesis/10-dashboard/`, haqiqiy stekdan, e2e vaqtida avtomatik): 01 login, 02 umumiy holat, 03 hodisa
+(tasdiq kutilmoqda), 04 hodisa (tasdiqlandi), 05 server (kutilgan oraliq), 06 hodisalar, 07 amallar, 08 amal tafsiloti
+(dry-run), 09 playbooklar, 10 himoya, 11 tajribalar — desktop 1440; 21–31 — telefon 390 (login, umumiy holat, ro'yxatlar,
+menyu, hodisa tasdig'i oldin/keyin, server).
+
+**Cheklovlar (halol).**
+* `signal` (API) birinchi alertdan quriladi: mem bilan ochilib, keyin cpu qo'shilgan hodisada sarlavha va asosiy raqamlar xotira
+  haqida qoladi; xulosa buni "Hozir faol" jumlasi bilan to'ldiradi, lekin sarlavha/`signal` ni backend o'zgartirmaydi (Suggestions).
+* E2E faqat lokal (testbed + ≈ 15–25 daqiqa + `kill_*` playbook'lari soatiga 2 marta): CI da faqat lint/tsc/Vitest/build/audit.
+* Tasdiqlagan test foydalanuvchisi o'chirilmaydi, `disable` qilinadi (FK `actions.approved_by` — kim tasdiqlaganini saqlaydi).
+* **E2E tozalashidagi xato (topildi va tuzatildi).** Dastlabki skript Telegram'ni testdan keyin darhol qayta yoqardi. Natijada
+  e2e paytida boshlangan voqealar haqiqiy chatga yetib bordi: bitta L3 tasdiq so'rovi (#aea660cb — chatdan tasdiqlandi,
+  agent qo'riqlovi nishon o'zgarganini ko'rib **hech narsani o'ldirmadi**: `target changed ... nothing killed`) va 4 ta xabar
+  (`action_expired`, `action_failed`, `action_done`, `incident_resolved`; `notifications` jadvali, status `sent`).
+  Sabablar: (1) ochiq qolgan test amali; (2) post-check (≤ 4 daq) va insident yopilishi (300 s) Telegram qayta yoqilgandan
+  keyin tugadi; (3) `fault.sh` TERM'ni faqat 600 s lik fon buyrug'i tugagach bajaradi — nosozlik to'xtamasdi (reviewer topdi).
+  Tuzatish: tozalash avval nosozlik jarayonini konteyner ichida o'ldiradi, so'ng **Telegram hali o'chiq holda** yugurishni
+  "quritadi" — kutayotgan L3 amallar CLI orqali rad etiladi, hamma amal yakuniy holatga, server tinch holatga kelguncha
+  kutiladi, yugurishning navbatdagi xabarlari `disabled` qilinadi — va faqat shundan keyin standart sozlama tiklanadi.
+* ESLint 9 (eslint-plugin-jsx-a11y hali 10 ni qo'llamaydi; npm "no longer supported" ogohlantiradi, zaiflik yo'q).

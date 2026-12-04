@@ -34,8 +34,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   (eslint incl. jsx-a11y, tsc, Vitest, build, offline-URL check, 300 KB gzip budget) and `npm audit` in `security`;
   Dependabot for npm. `scripts/e2e-frontend.sh` (`make frontend-e2e`): Playwright against the real stack — real faults on
   web-01, real L3 approvals in the browser (desktop with the keyboard, phone by tap), axe WCAG 2.1 AA on every screen,
-  console/CSP errors fail the run; Telegram is off during the run (`deploy/docker-compose.e2e.yml`) and left-over pending
-  actions are rejected before it is switched back on. Screenshots in `docs/thesis/10-dashboard/`.
+  console/CSP errors fail the run; Telegram is off during the run (`deploy/docker-compose.e2e.yml`) and the run is drained
+  before it is switched back on (left-over L3 approvals rejected, post-checks finished, the node quiet, the run's queued
+  notifications disabled), so nothing of it reaches the real chat. Screenshots in `docs/thesis/10-dashboard/`.
 - Stage 10a (auth + dashboard API, ADR 0010): users with roles viewer/operator/admin (argon2id, server-side sessions in an
   `HttpOnly; SameSite=Strict` cookie, per-session CSRF token + `Origin` check, login rate limit counted from `audit_logs`);
   CLI `users add|list|set-role|disable`; read API (`/overview`, `/servers`, `/servers/{h}/series` with the adaptive
