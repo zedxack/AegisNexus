@@ -1,5 +1,6 @@
 """Login / logout / me (ADR 0010). Every login attempt and logout is audited."""
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -37,6 +38,11 @@ async def login(body: LoginRequest, request: Request, response: Response, engine
     blocked: int | None = None
     me: Me | None = None
     async with engine.begin() as conn:
+        # One login attempt per username at a time: without this, N parallel guesses all read
+        # "0 failures" before any of them records its own (the throttle only held sequentially).
+        await conn.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"login:{username}"}
+        )
         blocked = await login_retry_after(conn, settings, now, username, ip)
         if blocked is not None:
             await audit_event(conn, now, actor_id=username, action="auth.login_blocked", ip=ip,
@@ -51,7 +57,9 @@ async def login(body: LoginRequest, request: Request, response: Response, engine
                     {"u": username},
                 )
             ).first()
-            ok = verify_password(user.password_hash if user else None, body.password)
+            ok = await asyncio.to_thread(  # argon2 is CPU-bound: keep the event loop (SSE) free
+                verify_password, user.password_hash if user else None, body.password
+            )
             if user is None or not ok or not user.is_active:
                 reason = "unknown_user" if user is None else "disabled" if ok else "bad_password"
                 await audit_event(conn, now, actor_id=username, action="auth.login_failed",
@@ -62,6 +70,8 @@ async def login(body: LoginRequest, request: Request, response: Response, engine
                         text("UPDATE users SET password_hash = :h WHERE id = :i"),
                         {"h": hash_password(body.password), "i": user.id},
                     )
+                await conn.execute(text("DELETE FROM user_sessions WHERE expires_at < :now"),
+                                   {"now": now})  # fmt: skip
                 token, csrf = await create_session(
                     conn, user.id, now, settings.session_ttl_seconds, ip
                 )

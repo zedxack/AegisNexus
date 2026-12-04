@@ -7,7 +7,8 @@ status; the client refetches details through the normal read API.
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+import re
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -17,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.auth.deps import Engine, Viewer, utcnow
+from app.auth.sessions import lookup_session
 from app.core.config import get_settings
 
 router = APIRouter(tags=["stream"])
@@ -60,32 +62,55 @@ async def poll_changes(
     return out
 
 
+OVERLAP_SECONDS = 10  # how far behind the cursor each poll re-reads (late commits)
+_EVENT_ID = re.compile(r"[0-9]{1,18}")
+
+
+def parse_last_event_id(value: str | None) -> datetime | None:
+    """The cursor a client resumes from; anything malformed means "start from now"."""
+    if value is None or not _EVENT_ID.fullmatch(value):
+        return None
+    try:
+        return datetime.fromtimestamp(int(value) / 1_000_000, tz=UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
 async def event_stream(
-    engine: AsyncEngine, since: datetime, poll_seconds: float, heartbeat_seconds: float
+    engine: AsyncEngine,
+    since: datetime,
+    poll_seconds: float,
+    heartbeat_seconds: float,
+    still_allowed: Callable[[], Awaitable[bool]] | None = None,
 ) -> AsyncIterator[str]:
     """Yields SSE frames forever. `since` is the cursor (events strictly after it). Event ids are
     the change timestamp in microseconds, so `Last-Event-ID` resumes exactly."""
     cursor = since
-    seen: set[tuple[str, str, str]] = set()  # (kind, id, status@time) already sent
+    seen: dict[tuple[str, str, str], datetime] = {}  # (kind, id, status@time) -> change time
     first_poll = True
     last_beat = asyncio.get_running_loop().time()
     yield "retry: 3000\n\n"
     while True:
         # Re-read a small overlap: a row committed late may carry a timestamp slightly in the past.
-        changes = await poll_changes(engine, cursor - timedelta(seconds=2))
+        if still_allowed is not None and not await still_allowed():
+            return  # the session ended / the user was disabled: stop sending data
+        changes = await poll_changes(engine, cursor - timedelta(seconds=OVERLAP_SECONDS))
         for at, kind, data in changes:
             key = (kind, data["id"], f"{data['status']}@{at.isoformat()}")
             if key in seen:
                 continue
-            seen.add(key)
+            seen[key] = at
             if first_poll and at <= since:
                 continue  # the overlap only re-reads what the client already has (resume)
             cursor = max(cursor, at)
             yield sse_message(str(int(at.timestamp() * 1_000_000)), kind, data)
             last_beat = asyncio.get_running_loop().time()
         first_poll = False
-        if len(seen) > 5000:
-            seen.clear()
+        # Forget only what can no longer be re-read (older than the overlap): clearing everything
+        # would re-send the whole overlap window as duplicates.
+        horizon = cursor - timedelta(seconds=OVERLAP_SECONDS + 1)
+        for k in [k for k, t in seen.items() if t < horizon]:
+            del seen[k]
         if asyncio.get_running_loop().time() - last_beat >= heartbeat_seconds:
             yield ": ping\n\n"
             last_beat = asyncio.get_running_loop().time()
@@ -100,11 +125,18 @@ async def stream(
     last_event_id: str | None = Header(default=None),
 ) -> StreamingResponse:
     settings = get_settings()
-    since = utcnow()
-    if last_event_id and last_event_id.isdigit():
-        since = datetime.fromtimestamp(int(last_event_id) / 1_000_000, tz=UTC)
+    since = parse_last_event_id(last_event_id) or utcnow()
+    token = request.cookies.get(settings.session_cookie_name, "")
+
+    async def still_allowed() -> bool:
+        """Re-checked every poll: `users disable`, logout and expiry end an open stream."""
+        async with engine.connect() as conn:
+            return await lookup_session(conn, token, utcnow()) is not None
+
     return StreamingResponse(
-        event_stream(engine, since, settings.sse_poll_seconds, settings.sse_heartbeat_seconds),
+        event_stream(
+            engine, since, settings.sse_poll_seconds, settings.sse_heartbeat_seconds, still_allowed
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

@@ -78,30 +78,32 @@ async def _start_watch(
 ) -> datetime | None:
     """ "Watch only": the action was just rejected through decide(); additionally pause new
     auto-actions for the server's open incident for `seconds`."""
-    row = (
+    rows = (
         await conn.execute(
             text(
                 "UPDATE incidents SET watch_until = CAST(:now AS timestamptz) "
                 "+ make_interval(secs => :sec), updated_at = :now "
-                "WHERE status IN ('open', 'acknowledged', "
-                "'mitigating') AND server_id = (SELECT server_id FROM actions WHERE id = :a) "
-                "RETURNING id, watch_until"
+                "WHERE status IN ('open', 'acknowledged', 'mitigating') AND id = ("
+                "SELECT COALESCE(incident_id, (SELECT i.id FROM incidents i WHERE i.server_id = "
+                "x.server_id AND i.status IN ('open', 'acknowledged', 'mitigating'))) "
+                "FROM actions x WHERE x.id = :a) RETURNING id, watch_until"
             ),
             {"now": now, "sec": seconds, "a": action_id},
         )
-    ).first()
+    ).all()
     await conn.execute(
         text("UPDATE actions SET reason = 'rejected by operator: watch only' WHERE id = :a"),
         {"a": action_id},
     )
-    if row is None:
+    for row in rows:
+        await audit_event(
+            conn, now, actor_id=who.username, action="incident.watch_only",
+            entity_type="incident", entity_id=row.id, ip=ip,
+            details={"action_id": str(action_id), "watch_until": row.watch_until.isoformat()},
+        )  # fmt: skip
+    if not rows:
         return None
-    await audit_event(
-        conn, now, actor_id=who.username, action="incident.watch_only",
-        entity_type="incident", entity_id=row.id, ip=ip,
-        details={"action_id": str(action_id), "watch_until": row.watch_until.isoformat()},
-    )  # fmt: skip
-    result: datetime = row.watch_until
+    result: datetime = rows[0].watch_until
     return result
 
 
