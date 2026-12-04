@@ -8,6 +8,8 @@ from typing import Annotated, Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from app.experiments import faultcode
+
 NODES = ("web-01", "db-01", "file-01")
 KINDS = (
     "stop-service",
@@ -18,6 +20,10 @@ KINDS = (
     "mem-leak",
     "disk-trend",
     "service-flap",
+    "cpu-mem",
+    "disk-io",
+    "net-burst",
+    "mem-sawtooth",
     "none",
 )
 PROFILES = ("idle", "normal", "busy")
@@ -32,6 +38,10 @@ Kind = Literal[
     "mem-leak",
     "disk-trend",
     "service-flap",
+    "cpu-mem",
+    "disk-io",
+    "net-burst",
+    "mem-sawtooth",
     "none",
 ]
 Profile = Literal["idle", "normal", "busy"]
@@ -46,6 +56,8 @@ ALLOWED_PARAMS: dict[str, set[str]] = {
     "mem-leak": {"target_percent"},
     "disk-trend": {"target_percent"},
     "service-flap": {"down_seconds", "up_seconds"},
+    # held-out kinds (Stage 9): the names are defined once, in faultcode.DEFAULTS
+    **{k: set(v) for k, v in faultcode.DEFAULTS.items()},
     "none": {"burst_count", "burst_seconds", "burst_gap_seconds"},
 }
 
@@ -79,9 +91,12 @@ class Scenario(BaseModel):
             raise ValueError(f"unknown params for kind {self.kind}: {sorted(extra)}")
         if self.kind == "none" and (self.subtle or self.expected_rules):
             raise ValueError("a negative scenario (kind none) cannot be subtle or expect rules")
-        for k in ("target_percent",):
+        for k in ("target_percent", "cpu_percent", "mem_percent", "high_percent"):
             if k in self.params and not 1 <= self.params[k] <= 99:
                 raise ValueError(f"{k} must be in 1..99")
+        for k in ("target_mbps", "file_mb", "ramp_seconds", "period_seconds"):
+            if k in self.params and not 0 < self.params[k] <= 1000:
+                raise ValueError(f"{k} must be in (0, 1000]")
         return self
 
 

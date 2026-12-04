@@ -12,7 +12,7 @@ incident response for enterprise IT infrastructure.
 6. Testbed: 3 Docker containers (web, db, file) + fault injection; measure MTTD/MTTR.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
-Roadmap: docs/roadmap.md (Stages 0–12). Current: Stage 7 (evaluation framework: ADR 0007, docs/experiments.md). Next: Stage 8 (adaptive detection).
+Roadmap: docs/roadmap.md (Stages 0–12). Stage 8 merged (v0.8.0). Current: Stage 9 (ML: ADR 0009, docs/thesis/09). Phase 1 = core + offline sanity; Phase 2 = tuning, freeze, live holdout (3 arms) after review.
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)
@@ -47,6 +47,7 @@ Do not create modules/ (security) or other future-stage folders before their sta
 - Operator CLI also: `python -m app.cli alerts list [--state firing]`, `incidents list [--status open]`, `incidents show <id>`
 - Responder: compose service `responder` (`python -m app.responder`, one instance via advisory lock); playbooks in `deploy/playbooks/*.yml` (invalid file => refuses to start; restart responder after editing); kill switch `AUTOREMEDIATION_ENABLED=false`; L3 approval buttons signed with `RESPONDER_HMAC_KEY` (required when Telegram is set; never print it). CLI: `playbooks list|show|enable|disable`, `actions list|show|approve|reject`, `servers resume-auto --hostname H`, `commands cancel ID`, `incidents timeline [ID]`. Never add a step that is not a registered command type; never lower a risk level below the type's floor.
 - Experiments (host-side, `cd backend`): `make experiment PLAN=baseline REPEAT=5 MODE=detection|full` (background, log in experiments/logs/), `make experiment-baseline` (both modes), `python -m app.experiments list|resume ID|report ID`. One runner at a time; the runner recreates analyzer+responder with deploy/docker-compose.eval.yml (Telegram OFF, relaxed playbook cooldown) and restores the defaults at the end. Never edit `experiments/plans/baseline.yml` casually (Stages 8-9 reuse it).
+- ML (Stage 9, `ML_ENABLED=false` default): `cd backend && uv run python -m app.analyzer.ml train --run <soak|tuning run id> ...|status|versions|activate V` (models in `deploy/ml/`, gitignored; restart analyzer after); config `deploy/rules/ml.yml`; `python -m app.experiments ml-replay --tuning-run ID --soak-run ID` (offline sanity). `python -m app.experiments holdout-report RUN` (arms A/B/C + forecast of the finished live holdout run; read-only). NEVER tune/train on `baseline.yml` or `holdout.yml` data (the tools refuse); `holdout.yml` is edited never.
 - `make lint` / `make fmt` — ruff; `make typecheck` — mypy strict (backend + agent); `make hooks` — install pre-commit; `make fault NODE=web-01 KIND=cpu SECONDS=60`
 - Claude Code: `/verify` (lint+mypy+test), subagent `reviewer` (read-only diff review). Workflow: docs/workflow.md
 - `make migrate` — alembic upgrade head (in container); `make up` also runs it via the one-shot `migrate` service

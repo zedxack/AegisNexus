@@ -1,0 +1,126 @@
+{
+  "model": "20261202T072736Z-88da9628",
+  "tuning": {
+    "run_id": "01a23039-7882-7263-b510-fee573ab7f6f",
+    "subtle_detected": 11,
+    "subtle_total": 12,
+    "by_kind": {
+      "cpu-sustained": [
+        3,
+        3
+      ],
+      "disk-trend": [
+        3,
+        3
+      ],
+      "mem-leak": [
+        2,
+        3
+      ],
+      "service-flap": [
+        3,
+        3
+      ]
+    },
+    "by_rule": {
+      "ml_anomaly": 13
+    },
+    "mttd_median": {
+      "service-flap": 72.612838,
+      "cpu-sustained": 81.498278,
+      "mem-leak": 83.195614,
+      "disk-trend": 67.275392
+    },
+    "false_positives": 4,
+    "fp_by_rule": {
+      "ml_anomaly": 4
+    },
+    "fp_details": [
+      {
+        "time": "2026-12-01T06:25:16.498312+00:00",
+        "node": "web-01",
+        "rule": "ml_anomaly",
+        "diagnosis": "65s after web_cpu_sustained@web-01"
+      },
+      {
+        "time": "2026-12-01T07:10:01.496299+00:00",
+        "node": "web-01",
+        "rule": "ml_anomaly",
+        "diagnosis": "77s after web_cpu_sustained@web-01"
+      },
+      {
+        "time": "2026-12-01T07:58:16.494970+00:00",
+        "node": "web-01",
+        "rule": "ml_anomaly",
+        "diagnosis": "75s after web_cpu_sustained@web-01"
+      },
+      {
+        "time": "2026-12-01T08:19:46.278788+00:00",
+        "node": "file-01",
+        "rule": "ml_anomaly",
+        "diagnosis": "72s after file_disk_trend@file-01"
+      }
+    ],
+    "fp_rule_1b": 0,
+    "clean_hours": 0.8952391177777776,
+    "forecast": [
+      {
+        "scenario_key": "file_disk_trend",
+        "repetition": 1,
+        "node": "file-01",
+        "detected": false,
+        "truth_cross": "2026-12-01T06:57:49.857168+00:00",
+        "extrapolated": true,
+        "alert_at": null,
+        "lead_seconds": null,
+        "eta_error_at_alert": null,
+        "eta_error_at_fraction": {
+          "0.25": null,
+          "0.5": null,
+          "0.75": 32.307872
+        }
+      },
+      {
+        "scenario_key": "file_disk_trend",
+        "repetition": 2,
+        "node": "file-01",
+        "detected": false,
+        "truth_cross": "2026-12-01T07:47:06.051030+00:00",
+        "extrapolated": true,
+        "alert_at": null,
+        "lead_seconds": null,
+        "eta_error_at_alert": null,
+        "eta_error_at_fraction": {
+          "0.25": null,
+          "0.5": null,
+          "0.75": 15.48745
+        }
+      },
+      {
+        "scenario_key": "file_disk_trend",
+        "repetition": 3,
+        "node": "file-01",
+        "detected": false,
+        "truth_cross": "2026-12-01T08:22:51.546946+00:00",
+        "extrapolated": true,
+        "alert_at": null,
+        "lead_seconds": null,
+        "eta_error_at_alert": null,
+        "eta_error_at_fraction": {
+          "0.25": null,
+          "0.5": null,
+          "0.75": 9.729154
+        }
+      }
+    ]
+  },
+  "soak": {
+    "run_id": "01a233f8-3f75-7331-a9d9-36b349becc19",
+    "hours_total": 4.667133220833334,
+    "hours_oos": 0.8971794402777777,
+    "alerts_total": 0,
+    "alerts_oos": 0,
+    "by_rule": {},
+    "note": "hours are wall-clock hours of the soak windows (all 3 nodes in parallel); alerts are summed over nodes"
+  }
+}

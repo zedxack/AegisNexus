@@ -26,3 +26,7 @@ coverage.xml
 # Experiments: generated eval playbooks (see ADR 0007)
 experiments/.generated/
 experiments/logs/
+
+# ML models (ADR 0009): trained locally, versioned; a frozen model is committed explicitly with `git add -f`
+deploy/ml/*
+!deploy/ml/.gitkeep

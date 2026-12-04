@@ -9,6 +9,7 @@ import contextlib
 import logging
 import signal
 import sys
+from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -19,6 +20,9 @@ from app.analyzer.notifier import describe_startup, run_notifier
 from app.analyzer.rules import RulesError, StaticRule, load_rules
 from app.core.config import Settings, get_settings
 from app.db.session import dispose_engine, get_engine
+
+if TYPE_CHECKING:
+    from app.analyzer.ml.runner import MlRuntime
 
 log = logging.getLogger("aegisnexus.analyzer")
 
@@ -36,13 +40,14 @@ async def run_evaluator(
     settings: Settings,
     lock_conn: AsyncConnection,
     adaptive: AdaptiveConfig | None = None,
+    ml: "MlRuntime | None" = None,
 ) -> None:
     engine = get_engine()
     while True:
         if not await lock_still_held(lock_conn):
             raise LockLost
         try:
-            result = await run_cycle(engine, rules, settings, adaptive=adaptive)
+            result = await run_cycle(engine, rules, settings, adaptive=adaptive, ml=ml)
             if result:
                 log.info("cycle: %s", result)
         except asyncio.CancelledError:
@@ -83,6 +88,23 @@ async def amain() -> int:
     else:
         log.info("adaptive detection OFF (ADAPTIVE_ENABLED=false)")
 
+    ml: MlRuntime | None = None
+    if settings.ml_enabled:
+        # Imported only now: with ML_ENABLED=false numpy/scikit-learn are never loaded.
+        from app.analyzer.ml.config import MlConfigError
+        from app.analyzer.ml.loader import load_runtime
+
+        try:
+            reserved = frozenset(r.key for r in rules) | frozenset(
+                d.key for d in (adaptive.detectors if adaptive else [])
+            )
+            ml = load_runtime(settings, reserved)
+        except MlConfigError as e:
+            log.error("refusing to start: %s", e)
+            return EXIT_BAD_RULES
+    else:
+        log.info("ML detection OFF (ML_ENABLED=false)")
+
     engine = get_engine()
     lock_conn = await acquire_singleton_lock(engine)
     if lock_conn is None:
@@ -92,7 +114,9 @@ async def amain() -> int:
     log.info(describe_startup(settings))
 
     tasks = [
-        asyncio.create_task(run_evaluator(rules, settings, lock_conn, adaptive), name="evaluator"),
+        asyncio.create_task(
+            run_evaluator(rules, settings, lock_conn, adaptive, ml), name="evaluator"
+        ),
         asyncio.create_task(run_notifier(engine, settings), name="notifier"),
         asyncio.create_task(stop.wait(), name="stop"),
     ]

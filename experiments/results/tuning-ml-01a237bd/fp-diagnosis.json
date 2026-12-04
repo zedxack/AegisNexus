@@ -1,0 +1,743 @@
+[
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "db-01",
+  "at": "2026-12-02 21:31:05.129816+00:00",
+  "scenario": "after db_disk_fill_slow",
+  "rel_inj_s": 747.396654,
+  "rel_inj_what": "end db_disk_fill_slow",
+  "rel_shift_s": null,
+  "cause": "load-restart",
+  "top": [
+   "net.rx_bps:std z=+5.2",
+   "net.tx_bps:std z=+5.9",
+   "net.tx_bps:slope z=-3.8"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 18:08:19.783205+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 62.734976,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": 62.734976,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:std z=+16.6",
+   "net.tx_bps:mean z=-15.5",
+   "net.tx_bps:slope z=-15.9"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 20:07:49.786309+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 47.329172,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": 47.329172,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:mean z=-14.2",
+   "net.tx_bps:std z=+19.1",
+   "net.tx_bps:slope z=-19.7"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 20:21:19.787478+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 257.050765,
+  "rel_inj_what": "end neg_shift_idle_file",
+  "rel_shift_s": 257.050765,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:slope z=+16.1",
+   "net.tx_bps:std z=+17.2",
+   "net.tx_bps:mean z=-27.6"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 22:11:49.784307+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 67.224127,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": 67.224127,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:mean z=-15.4",
+   "net.tx_bps:std z=+16.6",
+   "net.tx_bps:slope z=-16.6"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 18:08:04.770938+00:00",
+  "scenario": "neg_shift_busy_web",
+  "rel_inj_s": 138.422054,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 138.422054,
+  "cause": "profile-shift",
+  "top": [
+   "mem.percent:slope z=-3.2",
+   "net.tx_bps:slope z=-12.8",
+   "cpu.percent:std z=+2.2"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 18:18:04.766588+00:00",
+  "scenario": "after neg_shift_busy_web",
+  "rel_inj_s": 738.417704,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 738.417704,
+  "cause": "load-restart",
+  "top": [
+   "net.tx_bps:slope z=+9.6",
+   "net.rx_bps:std z=+12.0",
+   "net.tx_bps:std z=+14.9"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 20:07:49.767623+00:00",
+  "scenario": "neg_shift_busy_web",
+  "rel_inj_s": 137.815164,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 137.815164,
+  "cause": "profile-shift",
+  "top": [
+   "net.rx_bps:slope z=-8.4",
+   "net.tx_bps:std z=+23.9",
+   "net.tx_bps:mean z=-3.8"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 20:17:49.769534+00:00",
+  "scenario": "after neg_shift_busy_web",
+  "rel_inj_s": -734.399819,
+  "rel_inj_what": "start web_cpu_sustained",
+  "rel_shift_s": 737.817075,
+  "cause": "load-restart",
+  "top": [
+   "net.tx_bps:slope z=+13.6",
+   "net.rx_bps:std z=+10.8",
+   "net.tx_bps:std z=+24.7"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 22:11:34.768626+00:00",
+  "scenario": "after neg_normal_web",
+  "rel_inj_s": 533.60896,
+  "rel_inj_what": "end neg_normal_web",
+  "rel_shift_s": 2486.208461,
+  "cause": "load-restart",
+  "top": [
+   "net.rx_bps:slope z=-7.5",
+   "net.tx_bps:std z=+21.6",
+   "net.tx_bps:slope z=-12.5"
+  ]
+ },
+ {
+  "cfg": [
+   0.999,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 22:21:34.768756+00:00",
+  "scenario": "after neg_normal_web",
+  "rel_inj_s": 1133.60909,
+  "rel_inj_what": "end neg_normal_web",
+  "rel_shift_s": 3086.208591,
+  "cause": "load-restart",
+  "top": [
+   "mem.percent:slope z=+2.8",
+   "net.tx_bps:slope z=+15.4",
+   "net.tx_bps:mean z=-8.8"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "db-01",
+  "at": "2026-12-02 21:31:05.129816+00:00",
+  "scenario": "after db_disk_fill_slow",
+  "rel_inj_s": 747.396654,
+  "rel_inj_what": "end db_disk_fill_slow",
+  "rel_shift_s": null,
+  "cause": "load-restart",
+  "top": [
+   "net.rx_bps:std z=+5.2",
+   "net.tx_bps:std z=+5.9",
+   "net.tx_bps:slope z=-3.8"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "db-01",
+  "at": "2026-12-02 22:12:05.131892+00:00",
+  "scenario": "db_service_flap",
+  "rel_inj_s": 172.946794,
+  "rel_inj_what": "end db_service_flap",
+  "rel_shift_s": null,
+  "cause": "post-fault",
+  "top": [
+   "disk.write_bps:mean z=+1352144.8",
+   "mem.percent:mean z=+16.2",
+   "disk.write_bps:std z=+3824443.1"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 17:25:34.785332+00:00",
+  "scenario": "-",
+  "rel_inj_s": -2502.262897,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": -2502.262897,
+  "cause": "load-restart",
+  "top": [
+   "net.tx_bps:slope z=+7.4",
+   "mem.percent:mean z=+9.5",
+   "net.tx_bps:mean z=-5.6"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 18:07:19.784741+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 2.736512,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": 2.736512,
+  "cause": "profile-shift",
+  "top": [
+   "mem.percent:mean z=+10.2",
+   "cpu.percent:std z=+8.4",
+   "net.rx_bps:std z=+2.6"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 20:07:49.786309+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 47.329172,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": 47.329172,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:mean z=-14.2",
+   "net.tx_bps:std z=+19.1",
+   "net.tx_bps:slope z=-19.7"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 20:21:19.787478+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 257.050765,
+  "rel_inj_what": "end neg_shift_idle_file",
+  "rel_shift_s": 257.050765,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:slope z=+16.1",
+   "net.tx_bps:std z=+17.2",
+   "net.tx_bps:mean z=-27.6"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 22:11:49.784307+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 67.224127,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": 67.224127,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:mean z=-15.4",
+   "net.tx_bps:std z=+16.6",
+   "net.tx_bps:slope z=-16.6"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 22:21:19.786538+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 36.984533,
+  "rel_inj_what": "end neg_shift_idle_file",
+  "rel_shift_s": 36.984533,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:slope z=+9.8",
+   "net.tx_bps:mean z=-27.3",
+   "net.tx_bps:std z=+17.4"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 18:08:04.770938+00:00",
+  "scenario": "neg_shift_busy_web",
+  "rel_inj_s": 138.422054,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 138.422054,
+  "cause": "profile-shift",
+  "top": [
+   "mem.percent:slope z=-3.2",
+   "net.tx_bps:slope z=-12.8",
+   "cpu.percent:std z=+2.2"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 18:17:19.767462+00:00",
+  "scenario": "after neg_shift_busy_web",
+  "rel_inj_s": 693.418578,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 693.418578,
+  "cause": "load-restart",
+  "top": [
+   "net.tx_bps:slope z=+5.9",
+   "net.tx_bps:std z=+12.3",
+   "mem.percent:mean z=+18.3"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 19:53:04.769652+00:00",
+  "scenario": "after neg_normal_web",
+  "rel_inj_s": -146.89096,
+  "rel_inj_what": "start neg_shift_busy_web",
+  "rel_shift_s": -146.89096,
+  "cause": "load-restart",
+  "top": [
+   "net.tx_bps:slope z=-2.5",
+   "mem.percent:mean z=+17.8",
+   "cpu.percent:std z=+2.5"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 20:07:19.768300+00:00",
+  "scenario": "neg_shift_busy_web",
+  "rel_inj_s": 107.815841,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 107.815841,
+  "cause": "profile-shift",
+  "top": [
+   "net.rx_bps:slope z=-5.9",
+   "net.tx_bps:slope z=-9.0",
+   "net.tx_bps:mean z=-1.1"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 20:16:04.770696+00:00",
+  "scenario": "after neg_shift_busy_web",
+  "rel_inj_s": 632.818237,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 632.818237,
+  "cause": "load-restart",
+  "top": [
+   "net.tx_bps:std z=+9.7",
+   "net.tx_bps:slope z=-2.2",
+   "mem.percent:mean z=+20.1"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 22:11:34.768626+00:00",
+  "scenario": "after neg_normal_web",
+  "rel_inj_s": 533.60896,
+  "rel_inj_what": "end neg_normal_web",
+  "rel_shift_s": 2486.208461,
+  "cause": "load-restart",
+  "top": [
+   "net.rx_bps:slope z=-7.5",
+   "net.tx_bps:std z=+21.6",
+   "net.tx_bps:slope z=-12.5"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 22:17:34.766257+00:00",
+  "scenario": "after neg_normal_web",
+  "rel_inj_s": 893.606591,
+  "rel_inj_what": "end neg_normal_web",
+  "rel_shift_s": 2846.206092,
+  "cause": "load-restart",
+  "top": [
+   "net.tx_bps:slope z=+3.6",
+   "net.tx_bps:std z=+11.0",
+   "mem.percent:mean z=+20.5"
+  ]
+ },
+ {
+  "cfg": [
+   0.99,
+   30,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 22:20:04.771552+00:00",
+  "scenario": "after neg_normal_web",
+  "rel_inj_s": 1043.611886,
+  "rel_inj_what": "end neg_normal_web",
+  "rel_shift_s": 2996.211387,
+  "cause": "load-restart",
+  "top": [
+   "mem.percent:slope z=-3.2",
+   "net.tx_bps:slope z=-8.2",
+   "net.tx_bps:std z=+11.7"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 18:08:49.783621+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 92.735392,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": 92.735392,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:std z=+17.0",
+   "net.tx_bps:mean z=-24.1",
+   "net.tx_bps:slope z=-16.7"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 20:08:19.788276+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 77.331139,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": 77.331139,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:std z=+19.6",
+   "net.tx_bps:mean z=-24.3",
+   "net.tx_bps:slope z=-20.7"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 20:21:49.787636+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 287.050923,
+  "rel_inj_what": "end neg_shift_idle_file",
+  "rel_shift_s": 287.050923,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:slope z=+19.0",
+   "net.tx_bps:mean z=-15.9",
+   "net.tx_bps:std z=+17.8"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "file-01",
+  "at": "2026-12-02 22:12:19.784271+00:00",
+  "scenario": "neg_shift_idle_file",
+  "rel_inj_s": 97.224091,
+  "rel_inj_what": "start neg_shift_idle_file",
+  "rel_shift_s": 97.224091,
+  "cause": "profile-shift",
+  "top": [
+   "net.tx_bps:std z=+16.3",
+   "net.tx_bps:mean z=-24.7",
+   "net.tx_bps:slope z=-16.2"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 18:08:34.770265+00:00",
+  "scenario": "neg_shift_busy_web",
+  "rel_inj_s": 168.421381,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 168.421381,
+  "cause": "profile-shift",
+  "top": [
+   "mem.percent:slope z=-2.6",
+   "net.tx_bps:std z=+25.3",
+   "net.rx_bps:slope z=-8.8"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 18:18:04.766588+00:00",
+  "scenario": "after neg_shift_busy_web",
+  "rel_inj_s": 738.417704,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 738.417704,
+  "cause": "load-restart",
+  "top": [
+   "net.tx_bps:slope z=+9.6",
+   "net.rx_bps:std z=+12.0",
+   "net.tx_bps:std z=+14.9"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 18:55:34.766557+00:00",
+  "scenario": "web_cpu_sustained",
+  "rel_inj_s": 73.496367,
+  "rel_inj_what": "end web_cpu_sustained",
+  "rel_shift_s": 2988.417673,
+  "cause": "post-fault",
+  "top": [
+   "mem.percent:std z=+33.9",
+   "mem.percent:slope z=-17.5",
+   "mem.percent:mean z=+23.6"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 20:07:49.767623+00:00",
+  "scenario": "neg_shift_busy_web",
+  "rel_inj_s": 137.815164,
+  "rel_inj_what": "end neg_shift_busy_web",
+  "rel_shift_s": 137.815164,
+  "cause": "profile-shift",
+  "top": [
+   "net.rx_bps:slope z=-8.4",
+   "net.tx_bps:std z=+23.9",
+   "net.tx_bps:mean z=-3.8"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 20:18:19.769536+00:00",
+  "scenario": "after neg_shift_busy_web",
+  "rel_inj_s": -704.399817,
+  "rel_inj_what": "start web_cpu_sustained",
+  "rel_shift_s": 767.817077,
+  "cause": "load-restart",
+  "top": [
+   "net.tx_bps:slope z=+17.9",
+   "cpu.percent:std z=+2.6",
+   "net.tx_bps:std z=+27.8"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 20:39:19.766543+00:00",
+  "scenario": "web_cpu_sustained",
+  "rel_inj_s": 75.110722,
+  "rel_inj_what": "end web_cpu_sustained",
+  "rel_shift_s": 2027.814084,
+  "cause": "post-fault",
+  "top": [
+   "mem.percent:std z=+30.3",
+   "mem.percent:mean z=+23.2",
+   "mem.percent:slope z=-15.6"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 21:00:19.767710+00:00",
+  "scenario": "web_cpu_sustained",
+  "rel_inj_s": 72.784965,
+  "rel_inj_what": "end web_cpu_sustained",
+  "rel_shift_s": -1188.488156,
+  "cause": "post-fault",
+  "top": [
+   "mem.percent:std z=+34.5",
+   "mem.percent:slope z=-20.8",
+   "cpu.percent:std z=+5.2"
+  ]
+ },
+ {
+  "cfg": [
+   0.995,
+   60,
+   0
+  ],
+  "node": "web-01",
+  "at": "2026-12-02 22:12:04.768362+00:00",
+  "scenario": "after neg_normal_web",
+  "rel_inj_s": 563.608696,
+  "rel_inj_what": "end neg_normal_web",
+  "rel_shift_s": 2516.208197,
+  "cause": "load-restart",
+  "top": [
+   "net.rx_bps:slope z=-7.3",
+   "mem.percent:mean z=+19.6",
+   "net.tx_bps:slope z=-15.2"
+  ]
+ }
+]

@@ -1,0 +1,48 @@
+# ML detectors for the analyzer (ADR 0009, docs/decisions/0009-ml-detection.md). Only read when ML_ENABLED=true; an invalid
+# file then makes the analyzer refuse to start. Restart the analyzer after editing or after
+# `python -m app.analyzer.ml train|activate`.
+#
+# Alerts get detector='ml' (ml_anomaly) / 'forecast' (disk_forecast), the same dedup / hysteresis /
+# incident logic as static rules. SAFETY: like adaptive alerts they may trigger ONLY read-only
+# playbooks (diagnostics.collect, L1): a statistical alert can be a false positive and must never
+# cause kill/cleanup/restart (responder.playbooks.STATISTICAL_DETECTORS contains `ml`, `forecast`).
+#
+# message_uz placeholders: {server} {label} {value} {threshold} {baseline} {slope} {eta_min} {top} {for_seconds}
+#   ml_anomaly:    value = anomaly score (0..1, higher = more unusual), threshold = model threshold,
+#                  top = the features that make the window unusual ("cpu.percent:mean 62 (norm. 18)")
+#   disk_forecast: value = predicted seconds to the limit, threshold = horizon, baseline = current
+#                  used % (Theil-Sen fit), slope = %/hour, eta_min = minutes to the limit
+#
+# PROVISIONAL (Stage 9, phase 1): the values below are defaults chosen BEFORE any tuning; phase 2
+# tunes them on experiments/plans/tuning.yml + the soak data and freezes them before holdout.yml
+# is run (never tune on baseline.yml / holdout.yml).
+ml:
+  anomaly:
+    key: ml_anomaly
+    severity: warning
+    window_seconds: 120 # 8 samples at 15 s; also stored in the model manifest
+    min_rows: 6
+    for_seconds: 120
+    clear_for_seconds: 60
+    # threshold_override: 0.62   # default: the per-node threshold in the model manifest
+    threshold_quantile: 0.999
+    quiet_after_seconds: 0
+    explain_top: 3
+    message_uz: "Nomuvofiq xatti-harakat (ML) — {server}: anomaliya bali {value:.2f} (chegara {threshold:.2f}); asosiy omillar: {top}"
+
+  forecast:
+    key: disk_forecast
+    severity: warning
+    metric: disk.used_percent
+    window_seconds: 600
+    min_points: 20
+    # Testbed: "full" = 95 %, the level the holdout fill scenarios stop at and the static
+    # disk_crit threshold. Production: 100.
+    limit_percent: 95
+    horizon_seconds: 3600
+    min_slope_pph: 1.0
+    min_used_percent: 20
+    min_positive_fraction: 0.7
+    for_seconds: 60
+    clear_for_seconds: 60
+    message_uz: "Disk {label} taxminan {eta_min:.0f} daqiqada to'ladi (hozir {baseline:.0f}%, o'sish {slope:.1f}%/soat)"

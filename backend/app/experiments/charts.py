@@ -25,6 +25,10 @@ METRIC_FOR = {
     "mem-leak": ("mem.percent", ""),
     "disk": ("disk.used_percent", "/data"),
     "disk-trend": ("disk.used_percent", "/data"),
+    "cpu-mem": ("cpu.percent", ""),
+    "mem-sawtooth": ("mem.percent", ""),
+    "disk-io": ("disk.write_bps", ""),
+    "net-burst": ("net.tx_bps", "eth0"),
 }
 SERVICE_LABEL = {"web-01": "nginx", "db-01": "postgres", "file-01": "httpd"}
 

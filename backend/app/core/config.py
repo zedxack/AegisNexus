@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     adaptive_enabled: bool = True
     # History read to warm a series up when it has no stored state (analyzer start / new series).
     adaptive_backfill_seconds: float = 7200
+    # ML detection (ADR 0009). OFF by default: the analyzer then never imports numpy/scikit-learn.
+    ml_enabled: bool = False
+    ml_file: Path = _ENV_FILE.parent / "deploy" / "rules" / "ml.yml"
+    ml_model_dir: Path = _ENV_FILE.parent / "deploy" / "ml"
+    ml_model_version: str | None = None  # pin a version; None = the CURRENT pointer
     # Max distance between consecutive samples inside one run, and max age of the newest sample.
     # Agents report every 15 s, so 40 s tolerates one lost/late sample but not two.
     sample_gap_seconds: float = 40
@@ -57,7 +62,7 @@ class Settings(BaseSettings):
     notify_poll_seconds: float = 5
     notify_http_timeout_seconds: float = 10
 
-    @field_validator("telegram_bot_token", "telegram_chat_id", mode="before")
+    @field_validator("telegram_bot_token", "telegram_chat_id", "ml_model_version", mode="before")
     @classmethod
     def _blank_is_unset(cls, v: object) -> object:
         return None if isinstance(v, str) and not v.strip() else v

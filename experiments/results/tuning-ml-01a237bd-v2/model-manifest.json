@@ -1,0 +1,176 @@
+{
+  "version": "20261203T002205Z-f4485237",
+  "created_at": "2026-12-03T00:22:05.544065Z",
+  "feature_spec": "v2",
+  "feature_names": [
+    "cpu.percent:dmean",
+    "cpu.percent:std",
+    "cpu.percent:slope",
+    "mem.percent:dmean",
+    "mem.percent:std",
+    "mem.percent:slope",
+    "disk.read_bps:dmean",
+    "disk.read_bps:std",
+    "disk.read_bps:slope",
+    "disk.write_bps:dmean",
+    "disk.write_bps:std",
+    "disk.write_bps:slope",
+    "net.rx_bps:dmean",
+    "net.rx_bps:std",
+    "net.rx_bps:slope",
+    "net.tx_bps:dmean",
+    "net.tx_bps:std",
+    "net.tx_bps:slope"
+  ],
+  "window_seconds": 120.0,
+  "min_rows": 6,
+  "max_gap": 40.0,
+  "params": {
+    "n_estimators": 200,
+    "max_samples": 256,
+    "contamination": "auto",
+    "threshold_quantile": 0.995,
+    "val_fraction": 0.2,
+    "seed": 20260101
+  },
+  "sklearn_version": "1.9.1",
+  "numpy_version": "2.5.5",
+  "sources": [
+    {
+      "run_id": "01a233f8-3f75-7331-a9d9-36b349becc19",
+      "plan": "soak",
+      "scenario": "soak_file",
+      "from": "2026-12-01T23:41:13.434282+00:00",
+      "to": "2026-12-02T00:46:49.121190+00:00",
+      "python": "3.12.16"
+    },
+    {
+      "run_id": "01a233f8-3f75-7331-a9d9-36b349becc19",
+      "plan": "soak",
+      "scenario": "soak_db",
+      "from": "2026-12-02T00:47:49.497882+00:00",
+      "to": "2026-12-02T01:56:49.716733+00:00",
+      "python": "3.12.16"
+    },
+    {
+      "run_id": "01a233f8-3f75-7331-a9d9-36b349becc19",
+      "plan": "soak",
+      "scenario": "soak_web",
+      "from": "2026-12-02T01:57:50.093352+00:00",
+      "to": "2026-12-02T03:06:50.427833+00:00",
+      "python": "3.12.16"
+    },
+    {
+      "run_id": "01a233f8-3f75-7331-a9d9-36b349becc19",
+      "plan": "soak",
+      "scenario": "soak_file",
+      "from": "2026-12-02T03:07:51.011087+00:00",
+      "to": "2026-12-02T04:16:51.906813+00:00",
+      "python": "3.12.16"
+    },
+    {
+      "run_id": "01a235f7-d4e4-79b5-a4e8-c04708aafd6e",
+      "plan": "soak",
+      "scenario": "mlsoak_db_normal_a",
+      "from": "2026-12-02T08:56:37.645392+00:00",
+      "to": "2026-12-02T09:15:07+00:00",
+      "python": "3.12.16"
+    },
+    {
+      "run_id": "01a235f7-d4e4-79b5-a4e8-c04708aafd6e",
+      "plan": "soak",
+      "scenario": "mlsoak_db_normal_a",
+      "from": "2026-12-02T09:18:16+00:00",
+      "to": "2026-12-02T09:25:38.053571+00:00",
+      "python": "3.12.16"
+    },
+    {
+      "run_id": "01a235f7-d4e4-79b5-a4e8-c04708aafd6e",
+      "plan": "soak",
+      "scenario": "mlsoak_web_normal_a",
+      "from": "2026-12-02T09:26:38.946608+00:00",
+      "to": "2026-12-02T09:55:40.139868+00:00",
+      "python": "3.12.16"
+    },
+    {
+      "run_id": "01a235f7-d4e4-79b5-a4e8-c04708aafd6e",
+      "plan": "soak",
+      "scenario": "mlsoak_file_normal_a",
+      "from": "2026-12-02T09:56:41.047731+00:00",
+      "to": "2026-12-02T10:25:41.444667+00:00",
+      "python": "3.12.16"
+    },
+    {
+      "run_id": "01a235f7-d4e4-79b5-a4e8-c04708aafd6e",
+      "plan": "soak",
+      "scenario": "mlsoak_web_busy_a",
+      "from": "2026-12-02T10:26:41.938113+00:00",
+      "to": "2026-12-02T10:55:42.234729+00:00",
+      "python": "3.12.16"
+    },
+    {
+      "run_id": "01a235f7-d4e4-79b5-a4e8-c04708aafd6e",
+      "plan": "soak",
+      "scenario": "mlsoak_db_normal_b",
+      "from": "2026-12-02T10:56:42.634887+00:00",
+      "to": "2026-12-02T11:25:43.146406+00:00",
+      "python": "3.12.16"
+    }
+  ],
+  "nodes": {
+    "db-01": {
+      "file": "db-01.joblib",
+      "sha256": "5060a1ec051a5aef12c7c233c01cecaaa1fe5b5062c1164ef6bf600e8399f6e7",
+      "n_train": 1160,
+      "n_val": 291,
+      "threshold": 0.6918922685130108,
+      "score_quantiles": {
+        "0.5": 0.542950061282892,
+        "0.9": 0.6399621758895465,
+        "0.99": 0.6857309420371841,
+        "0.995": 0.6918922685130108,
+        "0.999": 0.6921194744964042
+      },
+      "val_exceed_rate": 0.006872852233676976,
+      "train_from": "2026-12-01T23:58:33.403323Z",
+      "val_from": "2026-12-02T10:07:02.966049Z",
+      "train_to": "2026-12-02T11:25:32.967363Z"
+    },
+    "file-01": {
+      "file": "file-01.joblib",
+      "sha256": "89c2f0ed49bac4def67f3d85a44adbe9f195fed0ce0602459392d79814e52893",
+      "n_train": 1160,
+      "n_val": 291,
+      "threshold": 0.6433127055234346,
+      "score_quantiles": {
+        "0.5": 0.47753955098064105,
+        "0.9": 0.5907014733696282,
+        "0.99": 0.6375538342506248,
+        "0.995": 0.6433127055234346,
+        "0.999": 0.6570237430466136
+      },
+      "val_exceed_rate": 0.006872852233676976,
+      "train_from": "2026-12-01T23:58:16.283022Z",
+      "val_from": "2026-12-02T10:07:02.138679Z",
+      "train_to": "2026-12-02T11:25:32.138865Z"
+    },
+    "web-01": {
+      "file": "web-01.joblib",
+      "sha256": "407666dc228f0ed963ccab8854b9b7ab07047aff77a0dc2a1de4baa992cd3bef",
+      "n_train": 1159,
+      "n_val": 291,
+      "threshold": 0.5874710513266468,
+      "score_quantiles": {
+        "0.5": 0.4730872324613139,
+        "0.9": 0.5388168568578044,
+        "0.99": 0.5859318359991527,
+        "0.995": 0.5874710513266468,
+        "0.999": 0.5903665110075416
+      },
+      "val_exceed_rate": 0.006872852233676976,
+      "train_from": "2026-12-01T23:58:31.492982Z",
+      "val_from": "2026-12-02T10:07:02.147361Z",
+      "train_to": "2026-12-02T11:25:32.146907Z"
+    }
+  }
+}

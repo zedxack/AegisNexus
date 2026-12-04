@@ -70,11 +70,17 @@ services:
       # Adaptive detectors (ADR 0008). ADAPTIVE_ENABLED=false => static rules only.
       ADAPTIVE_FILE: /etc/aegis/rules/adaptive.yml
       ADAPTIVE_ENABLED: ${ADAPTIVE_ENABLED:-true}
+      # ML detectors (ADR 0009): off by default. Models: python -m app.analyzer.ml train (host).
+      ML_ENABLED: ${ML_ENABLED:-false}
+      ML_FILE: /etc/aegis/rules/ml.yml
+      ML_MODEL_DIR: /var/lib/aegis/ml
+      ML_MODEL_VERSION: ${ML_MODEL_VERSION:-}
       # Empty/unset => notifications are marked `disabled` (analyzer still runs).
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
     volumes:
       - ./rules:/etc/aegis/rules:ro
+      - ./ml:/var/lib/aegis/ml:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
