@@ -37,13 +37,18 @@ export interface Pending { id: string; incident_id: string; playbook_key: string
 export async function waitPending(page: Page, playbook: string, timeoutMs = 9 * 60_000): Promise<Pending> {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
-    const r = await page.request.get("/api/v1/actions?status=pending_approval");
-    if (r.ok()) {
+    // poll below uvicorn's 5 s keep-alive: at exactly 5 s the server may close the idle socket as it is reused
+    // (ECONNRESET, seen 2026-12-04 19:26); a transient network error is retried, an HTTP error is not hidden
+    const r = await page.request.get("/api/v1/actions?status=pending_approval").catch((e: unknown) => {
+      if (e instanceof Error && /ECONNRESET|socket hang up/.test(e.message)) return null;
+      throw e;
+    });
+    if (r?.ok()) {
       const rows = (await r.json()) as (Pending & { phase: string })[];
       const hit = rows.find((a) => a.playbook_key === playbook && a.phase === "approval" && a.incident_id);
       if (hit) return hit;
     }
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(3000);
   }
   throw new Error(`no pending ${playbook} action within ${timeoutMs / 1000}s (is the fault running?)`);
 }
