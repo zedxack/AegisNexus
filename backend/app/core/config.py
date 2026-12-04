@@ -100,6 +100,8 @@ class Settings(BaseSettings):
     sse_poll_seconds: float = 2
     sse_heartbeat_seconds: float = 15
     watch_only_seconds: int = 1800  # "watch only" pauses auto-actions for this long
+    # Built dashboard (Stage 10b). Absent in plain dev/test runs: then only /api/v1 is served.
+    static_dir: Path = Path("/app/static")
     experiments_results_dir: Path = _ENV_FILE.parent / "experiments" / "results"
 
     postgres_host: str = "localhost"

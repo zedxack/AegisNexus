@@ -21,7 +21,7 @@ services:
 
   # One-shot: applies Alembic migrations, then exits 0.
   migrate:
-    build: ../backend
+    build: { context: .., dockerfile: backend/Dockerfile }
     image: aegisnexus-backend
     command: ["alembic", "upgrade", "head"]
     environment:
