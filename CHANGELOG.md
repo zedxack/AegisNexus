@@ -7,6 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Fixed
+- Tests: `test_poller_end_to_end_with_getupdates_long_polling` cancelled the poller as soon as the action was `running`, which
+  could be before the poller's confirming `getUpdates(offset=2)`; it failed once in a full run (0/8 in isolation). It now waits
+  for both effects.
 - Experiments: the `disk` fault was invisible to the injector's own `pgrep -f aegis-fault` check (the shell
   `exec`s the last command of `sh -c`, losing the marker comment), so every `web_disk_full` injection was rejected.
   The marker is now an argv element of a long-lived python holder; regression test reproduces the race.
@@ -17,6 +20,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 10a (auth + dashboard API, ADR 0010): users with roles viewer/operator/admin (argon2id, server-side sessions in an
+  `HttpOnly; SameSite=Strict` cookie, per-session CSRF token + `Origin` check, login rate limit counted from `audit_logs`);
+  CLI `users add|list|set-role|disable`; read API (`/overview`, `/servers`, `/servers/{h}/series` with the adaptive
+  expected band and Theil-Sen disk ETA, `/incidents` with timeline, `/actions`, `/playbooks`, `/protections`, `/experiments`);
+  write API `POST /actions/{id}/approve|reject|watch` (operator+, through the SAME `decide()` as Telegram/CLI) and
+  `PUT /autoremediation` (admin); SSE `GET /stream`. Every login and state change is audited (user + IP). Migration `0008`
+  (`user_sessions`, `runtime_settings`, `incidents.watch_until`, `audit_logs(action, ts)` index).
+  Kill switch is now `env AND db` (the env can never be overridden from the web); "watch only" pauses auto-actions for a
+  server's open incident for 30 min (`skipped: watch_only`). The web can switch auto-remediation off any time but is refused
+  (409, audited as `autoremediation.set_refused`) when the env says false. Migration `0009`: `updated_at` on `alerts`/`actions` +
+  a trigger on incidents/alerts/actions, so the SSE stream sees EVERY raw-SQL writer (incl. `dry_run -> approval`). Design reference copied to `docs/design/`. Docs: `docs/api.md`,
+  thesis 10. No frontend yet (10b). 80 new tests (real DB; role matrix, CSRF, rate limit, Telegram parity, SSE over real HTTP).
 - Stage 9 phase 2b (live holdout): one live `holdout.yml` run (REPEAT=5, detection, frozen v1/ML params, 40/40, 11.7 h) and
   `python -m app.experiments holdout-report RUN` (arms A/B/C by filtering one run's alerts by detector, Wilson / bootstrap
   median / McNemar exact / exact Poisson FP per hour from the negatives, forecast lead time + ETA error, post-hoc ML score replay).
