@@ -1,4 +1,4 @@
-"""Operator CLI (no user auth/API yet):
+"""Operator CLI:
 
     uv run python -m app.cli servers add --hostname web-01 --role web [--display-name ..]
     uv run python -m app.cli servers list
@@ -25,11 +25,17 @@
     uv run python -m app.cli detectors show [--detector KEY] [--hostname H]    (adaptive baselines)
     uv run python -m app.cli detectors rebuild [--hours H] [--detector KEY]   (stop analyzer)
 
+    uv run python -m app.cli users add --username U --role viewer|operator|admin [--password-stdin]
+    uv run python -m app.cli users list
+    uv run python -m app.cli users set-role --username U --role R
+    uv run python -m app.cli users disable --username U           (also ends its sessions)
+
 Tokens are printed once; only their SHA-256 hash is stored. Every change writes audit_logs.
 """
 
 import argparse
 import asyncio
+import getpass
 import json
 import secrets
 import sys
@@ -41,12 +47,15 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.analyzer.messages import fmt_duration, short_id
 from app.api.v1.ingest import hash_token
+from app.auth.passwords import hash_password
+from app.auth.sessions import delete_user_sessions
 from app.core.config import get_settings
 from app.db.session import dispose_engine, get_engine
 from app.models.action import ACTION_STATUSES
 from app.models.alert import ALERT_STATES
 from app.models.command import COMMAND_STATUSES
 from app.models.incident import INCIDENT_STATUSES
+from app.models.user import USER_ROLES
 from app.responder.approvals import decide
 from app.responder.playbooks import Playbook
 from app.services.command_types import REGISTRY, CommandValidationError
@@ -739,6 +748,116 @@ async def cmd_detectors_rebuild(args: argparse.Namespace) -> int:
     return 0
 
 
+# ------------------------------------------------------------------------------------ users
+
+
+async def _audit_user(
+    conn: AsyncConnection, action: str, user_id: object, details: dict[str, object]
+) -> None:
+    await conn.execute(
+        text(
+            "INSERT INTO audit_logs (actor_type, actor_id, action, entity_type, entity_id, "
+            "details) VALUES ('system', 'cli', :a, 'user', :id, CAST(:d AS jsonb))"
+        ),
+        {"a": action, "id": str(user_id), "d": json.dumps(details)},
+    )
+
+
+def _read_password(args: argparse.Namespace) -> str | None:
+    """--password-stdin (scripts) or a hidden prompt asked twice. The password is never an argv
+    value (it would show in `ps` and shell history)."""
+    min_len = get_settings().min_password_length
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\n")
+    else:
+        password = getpass.getpass("Password: ")
+        if getpass.getpass("Repeat: ") != password:
+            print("error: passwords do not match", file=sys.stderr)
+            return None
+    if len(password) < min_len:
+        print(f"error: password must be at least {min_len} characters", file=sys.stderr)
+        return None
+    return password
+
+
+async def cmd_users_add(args: argparse.Namespace) -> int:
+    username = args.username.strip().lower()
+    if not username:
+        print("error: empty username", file=sys.stderr)
+        return EXIT_INVALID
+    password = _read_password(args)
+    if password is None:
+        return EXIT_INVALID
+    async with get_engine().begin() as conn:
+        if await conn.scalar(text("SELECT 1 FROM users WHERE username = :u"), {"u": username}):
+            print(f"error: user {username!r} already exists", file=sys.stderr)
+            return EXIT_EXISTS
+        uid = await conn.scalar(
+            text(
+                "INSERT INTO users (username, password_hash, role) VALUES (:u, :h, :r) RETURNING id"
+            ),
+            {"u": username, "h": hash_password(password), "r": args.role},
+        )
+        await _audit_user(conn, "user.created", uid, {"username": username, "role": args.role})
+    print(f"user created: {username} ({args.role})")
+    return 0
+
+
+async def cmd_users_list(_: argparse.Namespace) -> int:
+    async with get_engine().connect() as conn:
+        rows = await conn.execute(
+            text("SELECT username, role, is_active, created_at FROM users ORDER BY username")
+        )
+        print(f"{'USERNAME':<24} {'ROLE':<9} {'ACTIVE':<7} CREATED (UTC)")
+        for r in rows:
+            print(
+                f"{r.username:<24} {r.role:<9} {'yes' if r.is_active else 'no':<7} "
+                f"{_ts(r.created_at)}"
+            )
+    return 0
+
+
+async def cmd_users_set_role(args: argparse.Namespace) -> int:
+    username = args.username.strip().lower()
+    async with get_engine().begin() as conn:
+        row = (
+            await conn.execute(
+                text("SELECT id, role FROM users WHERE username = :u FOR UPDATE"), {"u": username}
+            )
+        ).first()
+        if row is None:
+            print(f"error: no user {username!r}", file=sys.stderr)
+            return EXIT_NOT_FOUND
+        await conn.execute(
+            text("UPDATE users SET role = :r WHERE id = :i"), {"r": args.role, "i": row.id}
+        )
+        await _audit_user(
+            conn, "user.role_changed", row.id,
+            {"username": username, "from": row.role, "to": args.role},
+        )  # fmt: skip
+    print(f"{username}: {row.role} -> {args.role} (effective on the next request)")
+    return 0
+
+
+async def cmd_users_disable(args: argparse.Namespace) -> int:
+    username = args.username.strip().lower()
+    async with get_engine().begin() as conn:
+        row = (
+            await conn.execute(
+                text("SELECT id FROM users WHERE username = :u FOR UPDATE"), {"u": username}
+            )
+        ).first()
+        if row is None:
+            print(f"error: no user {username!r}", file=sys.stderr)
+            return EXIT_NOT_FOUND
+        await conn.execute(text("UPDATE users SET is_active = false WHERE id = :i"), {"i": row.id})
+        ended = await delete_user_sessions(conn, row.id)
+        await _audit_user(conn, "user.disabled", row.id,
+                          {"username": username, "sessions_ended": ended})  # fmt: skip
+    print(f"user disabled: {username} ({ended} session(s) ended)")
+    return 0
+
+
 def _print_token(args: argparse.Namespace, headline: str, token: str) -> None:
     if args.quiet:
         print(token)
@@ -844,6 +963,21 @@ def build_parser() -> argparse.ArgumentParser:
     dr.add_argument("--hours", type=float, default=24.0)
     dr.add_argument("--detector")
     dr.set_defaults(fn=cmd_detectors_rebuild)
+
+    users = top.add_parser("users").add_subparsers(dest="command", required=True)
+    ua = users.add_parser("add", help="create a dashboard user (the first admin is made here)")
+    ua.add_argument("--username", required=True)
+    ua.add_argument("--role", required=True, choices=USER_ROLES)
+    ua.add_argument("--password-stdin", action="store_true", help="read the password from stdin")
+    ua.set_defaults(fn=cmd_users_add)
+    users.add_parser("list").set_defaults(fn=cmd_users_list)
+    usr = users.add_parser("set-role")
+    usr.add_argument("--username", required=True)
+    usr.add_argument("--role", required=True, choices=USER_ROLES)
+    usr.set_defaults(fn=cmd_users_set_role)
+    ud = users.add_parser("disable")
+    ud.add_argument("--username", required=True)
+    ud.set_defaults(fn=cmd_users_disable)
     return parser
 
 
