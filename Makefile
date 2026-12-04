@@ -126,6 +126,6 @@ frontend-build: frontend/node_modules
 frontend-audit: frontend/node_modules
 	$(NODE_RUN) $(NODE_IMAGE) npm audit --audit-level=high
 
-# Real-stack browser test + screenshots (needs make up + make testbed-up; ~10-15 min).
+# Real-stack browser test + screenshots (needs make up + make testbed-up; ~15-25 min).
 frontend-e2e: frontend/node_modules
 	./scripts/e2e-frontend.sh

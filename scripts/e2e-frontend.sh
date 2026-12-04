@@ -13,7 +13,7 @@
 # Screenshots of every screen land in docs/thesis/10-dashboard/ (SHOTS=0 to skip).
 # PHASES="desktop phone" (default) or one of them, e.g. PHASES=phone to repeat only the phone flow.
 # Needs: `make up` (image built with the frontend), `make testbed-up`, `make frontend-install`.
-# Takes ~10-15 min. The kill_* playbooks allow 2 runs/hour and a 10 min cooldown: wait between runs.
+# Takes ~15-25 min (tests ~5 min + draining). The kill_* playbooks allow 2 runs/hour and a 10 min cooldown: wait between runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -69,6 +69,17 @@ forget_user() {
 
 run_sql() { printf "%s\n" "$1" | db_sql; }
 SRV="(SELECT id FROM servers WHERE hostname = '$NODE')"
+
+wait_steps() {
+  # An action approved in the browser must run against the fault the operator saw: stopping the
+  # fault first makes the agent refuse it ("target changed", 2026-12-04 08:06). Max 120 s.
+  local _
+  for _ in $(seq 24); do
+    [[ $(run_sql "SELECT count(*) FROM actions WHERE server_id = $SRV AND requested_at >= '$started_db' AND (status = 'approved' OR (status = 'running' AND phase = 'steps'));") == 0 ]] && return 0
+    sleep 5
+  done
+  log "WARNING: an approved action is still executing after 120 s"
+}
 
 drain() {
   # Nothing the run caused may reach the real Telegram chat. So while analyzer + responder still run
@@ -143,12 +154,14 @@ if [[ " $PHASES " == *" desktop "* ]]; then
   log "fault 1: web-01 mem (-> mem_high -> kill_mem_hog L3)"
   start_fault mem
   run_pw desktop
+  wait_steps
   stop_fault
 fi
 if [[ " $PHASES " == *" phone "* ]]; then
   log "fault 2: web-01 cpu (-> cpu_high -> kill_cpu_hog L3)"
   start_fault cpu
   run_pw phone
+  wait_steps
   stop_fault
 fi
 log "e2e passed"
