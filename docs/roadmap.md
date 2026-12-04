@@ -12,7 +12,7 @@
 | **Stage 7** (joriy) | Baholash freymvorki: eksperiment runner, ground truth, MTTD/MTTR, precision/recall — baseline (statik qoidalar) |
 | **Stage 8** | Adaptiv aniqlash: EWMA / 3σ, kunlik mavsumiylik |
 | **Stage 9** | ML: Isolation Forest, disk to'lish prognozi |
-| **Stage 10** | Autentifikatsiya + REST API (10a, ADR 0010) + web dashboard (10b) |
+| **Stage 10** | Autentifikatsiya + REST API (10a, ADR 0010) + web dashboard (10b: React, `frontend/`) |
 | **Stage 11** | Lokal LLM tushuntirishlari (o'zbekcha) + playbook o'rganish |
 | **Stage 12** | Mustahkamlash (HTTPS, non-root, backup) + yakuniy eksperimentlar + himoya demosi |
 

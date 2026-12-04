@@ -50,3 +50,16 @@ Har kirish, chiqish va har yozish `audit_logs` ga (`actor_type='user'`, IP bilan
 ## Sozlamalar (env)
 `SESSION_TTL_SECONDS` (43200), `SESSION_COOKIE_SECURE` (false), `LOGIN_MAX_FAILURES_PER_USER` (5), `LOGIN_MAX_FAILURES_PER_IP` (20),
 `LOGIN_WINDOW_SECONDS` (300), `MIN_PASSWORD_LENGTH` (12), `ALLOWED_ORIGINS` (bo'sh), `SSE_POLL_SECONDS` (2), `WATCH_ONLY_SECONDS` (1800).
+
+## Dashboard (Stage 10b)
+Backend imiji ichida (`backend/Dockerfile`, multi-stage: `node:24-alpine` da `npm ci && vite build`, natija `/app/static`).
+FastAPI uni `/` da beradi (`app/web.py`): mijoz yo'llari (`/incidents/...`) uchun `index.html` (`Cache-Control: no-cache`),
+`/assets/*` (xesh nomli, `immutable`), yo'q fayl va noma'lum `/api/...` — 404 (SPA emas). Har javobda qat'iy CSP
+(`default-src 'self'`, `'unsafe-inline'` yo'q, `frame-ancestors 'none'`), `nosniff`, `no-referrer`. Shriftlar `@fontsource`
+(woff2 `dist` ichida) — internetsiz ishlaydi. Build bo'lmasa (dev/test) faqat `/api/v1` ishlaydi.
+
+Frontend faqat shu API'dan foydalanadi: sessiya cookie (sahifa uni ko'rmaydi), CSRF token xotirada (`/auth/me` yoki login
+javobidan), har POST/PUT da `X-CSRF-Token`. Jonli yangilanish: `EventSource('/api/v1/stream')` → TanStack Query
+invalidatsiyasi (ma'lumot har doim oddiy o'qish API'sidan qayta olinadi); metrikalar 15 s da so'raladi. Tasdiq/rad/kuzatish
+tugmalari faqat `operator+` ga ko'rsatiladi, kill switch faqat `admin` ga (env `false` bo'lsa — qulflangan, sababi yoziladi);
+server baribir 403/409 bilan tekshiradi. Dev: `make frontend-dev` (Vite `/api` ni `127.0.0.1:8000` ga proksi qiladi, bitta origin).

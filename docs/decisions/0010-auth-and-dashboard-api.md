@@ -119,7 +119,7 @@ Dashboard ham shu originda (10b) xizmat qilinadi → CORS yo'q, cookie `SameSite
 (SSH tunnel yoki TLS-proksi) — joylashtirish masalasi, ushbu bosqich doirasida emas; proksi ortida
 `SESSION_COOKIE_SECURE=true` qo'yiladi. Testbed agentlari backend'ga docker tarmog'i orqali ulanadi — o'zgarmagan.
 
-## 10. Frontend stek taklifi (10b, hali yozilmaydi)
+## 10. Frontend stek (10b — amalga oshirildi, quyida 10.1)
 React 19 + Vite + TypeScript; chart'lar — qo'lda SVG (dizayn allaqachon SVG: polyline/polygon) yoki yengil
 kutubxona; holat — TanStack Query + SSE invalidatsiyasi. **Docker multi-stage**: `node:*-alpine` bosqichida
 `npm ci && vite build`, natija (`dist/`) backend imijiga `/app/static` ga ko'chiriladi va FastAPI uni `/`
@@ -130,6 +130,25 @@ dizayn fayllaridagi Google Fonts `<link>` **olib tashlanadi**: dashboard interne
 bilan tasdiqlash. Til: Uzbek (Lotin), dizayndagi matnlar bilan bir xil. Eslatma: dizayn fayllari
 `./support.js` (dizayn vositasining ish vaqti) ga bog'liq — u repoda yo'q va frontendga **kirmaydi**; ular faqat
 vizual spetsifikatsiya.
+
+
+### 10.1. 10b: amalga oshirilgan va taklifdan farqlar
+* Stek taklifdagidek: React 19, Vite, TypeScript (strict), TanStack Query + SSE invalidatsiyasi, React Router, qo'lda SVG
+  grafiklar (kutubxona yo'q), `@fontsource` (Inter, JetBrains Mono, Space Grotesk; faqat kerakli og'irlik/subset).
+* **Build konteksti = repo ildizi** (`deploy/docker-compose.yml`: `context: .., dockerfile: backend/Dockerfile`), chunki imij
+  `frontend/` ni ham quradi; ruxsat ro'yxati `backend/Dockerfile.dockerignore` da (testbed build'iga ta'sir qilmaydi).
+* **CSP taklifdan qat'iyroq**: `style-src 'self'` (`'unsafe-inline'` yo'q) — React `style` ni CSSOM orqali qo'yadi; e2e har
+  sahifada konsolda CSP xatosi yo'qligini tekshiradi.
+* **Barcha matnlar bitta modulda** (`frontend/src/strings.ts`), keyingi i18n uchun tayyor.
+* **"Nima bo'lyapti?"** — deterministik shablon (`src/lib/explain.ts`), "Avtomatik xulosa · sun'iy intellekt emas" deb
+  belgilangan (LLM — Stage 11). Kutilgan qiymat/σ faqat hodisa ochiq paytda (joriy baza); hal bo'lgan hodisa faqat alert
+  paytidagi faktlar (kuzatilgan qiymat, detektor chegarasi, davomiylik) bilan tasvirlanadi — bugungi bazani eski qiymatga
+  solishtirish noto'g'ri bo'lardi.
+* Dizayndagi "4 ta amal turi" o'rniga `backend_command_types` uzunligi; "Kutilgan uzilish 4–6 s" va "Xato signal/soat"
+  KPI API'da yo'q — ko'rsatilmaydi (soxta raqam yo'q). Dizayndagi "Audit jurnali" menyusi uchun endpoint yo'q — qo'shilmadi.
+* E2E faqat haqiqiy stekka qarshi (`scripts/e2e-frontend.sh`): haqiqiy nosozlik → haqiqiy L3 tasdiq so'rovi. Telegram e2e
+  vaqtida o'chiriladi (`deploy/docker-compose.e2e.yml`), oxirida tiklanadi. Tasdiqlagan test foydalanuvchisi **o'chirilmaydi,
+  balki `disable` qilinadi**: `actions.approved_by` FK kim tasdiqlaganini saqlaydi (audit izini buzmaslik uchun).
 
 ## 11. Rad etilgan / keyinga qoldirilgan
 * OAuth/SSO, 2FA, parol tiklash — bitta-foydalanuvchili diplom tizimi uchun ortiqcha (Suggestions).

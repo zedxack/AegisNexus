@@ -20,6 +20,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 10b (dashboard frontend, ADR 0010 s.10/10.1): `frontend/` — React 19 + Vite + TypeScript (strict), TanStack Query
+  with SSE invalidation, hand-written SVG charts, self-hosted fonts (`@fontsource`, works offline), all UI text in
+  `src/strings.ts` (Uzbek). Screens: login, overview (KPIs from committed experiments, server cards with sparklines, the
+  focused series with the adaptive band labelled "joriy baza bo'yicha", fleet disk forecast), server detail (metric/range
+  picker, anomaly markers, Theil–Sen ETA), incidents + incident detail (deterministic "Avtomatik xulosa" — not AI, real
+  diagnostics from the agent, audit timeline, approve / watch / reject offered to operator+ only, CSRF), actions + action detail,
+  playbooks (read-only), protections (kill switch: admin only, locked with the reason when the env forces it off),
+  experiments (summary.md rendered without HTML). Phone layout follows `docs/design/Mobile.dc.html` at 390 px.
+  Backend: `app/web.py` serves `dist/` at `/` (SPA fallback, hashed assets immutable, unknown `/api/*` stays a JSON 404,
+  strict CSP without `'unsafe-inline'`); the image is multi-stage (Node only in the build stage; build context = repo root).
+  `make frontend-*` (Node in a container), `make lint|typecheck|test` include the frontend; CI job `frontend`
+  (eslint incl. jsx-a11y, tsc, Vitest, build, offline-URL check, 300 KB gzip budget) and `npm audit` in `security`;
+  Dependabot for npm. `scripts/e2e-frontend.sh` (`make frontend-e2e`): Playwright against the real stack — real faults on
+  web-01, real L3 approvals in the browser (desktop with the keyboard, phone by tap), axe WCAG 2.1 AA on every screen,
+  console/CSP errors fail the run; Telegram is off during the run (`deploy/docker-compose.e2e.yml`) and left-over pending
+  actions are rejected before it is switched back on. Screenshots in `docs/thesis/10-dashboard/`.
 - Stage 10a (auth + dashboard API, ADR 0010): users with roles viewer/operator/admin (argon2id, server-side sessions in an
   `HttpOnly; SameSite=Strict` cookie, per-session CSRF token + `Origin` check, login rate limit counted from `audit_logs`);
   CLI `users add|list|set-role|disable`; read API (`/overview`, `/servers`, `/servers/{h}/series` with the adaptive
@@ -34,7 +50,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   Review fixes: login throttle serialised per username (parallel guesses), argon2 off the event loop, open SSE streams end when
   the session/user is no longer valid, 10 s re-read window for late commits, malformed `Last-Event-ID` no longer a 500,
   expired sessions purged at login, watch-only scoped to the action's incident (ADR 0010 s.13). Design reference copied to `docs/design/`. Docs: `docs/api.md`,
-  thesis 10. No frontend yet (10b). 86 new tests (real DB; role matrix, CSRF, rate limit, Telegram parity, SSE over real HTTP).
+  thesis 10. 86 new tests (real DB; role matrix, CSRF, rate limit, Telegram parity, SSE over real HTTP).
 - Stage 9 phase 2b (live holdout): one live `holdout.yml` run (REPEAT=5, detection, frozen v1/ML params, 40/40, 11.7 h) and
   `python -m app.experiments holdout-report RUN` (arms A/B/C by filtering one run's alerts by detector, Wilson / bootstrap
   median / McNemar exact / exact Poisson FP per hour from the negatives, forecast lead time + ETA error, post-hoc ML score replay).
