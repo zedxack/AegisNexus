@@ -208,9 +208,9 @@ Telegram o'chiq holda to'g'ri quritildi (qolgan L3 amallar CLI orqali rad etildi
    (`exact`); qopqoq yozuviga o'z qorong'i foni berildi (kontrast), izoh faqat desktopda (telefonda tugmalar birinchi ekranda qoladi).
 3. 19:15 — "Dry-run natijasi" kutilgan, lekin greenbar sarlavhasi JS da katta harfga o'giriladi. Test xatosi; katta-kichik
    harfni farqlamaydigan tekshiruv.
-4. 19:25 — `ECONNRESET`: test API ni har 5 s da so'ragan, uvicorn ning keep-alive vaqti ham 5 s — server bo'sh ulanishni aynan
+4. 19:25 dagi yugurish (19:26:50 da) — `ECONNRESET`: test API ni har 5 s da so'ragan, uvicorn ning keep-alive vaqti ham 5 s — server bo'sh ulanishni aynan
    qayta ishlatilayotgan paytda yopgan. Tuzatish: so'rov oralig'i 3 s, vaqtinchalik tarmoq xatosi qayta urinadi (HTTP xato yashirilmaydi).
-5. Admin sifatida oldindan axe tekshiruvi: kill switch qopqog'ining nomi ko'rinadigan "QOPQOQ" so'zini o'z ichiga olmagan
+5. (E2E yugurishi emas.) Admin sifatida oldindan axe tekshiruvi: kill switch qopqog'ining nomi ko'rinadigan "QOPQOQ" so'zini o'z ichiga olmagan
    (2.5.3). Tuzatish: nomlar ko'rinadigan matn bilan boshlanadi; qayta tekshiruv — 0 buzilish.
 (Shuningdek: noutbuk uyqu rejimiga o'tishidan oldin kutish skripti `pgrep -f` bilan o'zini topib, yakuniy yugurishni
 boshlamagan — bu ish jarayoni xatosi, mahsulot emas; yugurish qo'lda qayta boshlandi.)

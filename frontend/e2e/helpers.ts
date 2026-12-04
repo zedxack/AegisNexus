@@ -36,6 +36,7 @@ export interface Pending { id: string; incident_id: string; playbook_key: string
 /** Poll the real API until the responder has a pending L3 action in phase `approval` (dry-run done). */
 export async function waitPending(page: Page, playbook: string, timeoutMs = 9 * 60_000): Promise<Pending> {
   const end = Date.now() + timeoutMs;
+  let last = "no response yet";
   while (Date.now() < end) {
     // poll below uvicorn's 5 s keep-alive: at exactly 5 s the server may close the idle socket as it is reused
     // (ECONNRESET, seen 2026-12-04 19:26); a transient network error is retried, an HTTP error is not hidden
@@ -43,6 +44,8 @@ export async function waitPending(page: Page, playbook: string, timeoutMs = 9 * 
       if (e instanceof Error && /ECONNRESET|socket hang up/.test(e.message)) return null;
       throw e;
     });
+    last = r ? `HTTP ${r.status()}` : "socket reset";
+    if (r && [401, 403].includes(r.status())) throw new Error(`pending-approval poll refused: ${last}`);
     if (r?.ok()) {
       const rows = (await r.json()) as (Pending & { phase: string })[];
       const hit = rows.find((a) => a.playbook_key === playbook && a.phase === "approval" && a.incident_id);
@@ -50,7 +53,7 @@ export async function waitPending(page: Page, playbook: string, timeoutMs = 9 * 
     }
     await page.waitForTimeout(3000);
   }
-  throw new Error(`no pending ${playbook} action within ${timeoutMs / 1000}s (is the fault running?)`);
+  throw new Error(`no pending ${playbook} action within ${timeoutMs / 1000}s (last poll: ${last}; is the fault running?)`);
 }
 
 /** WCAG 2.x A + AA rules, including colour contrast. */
