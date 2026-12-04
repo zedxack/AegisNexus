@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>AegisNexus V2 — Operator stoli</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Courier+Prime:wght@400;700&family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=VT323&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#E9E2D5}
+a{color:#2F5D46}a:hover{color:#1F3D2E}
+.serif{font-family:'Playfair Display',Georgia,serif}.hand{font-family:Caveat,cursive}.type{font-family:'Courier Prime',monospace}.lcd{font-family:VT323,monospace}
+button{font:inherit;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #2F6B4F;outline-offset:3px}
+@media (prefers-reduced-motion:no-preference){
+.led-pulse{animation:ledpulse 1.6s ease-in-out infinite}
+.needle{animation:sweep 1.4s cubic-bezier(.2,.8,.2,1) both}
+.trace{stroke-dasharray:3200;animation:draw 2.4s ease-out both}
+.lift{transition:transform .25s ease,box-shadow .25s ease}.lift:hover{transform:translateY(-3px) rotate(0deg)!important}
+.press:active{transform:translateY(2px)}}
+@keyframes ledpulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes sweep{from{transform:rotate(-191.7deg)}to{transform:rotate(0deg)}}
+@keyframes draw{from{stroke-dashoffset:3200}to{stroke-dashoffset:0}}
+</style>
+</helmet>
+<div style="min-height:100vh;box-sizing:border-box;padding:20px;color:#2A2118;font-family:Inter,system-ui,sans-serif;font-size:15px;background-color:#E9E2D5;background-image:radial-gradient(1100px 600px at 18% -8%,#F6F1E8 0%,rgba(246,241,232,0) 62%),repeating-linear-gradient(0deg,rgba(120,96,60,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(120,96,60,.03) 0 1px,transparent 1px 3px);display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+
+<nav aria-label="Asosiy menyu" style="flex:1 1 232px;max-width:252px;position:relative;box-sizing:border-box;border-radius:22px;padding:22px 14px 16px;background:radial-gradient(120% 70% at 30% 0%,#5C3727 0%,#3F261C 52%,#2D1A13 100%);box-shadow:inset 0 1px 0 rgba(255,220,190,.14),inset 0 -3px 8px rgba(0,0,0,.35),0 14px 30px rgba(50,28,16,.35),0 2px 4px rgba(50,28,16,.3);display:flex;flex-direction:column;gap:22px;color:#F3E9D8">
+<div aria-hidden="true" style="position:absolute;inset:8px;border:1.5px dashed rgba(243,233,216,.2);border-radius:16px;pointer-events:none"></div>
+<div style="display:flex;align-items:center;gap:12px;padding:0 6px">
+<div style="width:44px;height:44px;border-radius:22px;flex:none;background:radial-gradient(circle at 35% 30%,#FBEBB5 0%,#D9B444 36%,#A07D1E 74%,#6E5512 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,.7),inset 0 -2px 3px rgba(0,0,0,.35),0 3px 6px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z" fill="none" stroke="#5B4510" stroke-width="2"/><path d="M8 12.5h2.5l1.5-3.5 2 6 1.5-2.5H17" fill="none" stroke="#5B4510" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<div style="display:flex;flex-direction:column"><span class="serif" style="font-size:21px;font-weight:700;letter-spacing:-0.01em">AegisNexus</span><span style="font-size:11px;letter-spacing:.18em;color:#B9A385">SERVER NAZORATI</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<span style="font-size:11px;letter-spacing:.18em;color:#B9A385;padding:0 12px 6px">ISH STOLI</span>
+<a href="#" aria-current="page" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:#2A2118;text-decoration:none;font-weight:600;background:linear-gradient(180deg,#FDF8EE 0%,#EBDFC9 100%);box-shadow:inset 0 1px 0 #fff,0 2px 0 rgba(0,0,0,.28),0 6px 12px rgba(0,0,0,.28)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Umumiy holat</a>
+<a href="DeskRack.dc.html" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:#E9DCC6;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Serverlar<span class="type" style="margin-left:auto;font-size:12px;color:#B9A385">3</span></a>
+<a href="DeskBoard.dc.html" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:#E9DCC6;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v5l-2 3h16l-2-3V9a6 6 0 0 0-6-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>Hodisalar<span aria-label="1 ta faol" style="margin-left:auto;width:20px;height:20px;border-radius:10px;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;color:#fff;background:radial-gradient(circle at 35% 30%,#FF8A7A,#C0392B 60%,#7E1F15);box-shadow:0 0 8px rgba(255,90,70,.6)">1</span></a>
+<a href="#" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:#E9DCC6;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Amallar</a>
+</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<span style="font-size:11px;letter-spacing:.18em;color:#B9A385;padding:0 12px 6px">BOSHQARUV</span>
+<a href="#" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:#E9DCC6;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4"/></svg>Playbooklar</a>
+<a href="#" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:#E9DCC6;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/></svg>Himoya</a>
+<a href="DeskLab.dc.html" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:#E9DCC6;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/></svg>Tajribalar</a>
+<a href="#" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;color:#E9DCC6;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg>Audit jurnali</a>
+</div>
+<div style="margin-top:12px;border-radius:14px;padding:14px;background:linear-gradient(180deg,#FBF6EC,#EADFC9);color:#2A2118;box-shadow:inset 0 1px 0 #fff,0 3px 0 rgba(0,0,0,.28),0 8px 16px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:8px">
+<span style="font-size:11px;letter-spacing:.14em;color:#6B5D4C">AVTOTUZATISH · 7-BOSQICH</span>
+<span class="serif" style="font-size:22px;font-weight:700">25<span style="font-size:14px;color:#6B5D4C"> / 25 muvaffaqiyatli</span></span>
+<div style="height:8px;border-radius:4px;background:#D9CBB0;box-shadow:inset 0 1px 2px rgba(0,0,0,.25)"><div style="width:100%;height:8px;border-radius:4px;background:linear-gradient(180deg,#E6C766,#B08A22)"></div></div>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:4px 8px">
+<span style="width:34px;height:34px;border-radius:17px;flex:none;display:flex;align-items:center;justify-content:center;font-weight:600;color:#fff;background:radial-gradient(circle at 35% 30%,#4E8B6B,#2F5D46 70%);box-shadow:inset 0 1px 1px rgba(255,255,255,.3)">Z</span>
+<span style="display:flex;flex-direction:column;font-size:13px"><span style="color:#F3E9D8">Zed</span><span style="color:#B9A385">administrator</span></span>
+<a href="#" style="margin-left:auto;font-size:13px;color:#E9DCC6;min-height:24px">Chiqish</a>
+</div>
+</nav>
+
+<main style="flex:999 1 620px;min-width:0;display:flex;flex-direction:column;gap:24px">
+
+<header style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;min-height:64px;box-sizing:border-box;padding:10px 14px;border-radius:18px;border:1px solid #C9C6BD;background-color:#E4E3DE;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.22) 0 1px,rgba(0,0,0,.025) 1px 3px),linear-gradient(180deg,#F8F8F6 0%,#E8E7E2 48%,#DBDAD4 52%,#EDEDE9 100%);box-shadow:inset 0 1px 0 #fff,0 2px 0 rgba(0,0,0,.05),0 8px 18px rgba(70,50,25,.12)">
+<label style="flex:1 1 280px;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;background:#F5F4F0;box-shadow:inset 0 2px 4px rgba(0,0,0,.14),inset 0 -1px 0 rgba(255,255,255,.9);color:#6B5D4C">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
+<input type="search" placeholder="Server, hodisa yoki amalni qidiring…" style="flex:1;min-width:0;border:0;background:transparent;font:inherit;color:#2A2118;outline:none">
+<span class="type" style="font-size:12px;padding:2px 7px;border-radius:6px;background:#fff;border:1px solid #D2CEC4;box-shadow:0 1px 0 #C8C3B8">Ctrl K</span>
+</label>
+<div style="display:flex;align-items:center;gap:8px;padding:0 6px"><span class="led-pulse" aria-hidden="true" style="width:10px;height:10px;border-radius:5px;background:radial-gradient(circle at 35% 30%,#B8FFD5,#2FD07A 55%,#15804A);box-shadow:0 0 8px rgba(47,208,122,.9)"></span><span style="font-size:12px;letter-spacing:.12em;color:#2F5D46;font-weight:600">JONLI · 12 s</span></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;line-height:1.2"><span class="serif" style="font-size:16px;font-weight:600">Juma</span><span style="font-size:12px;color:#6B5D4C">4-dekabr · 10:02</span></div>
+<button aria-label="Bildirishnomalar: 1 ta yangi" class="press" style="position:relative;width:44px;height:44px;border-radius:22px;border:0;background:radial-gradient(circle at 35% 30%,#FBEBB5 0%,#D9B444 38%,#A07D1E 76%,#6E5512 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,.7),inset 0 -2px 3px rgba(0,0,0,.3),0 3px 6px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4A3708" stroke-width="1.9" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v5l-2 3h16l-2-3V9a6 6 0 0 0-6-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span aria-hidden="true" style="position:absolute;top:2px;right:2px;width:12px;height:12px;border-radius:6px;background:radial-gradient(circle at 35% 30%,#FF9A8A,#D33A2A 60%,#7E1F15);box-shadow:0 0 6px rgba(255,80,60,.8)"></span></button>
+</header>
+
+<section aria-label="Salomlashish" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<h1 class="serif" style="margin:0;font-size:44px;font-weight:700;letter-spacing:-0.02em;line-height:1.05">Xayrli kun, <span style="font-style:italic;color:#2F5D46">Zed</span></h1>
+<p style="margin:0;color:#6B5D4C">Juma, 4-dekabr · <b style="color:#2A2118">3</b> serverdan <b style="color:#2A2118">2</b> tasi sog‘lom · <b style="color:#9B2C22">1</b> hodisa sizning tasdig‘ingizni kutmoqda</p>
+</div>
+<div role="group" aria-label="Vaqt oralig‘i" style="display:flex;gap:4px;padding:5px;border-radius:14px;background:linear-gradient(180deg,#D8D6CF,#ECEBE6);box-shadow:inset 0 2px 4px rgba(0,0,0,.16),0 1px 0 #fff">
+<sc-for list="{{ranges}}" as="r" hint-placeholder-count="3">
+<button onClick="{{r.pick}}" aria-pressed="{{r.on}}" style="min-height:44px;min-width:76px;padding:0 14px;border-radius:10px;border:0;font-weight:500;color:{{r.fg}};background:{{r.bg}};box-shadow:{{r.shadow}}">{{r.label}}</button>
+</sc-for>
+</div>
+</section>
+
+<section aria-label="Operator eslatmalari" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:22px;padding-top:10px">
+<a href="DeskIncident.dc.html" class="lift" style="position:relative;display:flex;flex-direction:column;gap:4px;min-height:118px;padding:20px 18px 16px;text-decoration:none;color:#2A2118;background:linear-gradient(180deg,#FBEFA0 0%,#F5E27A 100%);box-shadow:0 1px 1px rgba(0,0,0,.08),0 14px 22px -10px rgba(70,50,20,.45);transform:rotate(-1.2deg)"><span aria-hidden="true" style="position:absolute;top:-11px;left:50%;width:78px;height:22px;margin-left:-39px;background:rgba(255,255,255,.55);box-shadow:0 1px 2px rgba(0,0,0,.12);transform:rotate(-3deg)"></span><span style="font-size:11px;letter-spacing:.16em;color:#6B5530;font-weight:600">TASDIQ KUTILMOQDA</span><span class="hand" style="font-size:27px;font-weight:700;line-height:1.05">db-01: PostgreSQL’ni qayta ishga tushirish</span><span class="hand" style="font-size:20px;color:#4A3A1E">9 daqiqa qoldi — aks holda bekor qilinadi</span></a>
+<div class="lift" style="position:relative;display:flex;flex-direction:column;gap:4px;min-height:118px;padding:20px 18px 16px;color:#2A2118;background:linear-gradient(180deg,#DCEBF6 0%,#C9DEEF 100%);box-shadow:0 1px 1px rgba(0,0,0,.08),0 14px 22px -10px rgba(40,60,90,.4);transform:rotate(0.8deg)"><span aria-hidden="true" style="position:absolute;top:-11px;left:50%;width:78px;height:22px;margin-left:-39px;background:rgba(255,255,255,.55);box-shadow:0 1px 2px rgba(0,0,0,.12);transform:rotate(2deg)"></span><span style="font-size:11px;letter-spacing:.16em;color:#3D5570;font-weight:600">DISK PROGNOZI</span><span class="hand" style="font-size:27px;font-weight:700;line-height:1.05">file-01 disk 38 daqiqada to‘ladi</span><span class="hand" style="font-size:20px;color:#34465A">hozir 71 % · 95 % ga ~10:40 da</span></div>
+<div class="lift" style="position:relative;display:flex;flex-direction:column;gap:4px;min-height:118px;padding:20px 18px 16px;color:#2A2118;background:linear-gradient(180deg,#F8DAD6 0%,#F1C7C1 100%);box-shadow:0 1px 1px rgba(0,0,0,.08),0 14px 22px -10px rgba(90,40,40,.4);transform:rotate(-0.6deg)"><span aria-hidden="true" style="position:absolute;top:-11px;left:50%;width:78px;height:22px;margin-left:-39px;background:rgba(255,255,255,.55);box-shadow:0 1px 2px rgba(0,0,0,.12);transform:rotate(-1deg)"></span><span style="font-size:11px;letter-spacing:.16em;color:#7A3B33;font-weight:600">DIQQAT</span><span class="hand" style="font-size:27px;font-weight:700;line-height:1.05">db-01 xotira +3,4σ</span><span class="hand" style="font-size:20px;color:#5A2C26">adaptiv detektor 09:48 dan beri ko‘ryapti</span></div>
+<div class="lift" style="position:relative;display:flex;flex-direction:column;gap:4px;min-height:118px;padding:20px 18px 16px;color:#2A2118;background:linear-gradient(180deg,#E2EFD3 0%,#D2E5BE 100%);box-shadow:0 1px 1px rgba(0,0,0,.08),0 14px 22px -10px rgba(50,80,40,.4);transform:rotate(1.4deg)"><span aria-hidden="true" style="position:absolute;top:-11px;left:50%;width:78px;height:22px;margin-left:-39px;background:rgba(255,255,255,.55);box-shadow:0 1px 2px rgba(0,0,0,.12);transform:rotate(3deg)"></span><span style="font-size:11px;letter-spacing:.16em;color:#3F5A2E;font-weight:600">AVTOTUZATISH</span><span class="hand" style="font-size:27px;font-weight:700;line-height:1.05">Bugun 4 ta amal — hammasi joyida</span><span class="hand" style="font-size:20px;color:#34472A">oxirgisi: web-01 da nginx tiklandi</span></div>
+</section>
+
+<section aria-label="Asosiy ko‘rsatkichlar" style="display:flex;flex-direction:column;gap:8px">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px">
+<div style="border-radius:16px;padding:16px 18px;background:linear-gradient(180deg,#FDFBF6 0%,#F4EEE3 100%);border:1px solid rgba(120,96,60,.16);box-shadow:inset 0 1px 0 #fff,0 2px 3px rgba(70,50,25,.08),0 10px 22px rgba(70,50,25,.10);display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#F4EEE2,#E2D8C6);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.18);color:#5A4A36"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></span><span style="font-size:11px;letter-spacing:.14em;color:#7A6A55;font-weight:600">ANIQLASH VAQTI</span></div>
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px"><span class="serif" style="font-size:34px;font-weight:700;letter-spacing:-0.02em">47<span style="font-size:15px;color:#6B5D4C;font-family:Inter,sans-serif;font-weight:400"> s</span></span><svg viewBox="0 0 90 28" style="width:90px;height:28px" aria-hidden="true"><polyline points="0,20 15,18 30,21 45,14 60,16 75,11 90,12" fill="none" stroke="#3B3024" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<span style="font-size:13px;color:#6B5D4C">mediana · aniq nosozliklar</span>
+</div>
+<div style="border-radius:16px;padding:16px 18px;background:linear-gradient(180deg,#FDFBF6 0%,#F4EEE3 100%);border:1px solid rgba(120,96,60,.16);box-shadow:inset 0 1px 0 #fff,0 2px 3px rgba(70,50,25,.08),0 10px 22px rgba(70,50,25,.10);display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#F4EEE2,#E2D8C6);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.18);color:#5A4A36"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.6-.4-.4-2.6z"/></svg></span><span style="font-size:11px;letter-spacing:.14em;color:#7A6A55;font-weight:600">TIKLASH VAQTI</span></div>
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px"><span class="serif" style="font-size:34px;font-weight:700;letter-spacing:-0.02em">108<span style="font-size:15px;color:#6B5D4C;font-family:Inter,sans-serif;font-weight:400"> s</span></span><svg viewBox="0 0 90 28" style="width:90px;height:28px" aria-hidden="true"><polyline points="0,10 15,14 30,12 45,17 60,15 75,19 90,18" fill="none" stroke="#3B3024" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<span style="font-size:13px;color:#6B5D4C">mediana · xizmat to‘xtashi</span>
+</div>
+<div style="border-radius:16px;padding:16px 18px;background:linear-gradient(180deg,#FDFBF6 0%,#F4EEE3 100%);border:1px solid rgba(120,96,60,.16);box-shadow:inset 0 1px 0 #fff,0 2px 3px rgba(70,50,25,.08),0 10px 22px rgba(70,50,25,.10);display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#F4EEE2,#E2D8C6);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.18);color:#5A4A36"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l3-7 4 14 3-7h5"/></svg></span><span style="font-size:11px;letter-spacing:.14em;color:#7A6A55;font-weight:600">NOZIK NOSOZLIKLAR</span></div>
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px"><span class="serif" style="font-size:34px;font-weight:700;letter-spacing:-0.02em">20<span style="font-size:15px;color:#6B5D4C;font-family:Inter,sans-serif;font-weight:400"> / 20</span></span><svg viewBox="0 0 90 28" style="width:90px;height:28px" aria-hidden="true"><polyline points="0,24 15,24 30,22 45,14 60,8 75,5 90,4" fill="none" stroke="#3B3024" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<span style="font-size:13px;color:#6B5D4C">adaptiv · statik qoidalar 0/20</span>
+</div>
+<div style="border-radius:16px;padding:16px 18px;background:linear-gradient(180deg,#FDFBF6 0%,#F4EEE3 100%);border:1px solid rgba(120,96,60,.16);box-shadow:inset 0 1px 0 #fff,0 2px 3px rgba(70,50,25,.08),0 10px 22px rgba(70,50,25,.10);display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#F4EEE2,#E2D8C6);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.18);color:#5A4A36"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-6 6v5l-2 3h16l-2-3V9a6 6 0 0 0-6-6z"/><path d="M3 3l18 18"/></svg></span><span style="font-size:11px;letter-spacing:.14em;color:#7A6A55;font-weight:600">XATO SIGNAL</span></div>
+<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px"><span class="serif" style="font-size:34px;font-weight:700;letter-spacing:-0.02em">0<span style="font-size:15px;color:#6B5D4C;font-family:Inter,sans-serif;font-weight:400"> / soat</span></span><svg viewBox="0 0 90 28" style="width:90px;height:28px" aria-hidden="true"><polyline points="0,22 15,22 30,22 45,22 60,22 75,22 90,22" fill="none" stroke="#3B3024" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<span style="font-size:13px;color:#6B5D4C">5,5 soat nosozliksiz kuzatuv</span>
+</div>
+</div>
+<span style="font-size:12px;color:#6B5D4C">Manba: o‘lchangan tajriba natijalari (run 01a22a70, 01a23285) — jonli statistika emas.</span>
+</section>
+
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:stretch">
+
+<section aria-label="Server stoykasi" style="flex:3 1 600px;min-width:0;border-radius:18px;padding:20px;background:linear-gradient(180deg,#FDFBF6,#F2ECE1);border:1px solid rgba(120,96,60,.16);box-shadow:inset 0 1px 0 #fff,0 10px 24px rgba(70,50,25,.12);display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><h2 class="serif" style="margin:0;font-size:24px;font-weight:700">Server stoykasi</h2><a href="DeskRack.dc.html" style="font-size:14px;min-height:24px">Barcha serverlar →</a></div>
+<div style="position:relative;border-radius:14px;padding:16px 40px;background:linear-gradient(90deg,#1B1D20 0%,#2C2F34 7%,#25282C 50%,#2C2F34 93%,#1B1D20 100%);box-shadow:inset 0 2px 8px rgba(0,0,0,.6),0 6px 14px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:10px">
+<div aria-hidden="true" style="position:absolute;left:12px;top:12px;bottom:12px;width:14px;border-radius:3px;background:repeating-linear-gradient(180deg,#0E0F11 0 5px,#4A4E55 5px 14px);box-shadow:inset 0 0 0 1px #3B3F45"></div>
+<div aria-hidden="true" style="position:absolute;right:12px;top:12px;bottom:12px;width:14px;border-radius:3px;background:repeating-linear-gradient(180deg,#0E0F11 0 5px,#4A4E55 5px 14px);box-shadow:inset 0 0 0 1px #3B3F45"></div>
+<sc-for list="{{units}}" as="u" hint-placeholder-count="3">
+<a href="DeskRack.dc.html" aria-label="{{u.aria}}" style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;min-height:84px;padding:8px 12px;border-radius:6px;text-decoration:none;color:#2A2118;background-color:#CFD3D8;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.28) 0 1px,rgba(0,0,0,.035) 1px 3px),linear-gradient(180deg,#EEF0F2 0%,#D2D6DB 46%,#C3C8CE 54%,#DADEE2 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(0,0,0,.3),0 3px 4px rgba(0,0,0,.55)">
+<span aria-hidden="true" style="display:flex;flex-direction:column;gap:30px"><span style="width:10px;height:10px;border-radius:5px;background:radial-gradient(circle at 35% 30%,#fff,#9AA0A8 60%,#5B6068);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)"></span><span style="width:10px;height:10px;border-radius:5px;background:radial-gradient(circle at 35% 30%,#fff,#9AA0A8 60%,#5B6068);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)"></span></span>
+<span style="display:flex;flex-direction:column;gap:6px" aria-hidden="true">
+<span style="display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:5px;background:#2FD07A;box-shadow:0 0 6px #2FD07A"></span><span class="type" style="font-size:11px;color:#3A3F46">PWR</span></span>
+<span style="display:flex;align-items:center;gap:6px"><span class="led-pulse" style="width:9px;height:9px;border-radius:5px;background:#2FD07A;box-shadow:0 0 6px #2FD07A"></span><span class="type" style="font-size:11px;color:#3A3F46">NET</span></span>
+<span style="display:flex;align-items:center;gap:6px"><span class="{{u.alertClass}}" style="width:9px;height:9px;border-radius:5px;background:{{u.alertLed}};box-shadow:{{u.alertGlow}}"></span><span class="type" style="font-size:11px;color:#3A3F46">ALR</span></span>
+</span>
+<span style="display:flex;flex-direction:column;gap:6px;min-width:120px">
+<span class="type" style="align-self:flex-start;font-size:14px;font-weight:700;letter-spacing:.18em;color:#F4F4F2;background:#1C1C1C;padding:3px 10px;border-radius:3px;box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 1px 1px rgba(0,0,0,.4)">{{u.label}}</span>
+<span style="font-size:13px;color:#3A3F46">{{u.role}}</span>
+</span>
+<span aria-hidden="true" style="flex:1 1 0;min-width:0;height:44px;border-radius:4px;background:repeating-linear-gradient(90deg,#24272B 0 4px,transparent 4px 9px);opacity:.55"></span>
+<span class="lcd" style="flex:none;padding:8px 12px;border-radius:6px;font-size:19px;line-height:1.05;color:#8CFFB8;background:#0D1A13;box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.6);white-space:pre-line">{{u.lcd}}</span>
+<span style="font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;color:{{u.chipFg}};background:{{u.chipBg}};border:1px solid {{u.chipBorder}}">{{u.state}}</span>
+</a>
+</sc-for>
+<div aria-hidden="true" style="min-height:36px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#3A3E44,#2E3136);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 3px rgba(0,0,0,.5)"><span class="type" style="font-size:11px;letter-spacing:.3em;color:#8E949C">BO‘SH SLOT · 1U</span></div>
+</div>
+</section>
+
+<div style="flex:2 1 300px;min-width:0;display:flex;flex-direction:column;gap:20px">
+
+<section aria-label="Avtomatik tuzatish kaliti" style="position:relative;border-radius:18px;padding:20px;background-color:#C9CDD2;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.25) 0 1px,rgba(0,0,0,.03) 1px 3px),linear-gradient(180deg,#E3E6E9,#BFC4CA);box-shadow:inset 0 1px 0 #fff,inset 0 -2px 0 rgba(0,0,0,.15),0 10px 22px rgba(50,40,30,.2);display:flex;flex-direction:column;gap:14px">
+<span aria-hidden="true" style="position:absolute;top:10px;left:10px;width:9px;height:9px;border-radius:5px;background:radial-gradient(circle at 35% 30%,#fff,#8F959D 60%,#52575E)"></span><span aria-hidden="true" style="position:absolute;top:10px;right:10px;width:9px;height:9px;border-radius:5px;background:radial-gradient(circle at 35% 30%,#fff,#8F959D 60%,#52575E)"></span>
+<h2 class="type" style="margin:0;font-size:14px;letter-spacing:.24em;color:#2E3238;text-align:center;text-shadow:0 1px 0 rgba(255,255,255,.7)">AVTOMATIK TUZATISH</h2>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:16px">
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="width:20px;height:20px;border-radius:10px;background:{{lampBg}};box-shadow:{{lampGlow}}"></span><span class="type" style="font-size:18px;font-weight:700;color:#1F2328">{{autoLabel}}</span></div>
+<span style="font-size:13px;line-height:1.45;color:#3A3F46;max-width:210px">{{autoHint}}</span>
+</div>
+<div style="position:relative;width:96px;height:140px;flex:none;border-radius:12px;background:linear-gradient(180deg,#3A3E44,#24272B);box-shadow:inset 0 2px 6px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.7)">
+<button onClick="{{toggleAuto}}" disabled="{{switchLocked}}" aria-pressed="{{autoOn}}" aria-label="Avtomatik tuzatishni yoqish yoki o‘chirish" style="position:absolute;left:24px;top:36px;width:48px;height:92px;border-radius:24px;border:0;padding:4px;display:flex;flex-direction:column;justify-content:{{leverPos}};background:linear-gradient(90deg,#15171A,#2C3035 50%,#15171A);box-shadow:inset 0 2px 5px rgba(0,0,0,.8)"><span aria-hidden="true" style="width:40px;height:40px;border-radius:20px;background:radial-gradient(circle at 35% 30%,#FFFFFF,#C9CDD2 45%,#7D838B 100%);box-shadow:0 3px 6px rgba(0,0,0,.6)"></span></button>
+<button onClick="{{toggleCover}}" aria-expanded="{{coverOpen}}" aria-label="{{coverLabel}}" style="position:absolute;left:6px;top:6px;width:84px;height:128px;border-radius:10px;border:1px solid rgba(120,20,10,.6);transform-origin:50% 0;transform:{{coverTransform}};transition:transform .35s cubic-bezier(.3,.7,.3,1);background:linear-gradient(180deg,rgba(214,58,40,.78),rgba(150,30,20,.72));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 8px rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px"><span class="type" style="font-size:11px;letter-spacing:.2em;color:#FFE9E4;font-weight:700">{{coverText}}</span></button>
+</div>
+</div>
+<span style="font-size:12px;color:#3A3F46">Faqat administrator. <span class="type">.env</span> orqali o‘chirilgan bo‘lsa, bu yerdan yoqib bo‘lmaydi.</span>
+</section>
+
+<section aria-label="Disk prognozi" style="border-radius:18px;padding:18px 20px;background:linear-gradient(180deg,#FDFBF6,#F2ECE1);border:1px solid rgba(120,96,60,.16);box-shadow:inset 0 1px 0 #fff,0 10px 24px rgba(70,50,25,.12);display:flex;flex-direction:column;align-items:center;gap:10px">
+<div style="align-self:stretch;display:flex;justify-content:space-between;align-items:baseline"><h2 class="serif" style="margin:0;font-size:20px;font-weight:700">Disk prognozi</h2><span style="font-size:13px;color:#6B5D4C">file-01 · /data</span></div>
+<svg viewBox="0 0 220 220" role="img" aria-label="file-01 diski 71 foiz, 38 daqiqada 95 foizga yetadi" style="width:220px;height:220px">
+<circle cx="110" cy="110" r="109" fill="#8C939B"/><circle cx="110" cy="110" r="106" fill="#E4E6E9"/><circle cx="110" cy="110" r="100" fill="#FBF6EA"/>
+<path d="M205.2 70.6 A103 103 0 0 1 208.0 141.8" fill="none" stroke="#D99A2B" stroke-width="5" stroke-linecap="round"/><path d="M208.0 141.8 A103 103 0 0 1 182.8 182.8" fill="none" stroke="#B23A2E" stroke-width="5" stroke-linecap="round"/>
+<g stroke="#3B3024"><line x1="47.8" y1="172.2" x2="40.7" y2="179.3" stroke-width="2"/><line x1="31.6" y1="158.1" x2="26.4" y2="161.2"/><line x1="26.3" y1="137.2" x2="16.8" y2="140.3" stroke-width="2"/><line x1="18.3" y1="117.2" x2="12.3" y2="117.7"/><line x1="23.1" y1="96.2" x2="13.2" y2="94.7" stroke-width="2"/><line x1="25.0" y1="74.8" x2="19.5" y2="72.5"/><line x1="38.8" y1="58.3" x2="30.7" y2="52.4" stroke-width="2"/><line x1="50.3" y1="40.0" x2="46.4" y2="35.5"/><line x1="70.0" y1="31.6" x2="65.5" y2="22.7" stroke-width="2"/><line x1="88.5" y1="20.5" x2="87.1" y2="14.7"/><line x1="110.0" y1="22.0" x2="110.0" y2="12.0" stroke-width="2"/><line x1="131.5" y1="20.5" x2="132.9" y2="14.7"/><line x1="150.0" y1="31.6" x2="154.5" y2="22.7" stroke-width="2"/><line x1="169.7" y1="40.0" x2="173.6" y2="35.5"/><line x1="181.2" y1="58.3" x2="189.3" y2="52.4" stroke-width="2"/><line x1="195.0" y1="74.8" x2="200.5" y2="72.5"/><line x1="196.9" y1="96.2" x2="206.8" y2="94.7" stroke-width="2"/><line x1="201.7" y1="117.2" x2="207.7" y2="117.7"/><line x1="193.7" y1="137.2" x2="203.2" y2="140.3" stroke-width="2"/><line x1="188.4" y1="158.1" x2="193.6" y2="161.2"/><line x1="172.2" y1="172.2" x2="179.3" y2="179.3" stroke-width="2"/></g>
+<g font-family="Courier Prime, monospace" font-size="12" fill="#3B3024" text-anchor="middle" dominant-baseline="central"><text x="57.7" y="162.3">0</text><text x="36.9" y="98.4">20</text><text x="76.4" y="44.1">40</text><text x="143.6" y="44.1">60</text><text x="183.1" y="98.4">80</text><text x="162.3" y="162.3">100</text></g>
+<rect x="78" y="146" width="64" height="26" rx="4" fill="#0D1A13"/><text x="110" y="160" text-anchor="middle" dominant-baseline="central" font-family="VT323, monospace" font-size="20" fill="#8CFFB8">38 DAQ</text>
+<g transform="rotate(326.7 110 110)"><g class="needle" style="transform-origin:110px 110px"><path d="M110 106 L192 110 L110 114 Z" fill="#9B2C22"/><line x1="110" y1="110" x2="90" y2="110" stroke="#9B2C22" stroke-width="4" stroke-linecap="round"/></g></g>
+<circle cx="110" cy="110" r="10" fill="#B08A22"/><circle cx="108" cy="108" r="4" fill="#F4DE92"/>
+</svg>
+<p style="margin:0;text-align:center;font-size:14px;color:#3B3024">Hozir <b>71 %</b> · trend <span class="type">+0,63 %/daq</span><br><span style="color:#6B5D4C">95 % chegaraga taxminan 10:40 da yetadi</span></p>
+</section>
+</div>
+</div>
+
+<section aria-label="Ossillograf" style="border-radius:18px;padding:20px;background:linear-gradient(180deg,#3B3F45,#25282D);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 12px 26px rgba(30,25,20,.3);display:flex;flex-wrap:wrap;gap:20px;color:#E8EAED">
+<div style="flex:1 1 560px;min-width:0;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:baseline"><h2 class="serif" style="margin:0;font-size:22px;font-weight:700;color:#F3F1EC">Ossillograf · <span style="font-style:italic;color:#8CFFB8">{{scopeTitle}}</span></h2><span class="lcd" style="font-size:20px;color:#8CFFB8">{{scopeReadout}}</span></div>
+<div style="position:relative;border-radius:22px;padding:14px;background:radial-gradient(ellipse at 50% 45%,#16301F 0%,#0C1912 68%,#070F0B 100%);box-shadow:inset 0 0 30px rgba(0,0,0,.85),inset 0 0 0 2px #111,0 1px 0 rgba(255,255,255,.12)">
+<svg viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="{{scopeAria}}" style="width:100%;height:240px;display:block">
+<g stroke="rgba(140,255,184,.10)" vector-effect="non-scaling-stroke"><line x1="0" y1="20" x2="600" y2="20"/><line x1="0" y1="65" x2="600" y2="65"/><line x1="0" y1="110" x2="600" y2="110"/><line x1="0" y1="155" x2="600" y2="155"/><line x1="0" y1="200" x2="600" y2="200"/><line x1="100" y1="0" x2="100" y2="220"/><line x1="200" y1="0" x2="200" y2="220"/><line x1="300" y1="0" x2="300" y2="220"/><line x1="400" y1="0" x2="400" y2="220"/><line x1="500" y1="0" x2="500" y2="220"/></g>
+<polygon points="{{band}}" fill="rgba(140,255,184,.10)" stroke="rgba(140,255,184,.35)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+<polyline points="{{expected}}" fill="none" stroke="rgba(140,255,184,.55)" stroke-dasharray="2 5" vector-effect="non-scaling-stroke"/>
+<line x1="480" y1="0" x2="480" y2="220" stroke="#FFB020" stroke-opacity="{{markerOpacity}}" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>
+<polyline class="trace" points="{{actual}}" fill="none" stroke="#8CFFB8" stroke-width="2.2" vector-effect="non-scaling-stroke" style="filter:drop-shadow(0 0 3px rgba(140,255,184,.9))"/>
+</svg>
+<div class="lcd" style="display:flex;justify-content:space-between;font-size:18px;color:#5FAE83;padding:4px 2px 0"><span>09:00</span><span>09:15</span><span>09:30</span><span style="color:{{markerColor}}">{{markerText}}</span><span>hozir</span></div>
+</div>
+<p style="margin:0;font-size:14px;line-height:1.55;color:#D7DBE0"><span style="font-size:11px;letter-spacing:.14em;color:#AEB4BC;font-weight:600">AVTOMATIK XULOSA · </span>{{scopeNote}}</p>
+</div>
+<div style="flex:0 1 200px;display:flex;flex-direction:column;gap:14px;justify-content:center">
+<span style="font-size:11px;letter-spacing:.18em;color:#AEB4BC;font-weight:600">KANAL</span>
+<div role="group" aria-label="Kanal" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<sc-for list="{{channels}}" as="c" hint-placeholder-count="4">
+<button onClick="{{c.pick}}" aria-pressed="{{c.on}}" class="press" style="min-height:48px;border-radius:10px;border:1px solid #14161A;font-size:13px;font-weight:600;letter-spacing:.06em;color:{{c.fg}};background:{{c.bg}};box-shadow:{{c.shadow}}">{{c.label}}</button>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#AEB4BC;flex-wrap:wrap"><span style="width:16px;height:8px;border:1px dashed rgba(140,255,184,.6);background:rgba(140,255,184,.12)"></span>kutilgan oraliq (joriy baza)<span style="width:16px;border-top:2px solid #8CFFB8"></span>haqiqiy</div>
+</div>
+</section>
+
+<section aria-label="Faol hodisa" style="position:relative;border-radius:6px;overflow:hidden;background:linear-gradient(180deg,#FFFDF7,#F6F0E2);box-shadow:0 1px 2px rgba(0,0,0,.08),0 14px 28px rgba(70,50,25,.16)">
+<div aria-hidden="true" style="height:14px;background:repeating-linear-gradient(-45deg,#F2C230 0 14px,#2A2118 14px 28px)"></div>
+<div style="padding:20px 24px 22px;display:flex;flex-wrap:wrap;gap:24px;align-items:center">
+<div style="flex:1 1 480px;min-width:0;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px">
+<span class="type" style="font-size:13px;color:#6B5D4C">HODISA VARAQASI №128</span>
+<span class="type" style="font-size:15px;font-weight:700;letter-spacing:.12em;padding:3px 10px;border:3px solid {{stampColor}};color:{{stampColor}};border-radius:4px;transform:rotate(-4deg);opacity:.9">{{stampText}}</span>
+</div>
+<h2 class="serif" style="margin:0;font-size:28px;font-weight:700;letter-spacing:-0.01em">db-01: xotira sizishi gumoni</h2>
+<ol style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+<sc-for list="{{steps}}" as="st" hint-placeholder-count="4">
+<li style="display:flex;flex-direction:column;gap:3px;padding-top:12px;border-top:2px {{st.line}} {{st.color}}"><span class="type" style="font-size:12px;color:#6B5D4C">{{st.t}}</span><span style="font-weight:600">{{st.title}}</span><span style="font-size:13px;color:#6B5D4C">{{st.sub}}</span></li>
+</sc-for>
+</ol>
+</div>
+<div style="flex:0 1 300px;display:flex;flex-direction:column;align-items:stretch;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px;color:#6B5D4C">Javob berish uchun qoldi</span><span class="lcd" style="font-size:24px;padding:2px 10px;border-radius:5px;color:#FFC857;background:#1C1408;box-shadow:inset 0 2px 4px rgba(0,0,0,.7)">9:41</span></div>
+<sc-if value="{{pending}}" hint-placeholder-val="{{ true }}">
+<a href="DeskIncident.dc.html" class="press" style="display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:14px;text-decoration:none;font-weight:700;font-size:17px;letter-spacing:.04em;color:#2A1A05;background:radial-gradient(120% 140% at 50% 0%,#FFE08A 0%,#F2B630 55%,#C98A12 100%);border:1px solid #9C6A0C;box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(0,0,0,.18),0 5px 0 #8A5D0A,0 10px 18px rgba(120,80,10,.35)">Ko‘rib chiqish va tasdiqlash</a>
+</sc-if>
+<span style="font-size:12px;color:#6B5D4C;text-align:center">L3 · dry-run muvaffaqiyatli · kutilgan uzilish 4–6 s</span>
+</div>
+</div>
+</section>
+
+<section aria-label="Amallar jurnali" style="border-radius:6px;padding:22px 24px 18px 72px;position:relative;background-color:#FFFDF6;background-image:linear-gradient(90deg,transparent 54px,rgba(200,70,60,.45) 54px,rgba(200,70,60,.45) 56px,transparent 56px),repeating-linear-gradient(180deg,transparent 0 35px,rgba(80,120,170,.22) 35px 36px);box-shadow:0 1px 2px rgba(0,0,0,.08),0 14px 28px rgba(70,50,25,.14)">
+<div style="display:flex;justify-content:space-between;align-items:baseline;height:36px"><h2 class="serif" style="margin:0;font-size:22px;font-weight:700">Amallar jurnali</h2><span class="hand" style="font-size:20px;color:#6B5D4C">bugun, 4-dekabr</span></div>
+<div style="overflow-x:auto">
+<table class="type" style="width:100%;min-width:640px;border-collapse:collapse;font-size:14px">
+<thead><tr style="text-align:left;color:#6B5D4C;height:36px"><th style="font-weight:400">Vaqt</th><th style="font-weight:400">Server</th><th style="font-weight:400">Amal</th><th style="font-weight:400">Daraja</th><th style="font-weight:400">Natija</th></tr></thead>
+<tbody>
+<sc-for list="{{ledger}}" as="l" hint-placeholder-count="4">
+<tr style="height:36px"><td>{{l.t}}</td><td>{{l.host}}</td><td>{{l.act}}</td><td>{{l.lvl}}</td><td><span style="display:inline-block;font-weight:700;font-size:12px;letter-spacing:.12em;padding:1px 8px;border:2px solid {{l.ink}};color:{{l.ink}};border-radius:3px;transform:rotate({{l.rot}});opacity:.88">{{l.res}}</span></td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2320}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { range: '1 soat', channel: 'mem', cover: false, auto: true }; }
+  renderVals() {
+    const s = this.state;
+    const key = (on) => ({ bg: on ? 'linear-gradient(180deg,#FDFBF6,#EDE6D8)' : 'transparent', fg: on ? '#2A2118' : '#6B5D4C',
+      shadow: on ? 'inset 0 1px 0 #fff,0 2px 0 rgba(0,0,0,.12),0 3px 6px rgba(0,0,0,.12)' : 'none' });
+    const ranges = ['15 daq', '1 soat', '24 soat'].map((label) => ({ label, on: s.range === label, ...key(s.range === label), pick: () => this.setState({ range: label }) }));
+    const D = {
+      mem: { title: 'db-01 xotira', readout: 'XOTIRA 74% · +3,4σ', marker: true,
+        aria: 'db-01 xotirasi 09:48 dan boshlab kutilgan oraliqdan yuqoriga chiqqan',
+        note: 'Xotira 74 % — shu server uchun kutilgan 53 % dan +3,4σ yuqori va 18 daqiqadan beri o‘smoqda. Statik chegara (90 %) hali kesilmagan; adaptiv detektor buni 09:48 da sezdi.',
+        band: '0,93.8 15,93.4 30,92.9 45,92.5 60,92.1 75,91.8 90,91.5 105,91.3 120,91.2 135,91.1 150,91.1 165,91.2 180,91.3 195,91.6 210,91.8 225,92.2 240,92.6 255,93.0 270,93.4 285,93.9 300,94.3 315,94.7 330,95.2 345,95.5 360,95.8 375,96.1 390,96.3 405,96.4 420,96.5 435,96.5 450,96.4 465,96.2 480,96.0 495,95.7 510,95.4 525,95.0 540,94.6 555,94.1 570,93.7 585,93.2 600,92.8 600,114.4 585,114.8 570,115.3 555,115.7 540,116.2 525,116.6 510,117.0 495,117.3 480,117.6 465,117.8 450,118.0 435,118.1 420,118.1 405,118.0 390,117.9 375,117.7 360,117.4 345,117.1 330,116.8 315,116.3 300,115.9 285,115.5 270,115.0 255,114.6 240,114.2 225,113.8 210,113.4 195,113.2 180,112.9 165,112.8 150,112.7 135,112.7 120,112.8 105,112.9 90,113.1 75,113.4 60,113.7 45,114.1 30,114.5 15,115.0 0,115.4',
+        exp: '0,104.6 60,102.9 120,102.0 180,102.1 240,103.4 300,105.1 360,106.6 420,107.3 480,106.8 540,105.4 600,103.6',
+        act: '0,104.9 15,103.8 30,101.3 45,103.5 60,102.9 75,102.1 90,104.1 105,102.0 120,101.2 135,100.2 150,104.3 165,103.1 180,104.5 195,100.6 210,101.5 225,105.6 240,100.6 255,101.1 270,103.3 285,104.0 300,107.1 315,108.3 330,105.8 345,108.9 360,108.4 375,108.4 390,109.8 405,107.4 420,106.3 435,103.7 450,100.4 465,98.2 480,92.8 495,90.2 510,88.0 525,85.0 540,80.4 555,76.9 570,72.0 585,70.2 600,65.9' },
+      cpu: { title: 'db-01 CPU', readout: 'CPU 22% · ODATIY', marker: false, aria: 'db-01 CPU kutilgan oraliq ichida',
+        note: 'CPU 22 % — kutilgan oraliq ichida. Yuklama odatdagidek tebranmoqda, anomaliya yo‘q.',
+        band: '0,133.0 60,132.0 120,136.9 180,144.4 240,149.2 300,148.2 360,141.9 420,134.7 480,131.6 540,134.7 600,141.9 600,174.3 540,167.1 480,164.0 420,167.1 360,174.3 300,180.6 240,181.6 180,176.8 120,169.3 60,164.4 0,165.4',
+        exp: '0,149.2 60,148.2 120,153.1 180,160.6 240,165.4 300,164.4 360,158.1 420,150.9 480,147.8 540,150.9 600,158.1',
+        act: '0,142.3 15,149.8 30,154.0 45,146.0 60,144.2 75,152.2 90,155.9 105,153.8 120,146.4 135,151.2 150,162.3 165,162.4 180,166.3 195,168.5 210,159.3 225,169.3 240,164.6 255,166.5 270,170.2 285,161.9 300,169.7 315,161.1 330,167.2 345,161.1 360,162.2 375,159.4 390,147.5 405,148.1 420,153.7 435,144.0 450,152.8 465,149.5 480,142.7 495,146.0 510,154.4 525,142.6 540,155.1 555,156.0 570,150.4 585,158.7 600,161.0' },
+      dsk: { title: 'db-01 disk', readout: 'DISK 52% · BARQAROR', marker: false, aria: 'db-01 diski barqaror',
+        note: 'Disk 52 % — trend yo‘q, prognoz chiqarilmaydi (Theil–Sen qiyaligi ≈ 0).',
+        band: '0,101.9 600,100.5 600,109.5 0,110.9', exp: '0,106.4 600,105.0',
+        act: '0,107.0 30,106.2 60,106.1 90,106.3 120,106.1 150,105.5 180,106.5 210,105.4 240,106.3 270,105.1 300,105.0 330,105.5 360,106.1 390,104.8 420,105.1 450,104.9 480,105.5 510,104.9 540,105.5 570,104.5 600,105.3' },
+      net: { title: 'db-01 tarmoq', readout: 'TARMOQ 0,8 MB/s', marker: false, aria: 'db-01 tarmoq trafigi kutilgan oraliqda',
+        note: 'Tarmoq 0,8 MB/s — mavsumiy tebranish kutilgan oraliq ichida.',
+        band: '0,120.8 60,108.7 120,107.7 180,118.8 240,131.7 300,134.6 360,124.8 420,111.3 480,106.6 540,114.9 600,128.6 600,179.0 540,165.3 480,157.0 420,161.7 360,175.2 300,185.0 240,182.1 180,169.2 120,158.1 60,159.1 0,171.2',
+        exp: '0,146.0 60,133.9 120,132.9 180,144.0 240,156.9 300,159.8 360,150.0 420,136.5 480,131.8 540,140.1 600,153.8',
+        act: '0,135.5 15,149.9 30,151.3 45,142.0 60,135.3 75,143.4 90,139.8 105,135.1 120,131.1 135,144.1 150,140.9 165,130.7 180,131.9 195,143.6 210,146.2 225,152.1 240,166.0 255,170.6 270,172.2 285,150.1 300,154.7 315,146.7 330,168.2 345,149.9 360,150.5 375,140.7 390,147.5 405,126.9 420,147.2 435,133.0 450,126.5 465,121.6 480,125.8 495,127.6 510,127.1 525,126.5 540,143.8 555,138.8 570,137.0 585,141.2 600,155.9' } };
+    const cur = D[s.channel];
+    const channels = [['cpu', 'CPU'], ['mem', 'XOTIRA'], ['dsk', 'DISK'], ['net', 'TARMOQ']].map(([id, label]) => ({ label, on: s.channel === id,
+      fg: s.channel === id ? '#0B1711' : '#C9CED5', bg: s.channel === id ? 'linear-gradient(180deg,#B8FFD5,#6FE3A0)' : 'linear-gradient(180deg,#43474E,#2D3036)',
+      shadow: s.channel === id ? '0 0 10px rgba(140,255,184,.55),inset 0 1px 0 rgba(255,255,255,.6)' : 'inset 0 1px 0 rgba(255,255,255,.12),0 2px 0 #111',
+      pick: () => this.setState({ channel: id }) }));
+    const units = [
+      { label: 'WEB-01', role: 'Veb-server · nginx', lcd: 'CPU 34%  RAM 41%\nDSK 38%  NET 2,4M', state: 'Sog‘lom', aria: 'web-01: sog‘lom',
+        alertLed: '#3B4048', alertGlow: 'none', alertClass: '', chipFg: '#1F4D36', chipBg: '#DDEFE4', chipBorder: '#9CCBB0' },
+      { label: 'DB-01', role: 'PostgreSQL · ma’lumotlar bazasi', lcd: 'CPU 22%  RAM 74%▲\nDSK 52%  NET 0,8M', state: 'Ogohlantirish', aria: 'db-01: ogohlantirish, xotira yuqori',
+        alertLed: '#FFB020', alertGlow: '0 0 8px #FFB020', alertClass: 'led-pulse', chipFg: '#7A4E08', chipBg: '#FBEBC8', chipBorder: '#E2BC6A' },
+      { label: 'FILE-01', role: 'Fayl serveri', lcd: 'CPU 9%   RAM 28%\nDSK 71%▲ NET 5,1M', state: 'Kuzatuvda', aria: 'file-01: kuzatuvda, disk to‘lmoqda',
+        alertLed: '#FFB020', alertGlow: '0 0 8px #FFB020', alertClass: '', chipFg: '#7A4E08', chipBg: '#FBEBC8', chipBorder: '#E2BC6A' } ];
+
+    const ok = s.auto;
+    const steps = [
+      { t: '09:48:12', title: 'Aniqlandi', sub: 'adaptiv · mem_drift', line: 'solid', color: '#2F5D46' },
+      { t: '09:48:27', title: 'Diagnostika yig‘ildi', sub: 'L1 · avtomatik · 2,1 s', line: 'solid', color: '#2F5D46' },
+      { t: '09:49:05', title: 'Tasdiq so‘raldi', sub: 'L3 · PostgreSQL’ni qayta ishga tushirish', line: 'solid', color: '#C98A12' },
+      { t: '—', title: 'Natijani tekshirish', sub: 'amal bajarilgach, 5 daqiqa', line: 'dashed', color: '#B9A98F' } ];
+    const ledger = [
+      { t: '09:48:27', host: 'db-01', act: 'diagnostics.collect', lvl: 'L1', res: 'BAJARILDI', ink: '#2F6B4F', rot: '-3deg' },
+      { t: '08:12:40', host: 'web-01', act: 'service.restart nginx', lvl: 'L2', res: 'TIKLANDI', ink: '#2F6B4F', rot: '2deg' },
+      { t: '07:55:03', host: 'file-01', act: 'disk.cleanup /var/tmp', lvl: 'L2', res: 'TOZALANDI', ink: '#2F6B4F', rot: '-2deg' },
+      { t: '06:30:19', host: 'web-01', act: 'process.kill_top', lvl: 'L3', res: 'RAD ETILDI', ink: '#9B2C22', rot: '3deg' } ];
+    return { ranges, channels, units, steps, ledger,
+      scopeTitle: cur.title, scopeReadout: cur.readout, scopeAria: cur.aria, scopeNote: cur.note,
+      band: cur.band, expected: cur.exp, actual: cur.act, markerOpacity: cur.marker ? 1 : 0,
+      markerText: cur.marker ? '09:48 aniqlandi' : '09:45', markerColor: cur.marker ? '#FFB020' : '#5FAE83',
+      autoOn: ok, autoLabel: ok ? 'YOQILGAN' : 'O‘CHIRILGAN',
+      autoHint: ok ? 'Xavfsiz amallar o‘zi bajariladi, xavflilari sizning tasdig‘ingizni kutadi.' : 'Faqat ogohlantirish va diagnostika ishlaydi. Hech qanday tuzatish bajarilmaydi.',
+      lampBg: ok ? 'radial-gradient(circle at 35% 30%,#C8FFDD,#2FD07A 55%,#137A45)' : 'radial-gradient(circle at 35% 30%,#FFB2A6,#D33A2A 55%,#7E1F15)',
+      lampGlow: ok ? '0 0 12px rgba(47,208,122,.9)' : '0 0 12px rgba(230,70,50,.9)',
+      leverPos: ok ? 'flex-start' : 'flex-end', switchLocked: !s.cover, coverOpen: s.cover,
+      coverTransform: s.cover ? 'perspective(320px) rotateX(78deg)' : 'none',
+      coverText: s.cover ? '' : 'OCHISH', coverLabel: s.cover ? 'Himoya qopqog‘ini yopish' : 'Himoya qopqog‘ini ochish',
+      toggleCover: () => this.setState({ cover: !s.cover }),
+      toggleAuto: () => this.setState({ auto: !s.auto }),
+      pending: true, stampText: 'TASDIQ KUTILMOQDA', stampColor: '#9B2C22' };
+  }
+}
+</script>
+</body>
+</html>

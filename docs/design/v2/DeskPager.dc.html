@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>AegisNexus V2 — Telefon: hodisa tasdig‘i</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Courier+Prime:wght@400;700&family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=VT323&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#E9E2D5}
+a{color:#2F5D46}a:hover{color:#1F3D2E}
+.serif{font-family:'Playfair Display',Georgia,serif}.hand{font-family:Caveat,cursive}.type{font-family:'Courier Prime',monospace}.lcd{font-family:VT323,monospace}
+button{font:inherit;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #2F6B4F;outline-offset:3px}
+@media (prefers-reduced-motion:no-preference){
+.led-pulse{animation:ledpulse 1.6s ease-in-out infinite}
+.needle{animation:sweep 1.4s cubic-bezier(.2,.8,.2,1) both}
+.trace{stroke-dasharray:3200;animation:draw 2.4s ease-out both}
+.lift{transition:transform .25s ease,box-shadow .25s ease}.lift:hover{transform:translateY(-3px) rotate(0deg)!important}
+.press:active{transform:translateY(2px)}}
+@keyframes ledpulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes sweep{from{transform:rotate(-191.7deg)}to{transform:rotate(0deg)}}
+@keyframes draw{from{stroke-dashoffset:3200}to{stroke-dashoffset:0}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;overflow:hidden;color:#2A2118;font-family:Inter,system-ui,sans-serif;font-size:15px;background-color:#E9E2D5;background-image:repeating-linear-gradient(0deg,rgba(120,96,60,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(120,96,60,.03) 0 1px,transparent 1px 3px);display:flex;flex-direction:column">
+<header style="position:relative;display:flex;align-items:center;gap:10px;min-height:56px;padding:0 16px;background:radial-gradient(120% 120% at 30% 0%,#5C3727 0%,#3F261C 55%,#2D1A13 100%);box-shadow:inset 0 -2px 6px rgba(0,0,0,.35),0 6px 14px rgba(50,28,16,.35);color:#F3E9D8">
+<div aria-hidden="true" style="position:absolute;left:6px;right:6px;bottom:5px;border-bottom:1.5px dashed rgba(243,233,216,.22)"></div>
+<span style="width:36px;height:36px;border-radius:18px;flex:none;background:radial-gradient(circle at 35% 30%,#FBEBB5 0%,#D9B444 36%,#A07D1E 74%,#6E5512 100%);box-shadow:inset 0 1px 1px rgba(255,255,255,.7),0 2px 4px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 6v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z" fill="none" stroke="#5B4510" stroke-width="2"/></svg></span>
+<span class="serif" style="font-size:19px;font-weight:700">AegisNexus</span>
+<span class="type" style="margin-left:auto;font-size:13px;color:#C9B49A">№128</span>
+</header>
+
+<div style="flex:1;display:flex;flex-direction:column;gap:14px;padding:16px 16px 18px">
+<section aria-label="Hodisa" style="border-radius:4px;overflow:hidden;background:linear-gradient(180deg,#FFFDF7,#F6F0E2);box-shadow:0 1px 2px rgba(0,0,0,.08),0 12px 22px rgba(70,50,25,.16)">
+<div aria-hidden="true" style="height:10px;background:repeating-linear-gradient(-45deg,#F2C230 0 10px,#2A2118 10px 20px)"></div>
+<div style="padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="type" style="font-size:12px;font-weight:700;letter-spacing:.16em;color:#F4F4F2;background:#1C1C1C;padding:2px 8px;border-radius:3px">DB-01</span><span class="type" style="font-size:13px;font-weight:700;letter-spacing:.1em;padding:1px 8px;border:2.5px solid {{stampColor}};color:{{stampColor}};border-radius:3px;transform:rotate(-4deg)">{{stampText}}</span></div>
+<h1 class="serif" style="margin:0;font-size:25px;font-weight:700;line-height:1.15">Xotira sizishi gumoni</h1>
+<span style="font-size:14px;color:#6B5D4C">09:48 dan beri · <b style="color:#8A5A0B">74 %</b> (kutilgan 53 %, +3,4σ)</span>
+<div style="border-radius:12px;padding:8px;background:radial-gradient(ellipse at 50% 45%,#16301F 0%,#0C1912 68%,#070F0B 100%);box-shadow:inset 0 0 18px rgba(0,0,0,.85)">
+<svg viewBox="0 0 600 220" preserveAspectRatio="none" role="img" aria-label="Xotira kutilgan oraliqdan yuqoriga chiqqan" style="width:100%;height:76px;display:block">
+<polygon points="0,93.8 120,91.2 240,92.6 360,95.8 480,96.0 600,92.8 600,114.4 480,117.6 360,117.4 240,114.2 120,112.8 0,115.4" fill="rgba(140,255,184,.10)" stroke="rgba(140,255,184,.35)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+<line x1="480" y1="0" x2="480" y2="220" stroke="#FFB020" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>
+<polyline class="trace" points="0,104.9 30,101.3 60,102.9 90,104.1 120,101.2 150,104.3 180,104.5 210,101.5 240,100.6 270,103.3 300,107.1 330,105.8 360,108.4 390,109.8 420,106.3 450,100.4 480,92.8 510,88.0 540,80.4 570,72.0 600,65.9" fill="none" stroke="#8CFFB8" stroke-width="2.2" vector-effect="non-scaling-stroke" style="filter:drop-shadow(0 0 3px rgba(140,255,184,.9))"/>
+</svg>
+</div>
+<p class="type" style="margin:0;font-size:14px;line-height:1.55">PostgreSQL xotirasi o‘smoqda, yuklama barqaror. Sabab: uzoq ochiq ulanish (PID 2214, 1,9 GB).</p>
+</div>
+</section>
+
+<section aria-label="Tasdiq" style="margin-top:auto;position:relative;border-radius:18px;padding:16px;background-color:#C9CDD2;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.25) 0 1px,rgba(0,0,0,.03) 1px 3px),linear-gradient(180deg,#E3E6E9,#BFC4CA);box-shadow:inset 0 1px 0 #fff,inset 0 -2px 0 rgba(0,0,0,.15),0 10px 22px rgba(50,40,30,.25);display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:13px;color:#2E3238">L3 · dry-run OK · uzilish 4–6 s</span><span class="lcd" style="font-size:22px;padding:1px 9px;border-radius:5px;color:#FFC857;background:#1C1408;box-shadow:inset 0 2px 4px rgba(0,0,0,.7)">9:41</span></div>
+<span class="serif" style="font-size:19px;font-weight:700;color:#1F2328">PostgreSQL’ni qayta ishga tushirish</span>
+<sc-if value="{{pending}}" hint-placeholder-val="{{ true }}">
+<div style="position:relative;height:80px;border-radius:14px;background:linear-gradient(180deg,#3A3E44,#24272B);box-shadow:inset 0 3px 8px rgba(0,0,0,.65),0 1px 0 rgba(255,255,255,.7)">
+<button onClick="{{approve}}" disabled="{{approveLocked}}" class="press" style="position:absolute;left:10px;right:10px;top:10px;height:60px;border-radius:12px;font-weight:700;font-size:17px;letter-spacing:.06em;color:#2A1A05;background:radial-gradient(120% 140% at 50% 0%,#FFE08A 0%,#F2B630 55%,#C98A12 100%);border:1px solid #9C6A0C;box-shadow:inset 0 2px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(0,0,0,.18),0 4px 0 #8A5D0A">TASDIQLASH</button>
+<button onClick="{{toggleGuard}}" aria-expanded="{{guardOpen}}" aria-label="{{guardLabel}}" style="position:absolute;left:5px;right:5px;top:5px;height:70px;border-radius:13px;border:1px solid rgba(255,255,255,.55);transform-origin:50% 0;transform:{{guardTransform}};transition:transform .35s cubic-bezier(.3,.7,.3,1);background:linear-gradient(180deg,rgba(235,245,255,.42),rgba(190,210,230,.28));box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 4px 10px rgba(0,0,0,.3);display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px"><span class="type" style="font-size:11px;font-weight:700;letter-spacing:.2em;color:#F4F7FA;text-shadow:0 1px 2px rgba(0,0,0,.6)">{{guardText}}</span></button>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<button onClick="{{watch}}" class="press" style="min-height:48px;border-radius:10px;font-weight:600;color:#1F2328;border:1px solid #8D939B;background:linear-gradient(180deg,#F1F3F5,#CDD2D8);box-shadow:inset 0 1px 0 #fff,0 3px 0 #8D939B">Kuzatish</button>
+<button onClick="{{reject}}" class="press" style="min-height:48px;border-radius:10px;font-weight:600;color:#FFF6F3;border:1px solid #6E1E16;background:linear-gradient(180deg,#C2493B,#8E2A1F);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 3px 0 #5E1912">Rad etish</button>
+</div>
+</sc-if>
+<sc-if value="{{decided}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;gap:12px;min-height:56px;padding:0 14px;border-radius:12px;background:linear-gradient(180deg,#2B2E33,#1D1F22);box-shadow:inset 0 2px 6px rgba(0,0,0,.6)"><span aria-hidden="true" style="width:16px;height:16px;border-radius:8px;flex:none;background:{{decisionLamp}};box-shadow:{{decisionGlow}}"></span><span class="type" style="font-weight:700;color:#F4F4F2;letter-spacing:.06em">{{decisionText}}</span></div>
+</sc-if>
+<a href="DeskIncident.dc.html" style="align-self:center;display:inline-flex;align-items:center;min-height:28px;font-size:14px;color:#1F3D2E">To‘liq hodisa varaqasini ochish →</a>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { guard: false, decision: null }; }
+  renderVals() {
+    const d = this.state.decision, g = this.state.guard;
+    const T = { ok: ['TASDIQLANDI', '#2FD07A', '#2F6B4F'], no: ['RAD ETILDI', '#E5533F', '#9B2C22'], watch: ['KUZATUVDA', '#7FB2E5', '#2F5578'] };
+    return { pending: d === null, decided: d !== null,
+      stampText: d ? T[d][0] : 'KUTILMOQDA', stampColor: d ? T[d][2] : '#9B2C22',
+      decisionText: d ? T[d][0] : '', decisionLamp: d ? 'radial-gradient(circle at 35% 30%,#fff,' + T[d][1] + ' 55%,#222)' : 'none', decisionGlow: d ? '0 0 12px ' + T[d][1] : 'none',
+      guardOpen: g, approveLocked: !g, guardTransform: g ? 'perspective(360px) rotateX(80deg)' : 'none',
+      guardText: g ? '' : 'QOPQOQNI OCHISH', guardLabel: g ? 'Himoya qopqog‘ini yopish' : 'Himoya qopqog‘ini ochish',
+      toggleGuard: () => this.setState({ guard: !g }),
+      approve: () => this.setState({ decision: 'ok' }), reject: () => this.setState({ decision: 'no' }), watch: () => this.setState({ decision: 'watch' }) };
+  }
+}
+</script>
+</body>
+</html>
