@@ -32,8 +32,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   diagnostics, ledger timeline with collapsed cooldown/rate-limit skips) and 390 px pager card, incidents cork board (active /
   pending / resolved today, median recovery today), experiments lab notebook (run IDs of the committed results). Polish: sigma
   capped at ">10σ", short incident titles with numbers in the subtitle, human server roles. Vitest: gauge geometry, sticky-note
-  derivation, sigma cap, title shortening, skip collapsing (45 tests). Backend: `/servers/{h}/series` returns `thresholds[]`
-  (static rules watching the series, read from `RULES_FILE`; the backend service now gets `RULES_FILE` in compose).
+  derivation and "N+" lower bounds, sigma cap, title shortening, skip collapsing (46 tests). Backend: `/servers/{h}/series`
+  returns `thresholds[]` (static rules watching the series, read from `RULES_FILE` and cached per file version; a broken file
+  logs one warning and yields none; the backend service now gets `RULES_FILE` in compose). Review fixes: "today" counts only
+  executed actions and show "N+" when the page does not reach midnight; accessible names contain the visible text (WCAG 2.5.3);
+  guarded covers close on Escape and return focus; no loopback NET dial. E2E: guarded approval by keyboard (desktop) and tap
+  (phone, buttons above the fold), pending-approval poll below uvicorn's 5 s keep-alive; screenshots over the 500 KiB
+  pre-commit limit are re-encoded to a 256-colour octree palette (`scripts/shrink-screenshots.py`). JS 133 791 B gzip (43.6 %
+  of the budget); fonts reported separately (23 woff2, 532 996 B, all fetched on a first visit).
 - Stage 10b (dashboard frontend, ADR 0010 s.10/10.1): `frontend/` — React 19 + Vite + TypeScript (strict), TanStack Query
   with SSE invalidation, hand-written SVG charts, self-hosted fonts (`@fontsource`, works offline), all UI text in
   `src/strings.ts` (Uzbek). Screens: login, overview (KPIs from committed experiments, server cards with sparklines, the

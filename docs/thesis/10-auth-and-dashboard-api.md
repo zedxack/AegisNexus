@@ -1,6 +1,6 @@
-# 10 — Autentifikatsiya, dashboard API (10a) va web dashboard (10b)
+# 10 — Autentifikatsiya, dashboard API (10a), web dashboard (10b) va V2 "operator stoli" (10c)
 
-> Holat: **10a (auth + API) va 10b (React dashboard, 8-bo'lim) bajarildi.** Qaror: ADR 0010. Raqamlar — haqiqiy testbed
+> Holat: **10a (auth + API), 10b (React dashboard, 8-bo'lim) va 10c (V2 qayta bezash, 9-bo'lim) bajarildi.** Qaror: ADR 0010. Raqamlar — haqiqiy testbed
 > stack'idagi o'lchovlar (3 server, 833 mingdan ortiq `metric_samples` qatori) va testlar chiqishi. Hali o'lchanmagan
 > narsa shunday deb yozilgan.
 
@@ -146,3 +146,101 @@ menyu, hodisa tasdig'i oldin/keyin, server).
   "quritadi" — kutayotgan L3 amallar CLI orqali rad etiladi, hamma amal yakuniy holatga, server tinch holatga kelguncha
   kutiladi, yugurishning navbatdagi xabarlari `disabled` qilinadi — va faqat shundan keyin standart sozlama tiklanadi.
 * ESLint 9 (eslint-plugin-jsx-a11y hali 10 ni qo'llamaydi; npm "no longer supported" ogohlantiradi, zaiflik yo'q).
+
+## 9. 10c — V2 "operator stoli" (qayta bezash)
+**Usul.** Tasdiqlangan V2 dizayn (`docs/design/v2/Desk*.dc.html`; V1 tarix uchun qoldirilgan, ADR 0010 §10.2) — skeuomorfik
+"operator stoli": zig'ir mato fon, tikilgan charm yon panel, cho'tkalangan po'lat panellar, latun tugmalar, qog'oz, yopishqoq
+eslatmalar, Dymo yorliqlar, rezina muhrlar, LCD, CRT ossillograf, "greenbar" printer qog'ozi, probka doska, chiziqli daftar.
+Hammasi **faqat CSS gradientlari** bilan (rasm fayllari yo'q, CSP o'zgarmadi); shriftlar `@fontsource` orqali `dist` ichida
+(Playfair Display, Inter, Caveat, Courier Prime, VT323; latin + latin-ext) — internetsiz ishlaydi. Yangi komponentlar:
+`AnalogGauge` (270° shkala; strelka — oxirgi namuna, adaptiv oraliq va kutilgan qiymat belgisi, statik warn/crit yoylari),
+`Oscilloscope`, `RackUnit`, `GuardedButton` (L3 tasdiq qopqoq ostida: avval qopqoqni ochish, keyin tugma; klaviatura: Tab → Enter
+→ Tab → Enter, Esc — yopish, fokus qopqoqqa qaytadi), qizil qopqoqli `KillSwitch` (faqat admin; env o'chirgan bo'lsa qulf
+plastinkasi va sababi), `StickyNote`, `Ledger`, `GreenbarPrintout`, `CorkBoard`. Ekranlar: umumiy holat stoli, `/servers`
+(javon + asboblar paneli: barcha detektorlar bitta shkalada), hodisa varag'i va 390 px "pager" kartasi, hodisalar probka
+doskasi, tajribalar daftari (run ID lar bilan).
+
+**Ma'lumot qoidalari.** Har bir raqam API dan. Yopishqoq eslatmalar haqiqiy holatdan hosil qilinadi (`src/lib/notes.ts`, sof
+funksiya): kutilayotgan tasdiq, diqqat talab qiladigan server, bugungi avtotuzatish; hech narsa bo'lmasa — tinch bo'sh holat.
+"Bugun N ta amal" faqat **haqiqatan bajarilgan** (`succeeded`/`failed`) amallarni sanaydi; ro'yxat sahifasi (≤ 500 qator) kun
+boshigacha yetmasa son "N+" (pastki chegara) deb ko'rsatiladi. Sayqal: σ "> 10σ" bilan cheklangan, qisqa sarlavha (raqamlar
+pastki satrda), cooldown o'tkazishlari xronologiyada bitta qatorga yig'iladi (×N), ish stolida Telegram matni yo'q, disk
+prognozida "o'sish yo'q" holati, server rollari odam tilida.
+
+**Natijalar (o'lchangan).**
+* **Bundle** (yakuniy build, `gzip -9`): JS jami **133 791 B** — byudjet 307 200 B ning **43,6 %** (asosiy chunk 117 547 B; 7 ta
+  sahifa lazy-chunk 1,0–4,5 KB). CSS 43 202 B (gzip 9 952 B). 10b ga nisbatan JS +15,3 KB, CSS gzip +6 KB.
+* **Shriftlar alohida**: woff2 — 23 fayl, 532 996 B (Inter 187 448; Caveat 138 028; Playfair Display 109 560; Courier Prime
+  63 652; VT323 34 308) + eski brauzerlar uchun woff 622 016 B (Chromium uni so'ramadi). Brauzerda o'lchandi (Playwright,
+  bo'sh kesh): login sahifasi — 9 fayl, 223 576 B; 9 ta ekrandan keyin — **23 faylning hammasi, 532 996 B** (keyin `immutable`
+  keshdan). Sabab: `@fontsource` ning subset fayllarida (`latin-400.css` va h.k.) `unicode-range` yo'q, shuning uchun brauzer
+  latin-ext va greek fayllarini ham yuklaydi. 10b da 136 KB edi — o'sish 5 ta shrift oilasi hisobiga (dizayn talabi).
+* **HTML/CSS da tashqi URL yo'q** (CI tekshiruvi ham shuni qiladi).
+* **Testlar**: Vitest 46 (shkala geometriyasi, eslatmalar hosil qilish va "N+" chegarasi, σ cheklovi, sarlavha qisqartirish,
+  o'tkazishlarni yig'ish va 10b testlari); backend jami 527 (shu jumladan `test_dashboard_api.py` 15 — statik qoida chegaralari
+  glob, fayl o'zgarishi va buzilgan fayl bilan), agent 95; `make lint`, `make typecheck` (mypy 0 xato) — toza.
+* **E2E (haqiqiy stek, Telegram o'chiq)**: yakuniy yugurish 2026-12-04 19:36–19:47 UTC — desktop 1440: **4/4** (2,2 daq),
+  telefon 390: **2/2** (1,6 daq); quritish/tozalash 6,6 daq. axe WCAG 2.1 A/AA (rang kontrasti bilan) desktopdagi har bir ekranda
+  va telefondagi tasdiq ekranida — 0 buzilish; konsol/CSP xatosi — 0. Telefon ro'yxat ekranlarida axe ishlamaydi, faqat yon
+  scroll yo'qligi tekshiriladi (cheklov). Viewer haqiqiy kutilayotgan L3 amalni ko'radi, qaror tugmasi va kill switch qopqog'i
+  yo'q (qulf plastinkasi + "Faqat administrator…"). Operator **klaviatura** bilan: qopqoqqa Tab (ko'rinadigan fokus) → Enter
+  (qopqoq ochildi, `aria-expanded=true`) → Tab → Enter; qopqoq yopiq paytda tasdiq tugmasi `disabled`. Telefonda qopqoq,
+  tasdiq va "Rad etish" birinchi ekranda (pastki chegara ≤ 844 px, balandlik ≥ 44 px).
+* **Brauzer orqali tasdiqlangan haqiqiy L3 amallar** (testbed web-01; vaqtlar `audit_logs`, `alerts`, `actions` jadvallaridan,
+  nosozlik boshlanishi e2e logidan; n = 3, kichik tanlama — taxminiy):
+
+| amal | nosozlik (kanal) | nosozlik → alert | so'rov → dry-run tayyor | tasdiq → tugadi (qadam + post-check) | natija |
+|---|---|---|---|---|---|
+| `kill_mem_hog` #96d8f93c | mem (desktop, 19:15 yugurish) | 79 s | 3,1 s | 75,4 s | succeeded, post-check o'tdi |
+| `kill_mem_hog` #337aef18 | mem (desktop, klaviatura) | 79 s | 6,1 s | 83,9 s | succeeded, post-check o'tdi |
+| `kill_cpu_hog` #1dd73c53 | cpu (telefon, tap) | 82 s | 6,2 s | 77,8 s | succeeded, post-check o'tdi |
+
+  Mediana: nosozlik → alert 79 s, dry-run 6,1 s, tasdiqdan keyin 77,8 s. 10b dagi o'lchovlarga mos (80 s / 3,3 s / 78,1 s):
+  qayta bezash tasdiq yo'lini o'zgartirmadi — tugma o'sha `decide()` ni chaqiradi. #96d8f93c — 19:15 dagi yugurishdan: unda
+  tasdiq testi o'tgan, keyingi test yiqilgan (pastda).
+
+**E2E paytida topilgan va tuzatilgan xatolar (halol).** To'rtta yugurish yiqildi (1–4), beshinchisi o'tdi (loglar:
+`experiments/logs/e2e-10c-*.log`, git'da emas); har bir yiqilgan yugurish
+Telegram o'chiq holda to'g'ri quritildi (qolgan L3 amallar CLI orqali rad etildi, haqiqiy chatga hech narsa ketmadi).
+1. 10:06 — axe `label-content-name-mismatch` (WCAG 2.5.3): javon qatorlari va doska kartalarining `aria-label` i ko'rinadigan
+   matnni o'z ichiga olmagan. Tuzatish: havola nomi ko'rinadigan matndan olinadi.
+2. 10:31 — Playwright strict mode: "Tasdiqlash va bajarish" nomi ham qopqoqqa, ham tugmaga mos kelgan. Tuzatish: aniq nom
+   (`exact`); qopqoq yozuviga o'z qorong'i foni berildi (kontrast), izoh faqat desktopda (telefonda tugmalar birinchi ekranda qoladi).
+3. 19:15 — "Dry-run natijasi" kutilgan, lekin greenbar sarlavhasi JS da katta harfga o'giriladi. Test xatosi; katta-kichik
+   harfni farqlamaydigan tekshiruv.
+4. 19:25 — `ECONNRESET`: test API ni har 5 s da so'ragan, uvicorn ning keep-alive vaqti ham 5 s — server bo'sh ulanishni aynan
+   qayta ishlatilayotgan paytda yopgan. Tuzatish: so'rov oralig'i 3 s, vaqtinchalik tarmoq xatosi qayta urinadi (HTTP xato yashirilmaydi).
+5. Admin sifatida oldindan axe tekshiruvi: kill switch qopqog'ining nomi ko'rinadigan "QOPQOQ" so'zini o'z ichiga olmagan
+   (2.5.3). Tuzatish: nomlar ko'rinadigan matn bilan boshlanadi; qayta tekshiruv — 0 buzilish.
+(Shuningdek: noutbuk uyqu rejimiga o'tishidan oldin kutish skripti `pgrep -f` bilan o'zini topib, yakuniy yugurishni
+boshlamagan — bu ish jarayoni xatosi, mahsulot emas; yugurish qo'lda qayta boshlandi.)
+
+**Mustaqil ko'rib chiqish (reviewer) va tuzatishlar.** Topilganlar va tuzatilgani: (1) bugungi amallar sonida holatlar aralash
+va sahifa bilan kesilgan edi → faqat bajarilganlar, limit 500, kesilsa "N+"; (2) statik qoidalar har so'rovda o'qilardi → fayl
+versiyasi (mtime) bo'yicha keshlanadi, buzilgan faylda bitta ogohlantirish va bo'sh ro'yxat; (3) ochiq qopqoq tasmasi
+bosishlarni ushlab qolardi → `pointer-events: none`; (4) bosishdan keyin fokus `<body>` ga tushardi → qopqoqqa qaytadi;
+(5) ikki qopqoqning nomi bir xil edi → alohida nomlar; (6) disk qatorlari so'rovi ikki marta va yangilanishsiz edi → bitta, 60 s;
+(7) NET shkalasi `lo` ni tanlashi mumkin edi → chiqarib tashlandi; (8) takroriy React kaliti; (9) env o'chirgan holat ikki marta
+ko'rsatilardi; (10) backend testi jonli `static.yml` ga bog'liq edi → vaqtinchalik fayl bilan test.
+
+**Skrinshotlar** (`docs/thesis/10-dashboard/`, 19:36 dagi yugurishdan, avtomatik): 01 login, 02 umumiy holat stoli, 03 hodisa
+(tasdiq kutilmoqda), **03b qopqoq ochiq**, 04 hodisa (tasdiqlandi), 05 server asboblar paneli, **05b `/servers`**, 06 probka
+doska, 07 amallar daftari, 08 amal tafsiloti (dry-run greenbar), 09 playbooklar, 10 himoya, 11 tajribalar daftari — desktop
+1440; 21 login, 22 umumiy holat, **22b serverlar**, 23–27 ro'yxatlar, 28 menyu, 29 pager (tasdiq kutilmoqda), **29b qopqoq
+ochiq**, 30 tasdiqlandi, 31 server — telefon 390. Teksturalar sababli 17 ta PNG 0,5–1,8 MB chiqdi (pre-commit chegarasi
+500 KiB); ular 256 rangli palitraga o'tkazildi (`scripts/shrink-screenshots.py`, e2e oxirida avtomatik; octree + Floyd–Steinberg).
+Median-cut usuli rad etildi: kam uchraydigan qizil ranglarni (nishon, muhr siyohi, strelka) jigarrangga aylantirgan — bu
+yerda qizil holat rangi. Chegaradan kichik fayllar yo'qotishsiz qoldi; eng kattasi endi 413 867 B.
+
+**Cheklovlar (halol).**
+* Vizual qatlam (materiallar, joylashuv) faqat e2e skrinshotlari va axe bilan tekshiriladi; Vitest faqat sof mantiqni qamraydi.
+* Admin kill switch'ni almashtirish e2e da yo'q: bu jonli global sozlamani o'zgartirardi. Qopqoq brauzerda alohida skript bilan
+  tekshirildi (qopqoq → richag faollashdi → Esc → fokus qopqoqqa qaytdi; `db_enabled` o'zgarmadi); mantig'i Vitest'da.
+* Dizayndagi API ma'lumoti yo'q elementlar qo'yilmadi (ADR §10.2): qidiruv/Ctrl K, audit sahifasi, "AVTOTUZATISH 25/25"
+  kartasi, KPI sparklinelari, jarayonlarning 15 daqiqalik o'zgarish ustuni, detektorlar holati paneli, McNemar/holdout xulosa
+  eslatmalari, server diagnostikasi paneli.
+* 8-bo'limdagi `signal` cheklovi skrinshotda ko'rinadi: telefon fazasidagi cpu tasdig'i mem bilan ochilgan o'sha hodisada
+  (bitta serverda bitta ochiq hodisa), shuning uchun pager sarlavhasi xotira haqida.
+* Skrinshotlar palitrali (yo'qotishli) — diplom uchun yetarli, lekin piksel-aniq emas.
+* Shriftlar birinchi tashrifda 533 KB (JS dan ~4 baravar ko'p); `unicode-range` bilan latin-ext/greek yuklanmasdi
+  (taklif sifatida qoldirildi, shrift sozlamasi bu bosqich oxirida o'zgartirilmadi).
