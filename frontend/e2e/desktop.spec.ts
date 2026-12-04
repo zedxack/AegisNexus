@@ -23,35 +23,51 @@ test("viewer: sees the real pending L3 action but is offered no decision", async
   await page.goto(`/incidents/${pending.incident_id}`);
   await expect(page.getByRole("region", { name: "Tavsiya etilgan amal" })).toContainText("operator yoki administrator kerak");
   await expect(page.getByRole("button", { name: /Tasdiqlash/ })).toHaveCount(0);
-  await expect(page.getByText("Faqat administrator oʻzgartira oladi.").first()).toBeVisible(); // kill switch locked by role
+  await expect(page.getByRole("button", { name: "Himoya qopqogʻini ochish" })).toHaveCount(0);
+  await page.goto("/");
+  // kill switch: no cover/lever for a viewer, a lock plate and the reason instead
+  await expect(page.getByRole("img", { name: "Kalit qulflangan" })).toBeVisible();
+  await expect(page.getByText("Faqat administrator oʻzgartira oladi.").first()).toBeVisible();
   await logout(page);
 });
 
-test("operator: overview -> open incident -> approve a real pending L3 action (keyboard)", async ({ page }) => {
+test("operator: overview desk -> incident sheet -> guarded approval of a real pending L3 action (keyboard)", async ({ page }) => {
   const con = watchConsole(page);
   await login(page, OPERATOR());
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("serverdan");
+  await expect(page.locator(".pagehead p")).toContainText("serverdan");
+  await expect(page.locator(".pagehead p")).toContainText("tasdigʻingizni kutmoqda");
+  // sticky note derived from the real pending action (countdown from approval_expires_at)
+  await expect(page.getByRole("region", { name: "Operator eslatmalari" })).toContainText("TASDIQ KUTILMOQDA");
   const card = page.getByRole("region", { name: "Faol hodisa" });
   await expect(card).toBeVisible();
   await expect(page.getByText("Jonli ·")).toBeVisible(); // SSE connected
+  await expect(page.getByRole("region", { name: "Server javoni" })).toContainText(pending.hostname);
   await expectAccessible(page);
   await shot(page, "02-overview-desktop");
 
-  await card.getByRole("link", { name: "Hodisani ochish →" }).click();
+  await card.getByRole("link", { name: "Koʻrib chiqish va qaror qilish →" }).click();
   await expect(page).toHaveURL(new RegExp(`/incidents/${pending.incident_id}$`));
+  const cover = page.getByRole("button", { name: "Himoya qopqogʻini ochish" });
   const approve = page.getByRole("button", { name: "Tasdiqlash va bajarish" });
-  await expect(approve).toBeEnabled();
+  await expect(approve).toBeDisabled(); // the key stays locked under the cover
+  await expect(cover).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("Avtomatik xulosa")).toBeVisible();
   await expect(page.getByText("sunʼiy intellekt emas")).toBeVisible();
   await expect(page.getByRole("region", { name: "Tavsiya etilgan amal" })).toContainText("Muvaffaqiyatli"); // real dry-run
   await expectAccessible(page);
   await shot(page, "03-incident-desktop-pending");
 
-  // Keyboard only: Tab until the approve button has focus, then Enter.
-  for (let i = 0; i < 80 && !(await approve.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+  // Keyboard only: Tab to the cover, Enter (cover opens), Tab to the brass key, Enter.
+  for (let i = 0; i < 80 && !(await cover.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(cover).toBeFocused();
+  expect(await cover.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none"); // visible focus
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Himoya qopqogʻini yopish" })).toHaveAttribute("aria-expanded", "true");
+  await expect(approve).toBeEnabled();
+  await shot(page, "03b-incident-desktop-cover-open", false);
+  await page.keyboard.press("Tab");
   await expect(approve).toBeFocused();
-  const outline = await approve.evaluate((el) => getComputedStyle(el).outlineStyle);
-  expect(outline).not.toBe("none"); // visible focus
+  expect(await approve.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("status").filter({ hasText: "Tasdiqlandi" })).toBeVisible();
@@ -68,6 +84,7 @@ test("operator: every other screen renders real data, accessibly", async ({ page
   await login(page, OPERATOR());
   const screens: [string, string, RegExp | string][] = [
     [`/servers/${pending.hostname}?metric=mem.percent&label=&range=1h`, "05-server-desktop", "joriy baza boʻyicha"],
+    ["/servers", "05b-servers-redirect-desktop", "Asboblar paneli"],
     ["/incidents", "06-incidents-desktop", pending.hostname],
     ["/actions", "07-actions-desktop", "kill_mem_hog"],
     [`/actions/${pending.id}`, "08-action-detail-desktop", "Dry-run natijasi"],
