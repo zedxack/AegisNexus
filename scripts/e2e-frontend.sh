@@ -5,8 +5,11 @@
 #   3. a real `mem` fault on web-01 -> analyzer -> incident -> responder dry-run -> kill_mem_hog L3
 #      pending approval -> Playwright (desktop 1440) logs in and approves it in the browser;
 #   4. a real `cpu` fault on web-01 -> kill_cpu_hog L3 -> the 390 px phone flow approves it;
-#   5. cleanup (always): faults stopped, default analyzer/responder restored, test users removed
-#      (or DISABLED if they approved an action: actions.approved_by keeps the audit link).
+#   5. cleanup (always): fault process killed; then, with Telegram STILL off, the run is drained
+#      (left-over L3 approvals rejected, post-checks finished, node quiet, the run's queued
+#      notifications disabled) so nothing of it reaches the real chat; then the default
+#      analyzer/responder are restored and the test users removed (or DISABLED if they approved an
+#      action: actions.approved_by keeps the audit link). Draining adds ~5-10 min.
 # Screenshots of every screen land in docs/thesis/10-dashboard/ (SHOTS=0 to skip).
 # PHASES="desktop phone" (default) or one of them, e.g. PHASES=phone to repeat only the phone flow.
 # Needs: `make up` (image built with the frontend), `make testbed-up`, `make frontend-install`.
@@ -23,18 +26,33 @@ export E2E_OPERATOR="e2e-op-$suffix" E2E_VIEWER="e2e-view-$suffix"
 E2E_PASSWORD=$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | cut -c1-24)
 export E2E_PASSWORD
 fault_pid=""
-started_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+fault_node=""
+NODE=web-01                # every e2e fault goes to this testbed node
+DRAIN_TIMEOUT=${DRAIN_TIMEOUT:-900}
 
 log() { echo "[e2e $(date -u +%H:%M:%S)] $*"; }
 # shellcheck disable=SC2016  # $POSTGRES_* expand inside the db container, on purpose
 db_sql() { "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
+started_db=$(echo "SELECT now();" | db_sql) # DB clock, not the host's: compared with DB timestamps
 
 stop_fault() {
+  # fault.sh's TERM trap only runs after its foreground `docker exec` returns (up to the full fault
+  # duration), so kill the injected process inside the container first (the same pkill as fault.sh).
+  if [[ -n $fault_node ]]; then
+    docker exec "aegisnexus-testbed-${fault_node}-1" pkill -f aegis-fault 2>/dev/null || true
+  fi
   if [[ -n $fault_pid ]] && kill -0 "$fault_pid" 2>/dev/null; then
-    kill "$fault_pid" 2>/dev/null || true # fault.sh's own trap cleans up inside the container
+    kill "$fault_pid" 2>/dev/null || true
     wait "$fault_pid" 2>/dev/null || true
   fi
   fault_pid=""
+  fault_node=""
+}
+
+start_fault() { # $1 = kind
+  fault_node=$NODE
+  scripts/fault.sh "$NODE" "$1" 600 >/dev/null 2>&1 &
+  fault_pid=$!
 }
 
 forget_user() {
@@ -49,22 +67,43 @@ forget_user() {
   fi
 }
 
-reject_leftovers() {
-  # An L3 action the run created but did not decide (e.g. a failed test) must NOT reach the real
-  # Telegram chat when Telegram is switched back on (send_approval_messages posts every pending
-  # action without a message). Reject it through the normal CLI path (decide(), audited).
-  local id
-  for id in $(printf "SELECT id FROM actions WHERE status = 'pending_approval' AND requested_at >= '%s';\n" "$started_utc" | db_sql); do
-    "${COMPOSE[@]}" exec -T backend python -m app.cli actions reject "$id" >/dev/null 2>&1 \
-      && log "left-over pending action $id rejected (e2e cleanup)"
+run_sql() { printf "%s\n" "$1" | db_sql; }
+SRV="(SELECT id FROM servers WHERE hostname = '$NODE')"
+
+drain() {
+  # Nothing the run caused may reach the real Telegram chat. So while analyzer + responder still run
+  # WITHOUT Telegram: reject every L3 action of the run that is still waiting (normal CLI path,
+  # decide(), audited), and wait until each action of the run is terminal (post-checks take up to
+  # 4 min) and the node has no firing alert and no open incident (incident_resolve_after 300 s).
+  local deadline=$((SECONDS + DRAIN_TIMEOUT)) id busy
+  log "draining the run with Telegram still off (max ${DRAIN_TIMEOUT}s)"
+  while :; do
+    for id in $(run_sql "SELECT id FROM actions WHERE server_id = $SRV AND requested_at >= '$started_db' AND status = 'pending_approval' AND phase = 'approval';"); do
+      "${COMPOSE[@]}" exec -T backend python -m app.cli actions reject "$id" >/dev/null 2>&1 \
+        && log "left-over pending action $id rejected (e2e cleanup)"
+    done
+    busy=$(run_sql "SELECT (SELECT count(*) FROM actions WHERE server_id = $SRV AND requested_at >= '$started_db' AND status IN ('pending_approval', 'approved', 'running'))
+      + (SELECT count(*) FROM alerts WHERE server_id = $SRV AND state = 'firing')
+      + (SELECT count(*) FROM incidents WHERE server_id = $SRV AND status IN ('open', 'acknowledged', 'mitigating'));")
+    [[ $busy == 0 ]] && break
+    if ((SECONDS >= deadline)); then
+      log "WARNING: $NODE not quiet after ${DRAIN_TIMEOUT}s ($busy open items); a later notice may reach Telegram"
+      break
+    fi
+    sleep 10
   done
+  sleep 15 # one more analyzer notifier pass (it marks outbox rows 'disabled' while Telegram is off)
+  "${COMPOSE[@]}" stop analyzer responder >/dev/null 2>&1
+  local n
+  n=$(run_sql "WITH d AS (UPDATE notifications SET status = 'disabled', last_error = 'e2e run (telegram off)' WHERE status = 'pending' AND created_at >= '$started_db' RETURNING 1) SELECT count(*) FROM d;")
+  [[ $n == 0 ]] || log "$n queued notification(s) of the run disabled"
 }
 
 cleanup() {
   local rc=$?
   set +e
   stop_fault
-  reject_leftovers
+  [[ ${telegram_off:-0} == 1 ]] && drain
   log "restoring the default analyzer/responder (Telegram back on)"
   "${COMPOSE[@]}" up -d analyzer responder >/dev/null 2>&1
   forget_user "$E2E_OPERATOR"
@@ -75,7 +114,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 [[ -n $PW_VERSION ]] || { echo "frontend/node_modules missing: run 'make frontend-install'" >&2; exit 1; }
-curl -fsS http://127.0.0.1:8000/ | grep -q '<div id="root">' || { echo "backend does not serve the dashboard: run 'make up'" >&2; exit 1; }
+grep -q '<div id="root">' <<<"$(curl -fsS http://127.0.0.1:8000/ 2>/dev/null)" || { echo "backend does not serve the dashboard: run 'make up'" >&2; exit 1; }
 [[ $(docker inspect -f '{{.State.Running}}' aegisnexus-testbed-web-01-1 2>/dev/null) == true ]] || { echo "testbed not running: make testbed-up" >&2; exit 1; }
 
 log "users $E2E_OPERATOR (operator), $E2E_VIEWER (viewer)"
@@ -85,6 +124,7 @@ for pair in "$E2E_OPERATOR:operator" "$E2E_VIEWER:viewer"; do
 done
 
 log "Telegram off for analyzer/responder (e2e profile)"
+telegram_off=1
 "${COMPOSE[@]}" -f deploy/docker-compose.e2e.yml up -d analyzer responder >/dev/null 2>&1
 
 run_pw() { # $1 = Playwright project
@@ -101,15 +141,13 @@ run_pw() { # $1 = Playwright project
 PHASES=${PHASES:-desktop phone}
 if [[ " $PHASES " == *" desktop "* ]]; then
   log "fault 1: web-01 mem (-> mem_high -> kill_mem_hog L3)"
-  scripts/fault.sh web-01 mem 600 >/dev/null 2>&1 &
-  fault_pid=$!
+  start_fault mem
   run_pw desktop
   stop_fault
 fi
 if [[ " $PHASES " == *" phone "* ]]; then
   log "fault 2: web-01 cpu (-> cpu_high -> kill_cpu_hog L3)"
-  scripts/fault.sh web-01 cpu 600 >/dev/null 2>&1 &
-  fault_pid=$!
+  start_fault cpu
   run_pw phone
   stop_fault
 fi
