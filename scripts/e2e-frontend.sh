@@ -165,3 +165,7 @@ if [[ " $PHASES " == *" phone "* ]]; then
   stop_fault
 fi
 log "e2e passed"
+if [[ ${SHOTS:-1} == 1 ]]; then
+  log "screenshots over the 500 KiB pre-commit limit -> 256-colour palette"
+  (cd backend && uv run python -I ../scripts/shrink-screenshots.py "../$SHOTS_DIR")
+fi
