@@ -45,6 +45,8 @@ services:
       POSTGRES_PORT: "5432"
       # Dashboard API (ADR 0010). Read-only views of the detector configs and the committed
       # experiment results; the env kill switch is mirrored so /protections reports it truthfully.
+      # RULES_FILE: the static thresholds shown on the dashboard gauges (series `thresholds`).
+      RULES_FILE: /etc/aegis/rules/static.yml
       ADAPTIVE_FILE: /etc/aegis/rules/adaptive.yml
       ML_FILE: /etc/aegis/rules/ml.yml
       EXPERIMENTS_RESULTS_DIR: /var/lib/aegis/experiments

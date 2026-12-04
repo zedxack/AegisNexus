@@ -5,6 +5,7 @@ import json
 import statistics
 from collections import defaultdict
 from datetime import datetime, timedelta
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -12,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from app.analyzer.rules import RulesError, load_rules
 from app.core.config import Settings
 from app.services import baseline
 from app.services.command_types import REGISTRY
@@ -158,6 +160,21 @@ async def server_detail(
     return {"server": srv, "latest": latest, "firing_alerts": firing, "open_incident": incident}
 
 
+def static_thresholds(settings: Settings, metric: str, label: str) -> list[dict[str, Any]]:
+    """The static rules that watch this series (same metric + label_glob match as the analyzer).
+    Read-only view of RULES_FILE; a missing or invalid file shows no thresholds (the analyzer
+    itself refuses to start with an invalid file, so this only happens in dev/test)."""
+    try:
+        rules = load_rules(settings.rules_file)
+    except RulesError:
+        return []
+    return [
+        {"rule_key": r.key, "op": r.op, "threshold": r.threshold, "severity": r.severity}
+        for r in rules
+        if r.metric == metric and fnmatchcase(label, r.label_glob)
+    ]
+
+
 async def series(
     conn: AsyncConnection,
     settings: Settings,
@@ -200,6 +217,7 @@ async def series(
             "ready": base.ready, "samples": base.state.main.n,
         },
         "forecast": None,
+        "thresholds": static_thresholds(settings, metric, label),
     }  # fmt: skip
     fc = baseline.forecast_config(settings)
     if metric == "disk.used_percent" and fc is not None:

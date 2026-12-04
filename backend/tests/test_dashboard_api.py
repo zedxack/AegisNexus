@@ -120,6 +120,32 @@ async def test_series_carries_the_adaptive_band_from_detector_state(
     assert body["points"][-1]["value"] == pytest.approx(74.0)
     assert [a["rule_key"] for a in body["alerts"]] == ["mem_anomaly"]
     assert body["forecast"] is None  # forecast is for disks only
+    # the static rule on the same series (deploy/rules/static.yml), for the gauge's warn/crit arcs
+    assert body["thresholds"] == [
+        {"rule_key": "mem_high", "op": ">", "threshold": 90.0, "severity": "warning"}
+    ]
+
+
+async def test_series_thresholds_follow_the_static_rules_file(
+    engine: AsyncEngine, api: httpx.AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await fleet(engine)
+    await logged_in(engine, api, "viewer")
+    disk = (
+        await api.get(
+            "/api/v1/servers/db-01/series", params={"metric": "disk.used_percent", "label": "/"}
+        )
+    ).json()["thresholds"]
+    assert [(t["rule_key"], t["threshold"], t["severity"]) for t in disk] == [
+        ("disk_warn", 85.0, "warning"),
+        ("disk_crit", 95.0, "critical"),
+    ]
+    net = await api.get("/api/v1/servers/db-01/series", params={"metric": "net.rx_bps"})
+    assert net.json()["thresholds"] == []  # no static rule watches the network
+    # a missing rules file shows no thresholds instead of failing the read API
+    monkeypatch.setattr(get_settings(), "rules_file", tmp_path / "missing.yml")
+    r = await api.get("/api/v1/servers/db-01/series", params={"metric": "mem.percent"})
+    assert r.status_code == 200 and r.json()["thresholds"] == []
 
 
 async def test_series_without_baseline_has_no_band(
