@@ -43,7 +43,20 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
+      # Dashboard API (ADR 0010). Read-only views of the detector configs and the committed
+      # experiment results; the env kill switch is mirrored so /protections reports it truthfully.
+      ADAPTIVE_FILE: /etc/aegis/rules/adaptive.yml
+      ML_FILE: /etc/aegis/rules/ml.yml
+      EXPERIMENTS_RESULTS_DIR: /var/lib/aegis/experiments
+      AUTOREMEDIATION_ENABLED: ${AUTOREMEDIATION_ENABLED:-true}
+      # true when the dashboard is served over HTTPS (reverse proxy); false on plain localhost.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+    volumes:
+      - ./rules:/etc/aegis/rules:ro
+      - ../experiments/results:/var/lib/aegis/experiments:ro
     ports:
+      # Bound to localhost only: the dashboard API opens no new port and is not reachable from
+      # the network (reach it through an SSH tunnel or a TLS reverse proxy, ADR 0010 s.9).
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     depends_on:
       migrate:
