@@ -2,6 +2,7 @@
 
 import csv
 import json
+import logging
 import statistics
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -13,7 +14,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.analyzer.rules import RulesError, load_rules
+from app.analyzer.rules import RulesError, StaticRule, load_rules
 from app.core.config import Settings
 from app.services import baseline
 from app.services.command_types import REGISTRY
@@ -160,14 +161,33 @@ async def server_detail(
     return {"server": srv, "latest": latest, "firing_alerts": firing, "open_incident": incident}
 
 
+log = logging.getLogger("aegisnexus.dashboard")
+# RULES_FILE is parsed once per (path, mtime): every dial polls /series, no YAML parse per request.
+# A broken file is cached as "no rules" too, so it is parsed (and logged) once per file version.
+_rules_cache: dict[tuple[str, int], tuple[StaticRule, ...]] = {}
+
+
+def _cached_rules(path: Path) -> tuple[StaticRule, ...]:
+    try:
+        key = (str(path), path.stat().st_mtime_ns)
+    except OSError:
+        key = (str(path), -1)
+    if key not in _rules_cache:
+        _rules_cache.clear()
+        try:
+            _rules_cache[key] = tuple(load_rules(path))
+        except RulesError as e:
+            log.warning("static thresholds unavailable (series API shows none): %s", e)
+            _rules_cache[key] = ()
+    return _rules_cache[key]
+
+
 def static_thresholds(settings: Settings, metric: str, label: str) -> list[dict[str, Any]]:
     """The static rules that watch this series (same metric + label_glob match as the analyzer).
-    Read-only view of RULES_FILE; a missing or invalid file shows no thresholds (the analyzer
-    itself refuses to start with an invalid file, so this only happens in dev/test)."""
-    try:
-        rules = load_rules(settings.rules_file)
-    except RulesError:
-        return []
+    Read-only view of RULES_FILE as it is on disk now; the analyzer loads the file at start, so
+    after an edit, restart the analyzer too or the dial shows a threshold not yet enforced.
+    A missing or invalid file shows no thresholds and logs one warning per file version."""
+    rules = _cached_rules(settings.rules_file)
     return [
         {"rule_key": r.key, "op": r.op, "threshold": r.threshold, "severity": r.severity}
         for r in rules
@@ -532,8 +552,14 @@ async def overview(conn: AsyncConnection, settings: Settings, now: datetime) -> 
         fleet[s["health"]] += 1
     last_seen = max((s["last_seen_at"] for s in servers if s["last_seen_at"]), default=None)
     pending = await action_rows(conn, "x.status = 'pending_approval'", limit=50)
-    active = await list_incidents(conn, None, None, 50)
-    active = [i for i in active if i["status"] in ("open", "acknowledged", "mitigating")]
+    # per status, not "newest 50 then filter": an incident open for hours must not fall off behind
+    # newer resolved ones (at most one open incident per server, so 50 per status is never a cut)
+    active = [
+        i
+        for st in ("open", "acknowledged", "mitigating")
+        for i in await list_incidents(conn, st, None, 50)
+    ]
+    active.sort(key=lambda i: i["detected_at"], reverse=True)
     prot = await protections(conn, settings, now)
     exps = list_experiments(settings)
     return {

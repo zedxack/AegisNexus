@@ -1,6 +1,7 @@
 """Stage 10a: the read API against real rows (servers, samples, adaptive state, incidents)."""
 
 import csv
+import os
 from pathlib import Path
 from typing import Any
 
@@ -146,6 +147,50 @@ async def test_series_thresholds_follow_the_static_rules_file(
     monkeypatch.setattr(get_settings(), "rules_file", tmp_path / "missing.yml")
     r = await api.get("/api/v1/servers/db-01/series", params={"metric": "mem.percent"})
     assert r.status_code == 200 and r.json()["thresholds"] == []
+
+
+RULE = """
+  - key: {key}
+    metric: disk.used_percent
+    label_glob: "{glob}"
+    op: ">"
+    threshold: {th}
+    for_seconds: 30
+    clear_for_seconds: 60
+    severity: warning
+    message_uz: "x {{value}}"
+"""
+
+
+async def test_series_thresholds_glob_and_file_changes(
+    engine: AsyncEngine, api: httpx.AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Contract on a file the test owns (not the live static.yml): the analyzer's fnmatchcase glob,
+    a changed file is re-read (mtime cache), a broken file shows no thresholds."""
+    await fleet(engine)
+    await logged_in(engine, api, "viewer")
+    rules = tmp_path / "rules.yml"
+    rule = "rules:" + RULE.format(key="data_only", glob="/data*", th=70)
+    rules.write_text(rule, encoding="utf-8")
+    monkeypatch.setattr(get_settings(), "rules_file", rules)
+
+    async def keys(label: str) -> list[tuple[str, float]]:
+        r = await api.get(
+            "/api/v1/servers/db-01/series", params={"metric": "disk.used_percent", "label": label}
+        )
+        assert r.status_code == 200
+        return [(t["rule_key"], t["threshold"]) for t in r.json()["thresholds"]]
+
+    assert await keys("/data") == [("data_only", 70.0)]
+    assert await keys("/data2") == [("data_only", 70.0)]
+    assert await keys("/") == []  # glob does not match
+    assert await keys("/DATA") == []  # case-sensitive, like the analyzer
+    rules.write_text(rule.replace("threshold: 70", "threshold: 75"), encoding="utf-8")
+    os.utime(rules, ns=(rules.stat().st_atime_ns, rules.stat().st_mtime_ns + 1_000_000_000))
+    assert await keys("/data") == [("data_only", 75.0)]  # new file version is picked up
+    rules.write_text("rules: [not a rule", encoding="utf-8")
+    os.utime(rules, ns=(rules.stat().st_atime_ns, rules.stat().st_mtime_ns + 2_000_000_000))
+    assert await keys("/data") == []  # invalid file: no thresholds, the read API still answers
 
 
 async def test_series_without_baseline_has_no_band(
