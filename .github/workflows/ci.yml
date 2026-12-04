@@ -82,6 +82,30 @@ jobs:
         if: failure()
         run: docker compose --env-file .env -f deploy/docker-compose.yml logs --tail=200
 
+  # Dashboard (Stage 10b). Node runs in the same container image as `make frontend-*` locally.
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: npm ci, eslint, tsc, vitest, vite build
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/frontend:/app" -w /app node:24-alpine \
+            sh -c "npm ci --no-audit --no-fund && npm run lint && npm run typecheck && npm test && npm run build"
+      - name: Offline build (no external URL in dist, ADR 0010 s.10) and bundle size
+        working-directory: frontend
+        run: |
+          # HTML/CSS load resources: no absolute URL at all. JS: only known library message strings
+          # (React/React Router error links, the `http://localhost` URL-parsing base); the CSP
+          # (default-src 'self') blocks any other origin at runtime anyway.
+          ! grep -rEn "https?://" dist/index.html dist/assets/*.css
+          if grep -rEoh "https?://[^\"'\` )]+" dist/assets/*.js | grep -vE "^https?://(localhost|reactjs\.org|react\.dev|reactrouter\.com|github\.com/ungap|www\.w3\.org)"; then
+            echo "unexpected external URL in the built dashboard"; exit 1
+          fi
+          for f in dist/assets/*.js; do printf '%s %s gzip bytes\n' "$f" "$(gzip -9c "$f" | wc -c)"; done
+          total=$(cat dist/assets/*.js | gzip -9c | wc -c)
+          echo "total JS gzip: $total bytes (budget 307200)"
+          test "$total" -le 307200
+
   security:
     runs-on: ubuntu-latest
     steps:
@@ -102,6 +126,10 @@ jobs:
         run: |
           uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/agent-req.txt"
           uvx pip-audit -r "$RUNNER_TEMP/agent-req.txt" --no-deps --disable-pip
+      - name: npm audit (frontend, high and above)
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/frontend:/app" -w /app node:24-alpine \
+            npm audit --audit-level=high
       - name: gitleaks (full history)
         env:
           GITLEAKS_VERSION: 8.30.1
@@ -121,7 +149,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build images
         run: |
-          docker build -t aegisnexus-backend:ci backend
+          docker build -t aegisnexus-backend:ci -f backend/Dockerfile .
           docker build --target web -t aegisnexus-testbed:ci -f testbed/Dockerfile .
       - name: Trivy (backend)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
