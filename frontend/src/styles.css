@@ -254,7 +254,8 @@ a.brass:hover { color: #2a1a05; }
   transform-origin: 50% 0; background: linear-gradient(180deg, rgba(235, 245, 255, 0.42), rgba(190, 210, 230, 0.28));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 4px 10px rgba(0, 0, 0, 0.3); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px;
 }
-.guard .cover span { font: 700 11px var(--type); letter-spacing: 0.2em; color: #f4f7fa; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+/* the cover is translucent over the brass key: the label gets its own dark backing so its contrast never depends on what is below */
+.guard .cover span { font: 700 11px var(--type); letter-spacing: 0.2em; color: #f4f7fa; background: rgba(20, 22, 26, 0.85); padding: 2px 8px; border-radius: 4px; }
 .guard .cover[aria-expanded="true"] { transform: perspective(360px) rotateX(80deg); pointer-events: none; }
 .guard .cover:focus-visible { outline-color: var(--focus-dark); }
 .guard.sm { height: 80px; } .guard.sm .brass { height: 56px; left: 10px; right: 10px; top: 10px; } .guard.sm .cover { height: 70px; left: 5px; right: 5px; top: 5px; }

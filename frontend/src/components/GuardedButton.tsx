@@ -22,7 +22,7 @@ export function GuardedButton({ label, busyLabel, busy, onPress, small }: { labe
           {busy ? busyLabel : label}
         </button>
       </div>
-      <span id={hint} className="tiny" style={{ textAlign: "center" }}>{s.guard.hint}</span>
+      <span id={hint} className="tiny desk-only" style={{ textAlign: "center" }}>{s.guard.hint}</span>
     </>
   );
 }

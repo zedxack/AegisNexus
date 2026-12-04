@@ -48,7 +48,7 @@ test("operator: overview desk -> incident sheet -> guarded approval of a real pe
   await card.getByRole("link", { name: "Koʻrib chiqish va qaror qilish →" }).click();
   await expect(page).toHaveURL(new RegExp(`/incidents/${pending.incident_id}$`));
   const cover = page.getByRole("button", { name: "Qopqoqni oching" });
-  const approve = page.getByRole("button", { name: "Tasdiqlash va bajarish" });
+  const approve = page.getByRole("button", { name: "Tasdiqlash va bajarish", exact: true });
   await expect(approve).toBeDisabled(); // the key stays locked under the cover
   await expect(cover).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("Avtomatik xulosa")).toBeVisible();
