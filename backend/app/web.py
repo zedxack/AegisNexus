@@ -23,6 +23,12 @@ _SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
 }
 _IMMUTABLE = "public, max-age=31536000, immutable"  # /assets/* file names carry a content hash
+# A missing path with one of these extensions is a missing FILE (404), anything else is a client
+# route for the SPA, e.g. /servers/db-01.lan (a hostname may contain dots).
+_FILE_EXTENSIONS = frozenset(
+    {"js", "mjs", "css", "map", "html", "json", "txt", "svg", "png", "jpg", "ico", "webp",
+     "woff", "woff2", "ttf"}
+)  # fmt: skip
 
 
 def _file(path: Path, cache: str) -> FileResponse:
@@ -35,15 +41,20 @@ def mount_dashboard(app: FastAPI, static_dir: Path) -> bool:
     if not index.is_file():
         return False
 
-    @app.get("/{path:path}", include_in_schema=False)
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def dashboard(path: str, request: Request) -> Response:
         if path == "api" or path.startswith("api/"):
             raise HTTPException(404, "Not Found")  # unknown API route: JSON 404, never the SPA
-        candidate = (root / path).resolve()
-        if path and candidate.is_file() and candidate.is_relative_to(root):
+        try:
+            candidate = (root / path).resolve()
+            found = bool(path) and candidate.is_relative_to(root) and candidate.is_file()
+        except (OSError, ValueError):  # e.g. an embedded NUL byte: not a file we serve
+            raise HTTPException(404, "Not Found") from None
+        if found:
             return _file(candidate, _IMMUTABLE if path.startswith("assets/") else "no-cache")
-        if "." in path.rsplit("/", 1)[-1]:  # a missing asset must 404, not return HTML
-            raise HTTPException(404, "Not Found")
+        last = path.rsplit("/", 1)[-1]
+        if path.startswith("assets/") or last.rsplit(".", 1)[-1].lower() in _FILE_EXTENSIONS:
+            raise HTTPException(404, "Not Found")  # a missing file must 404, not return HTML
         return _file(index, "no-cache")  # client-side route: the SPA decides what to render
 
     return True

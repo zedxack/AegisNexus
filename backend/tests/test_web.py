@@ -22,7 +22,7 @@ async def web(tmp_path: Path) -> AsyncIterator[httpx.AsyncClient]:
 
 
 async def test_root_and_client_routes_get_index_html_uncached(web: httpx.AsyncClient) -> None:
-    for path in ("/", "/incidents/9f1c", "/servers/db-01"):
+    for path in ("/", "/incidents/9f1c", "/servers/db-01", "/servers/db-01.corp.lan"):
         r = await web.get(path)
         assert r.status_code == 200 and "<title>SPA</title>" in r.text, path
         assert r.headers["cache-control"] == "no-cache"
@@ -34,7 +34,14 @@ async def test_hashed_assets_are_immutable(web: httpx.AsyncClient) -> None:
 
 
 async def test_missing_asset_is_404_not_html(web: httpx.AsyncClient) -> None:
-    assert (await web.get("/assets/nope.js")).status_code == 404
+    for path in ("/assets/nope.js", "/assets/nope", "/favicon.ico", "/robots.txt"):
+        assert (await web.get(path)).status_code == 404, path
+
+
+async def test_head_and_odd_paths(web: httpx.AsyncClient) -> None:
+    r = await web.head("/")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+    assert (await web.get("/a%00b")).status_code == 404  # NUL byte: 404, not a 500
 
 
 async def test_unknown_api_path_stays_json_404(web: httpx.AsyncClient) -> None:
