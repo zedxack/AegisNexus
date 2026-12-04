@@ -3,7 +3,7 @@ import { s } from "../strings";
 import { clockHM, duration } from "./format";
 
 export type Tone = "ok" | "amber" | "mute" | "red";
-export interface TimelineItem { key: number; ts: string; title: string; sub: string; tone: Tone }
+export interface TimelineItem { key: number; ts: string; title: string; sub: string; tone: Tone; action: string; count: number; tsEnd: string | null }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -32,7 +32,22 @@ export function timelineItems(entries: AuditEntry[]): TimelineItem[] {
       case "action.expired": tone = "mute"; break;
       default: break;
     }
-    out.push({ key: e.id, ts: e.ts, title: s.timelineTitle[e.action] ?? e.action, sub, tone });
+    out.push({ key: e.id, ts: e.ts, title: s.timelineTitle[e.action] ?? e.action, sub, tone, action: e.action, count: 1, tsEnd: null });
+  }
+  return collapseSkips(out);
+}
+
+/** Repeated "skipped (same reason)" rows say nothing new: they become ONE line at the first
+ *  occurrence, with the count and the real first-last time range. */
+export function collapseSkips(items: TimelineItem[]): TimelineItem[] {
+  const first = new Map<string, TimelineItem>();
+  const out: TimelineItem[] = [];
+  for (const it of items) {
+    if (it.action !== "action.skipped") { out.push(it); continue; }
+    const seen = first.get(it.sub);
+    if (!seen) { const copy = { ...it }; first.set(it.sub, copy); out.push(copy); continue; }
+    seen.count += 1;
+    seen.tsEnd = it.ts;
   }
   return out;
 }

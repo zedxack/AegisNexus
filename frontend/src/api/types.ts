@@ -83,6 +83,8 @@ export interface Series {
   points: SeriesPoint[]; alerts: SeriesAlert[];
   band: { kind: "current_baseline"; detector: string; k: number; ready: boolean; samples: number } | null;
   forecast: Forecast | null;
+  /** static rules watching this series (warn / crit arcs on the gauges) */
+  thresholds: { rule_key: string; op: string; threshold: number; severity: string }[];
 }
 
 export interface IncidentAlert {

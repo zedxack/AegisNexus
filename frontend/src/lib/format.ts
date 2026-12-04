@@ -11,8 +11,14 @@ export function percent(v: number | null | undefined, digits = 0): string {
   return v == null ? s.none : `${num(v, digits)} %`;
 }
 
+/** Above this many sigmas the exact number means nothing to an operator (a flat baseline can give
+ *  +80σ); the display is capped, the API value is untouched. */
+export const SIGMA_CAP = 10;
+
 export function sigma(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return s.none;
+  if (v > SIGMA_CAP) return `>${SIGMA_CAP}σ`;
+  if (v < -SIGMA_CAP) return `<−${SIGMA_CAP}σ`;
   return `${v >= 0 ? "+" : "−"}${num(Math.abs(v), 1)}σ`;
 }
 
@@ -63,7 +69,7 @@ export function dateAndTime(iso: string | null | undefined): string {
   return iso ? dateTime.format(new Date(iso)).replace(",", "") : s.none;
 }
 
-/** First 8 hex chars, the same short id the operator CLI prints. UUIDv7 prefixes are timestamps, so take the tail-independent head after the version nibble is not needed: CLI uses [:8]. */
+/** First 8 hex chars, the same short id the operator CLI prints (CLI uses [:8]). */
 export function shortId(id: string): string {
   return id.slice(0, 8);
 }
@@ -85,4 +91,19 @@ export function metricValue(metric: string, v: number | null | undefined): strin
 export function labelled(metric: string, label: string): string {
   const base = metricTitle(metric);
   return label ? `${base} ${label}` : base;
+}
+
+/** Human server role ("db" -> "Maʼlumotlar bazasi"); unknown roles are shown as they are. */
+export function roleName(role: string | null | undefined): string {
+  if (!role) return s.none;
+  return s.serverRoles[role] ?? role;
+}
+
+/** "HH:MM" countdown text for an LCD: 9:41, 1:02:05. */
+export function countdown(seconds: number): string {
+  const t = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = String(t % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
