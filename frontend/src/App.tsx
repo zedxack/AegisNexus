@@ -20,7 +20,7 @@ const Experiments = lazy(() => import("./pages/Experiments").then((m) => ({ defa
 function NotFound() {
   usePageTitle(s.states.notFoundTitle);
   return (
-    <div className="state"><h3>{s.states.notFoundTitle}</h3><span>{s.states.notFoundBody}</span><Link className="btn" to="/">{s.nav.overview}</Link></div>
+    <div className="state"><h3>{s.states.notFoundTitle}</h3><span className="small">{s.states.notFoundBody}</span><Link className="key" to="/">{s.nav.overview}</Link></div>
   );
 }
 
@@ -39,6 +39,7 @@ export function App() {
         <Route path="/login" element={<Login />} />
         <Route element={<Protected />}>
           <Route index element={<Overview />} />
+          <Route path="servers" element={<ServerDetail />} />
           <Route path="servers/:hostname" element={<ServerDetail />} />
           <Route path="incidents" element={<Incidents />} />
           <Route path="incidents/:id" element={<IncidentPage />} />

@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/auth";
-import { Logo, usePageTitle } from "../components/ui";
+import { Logo } from "../components/icons";
+import { usePageTitle } from "../components/ui";
 import { s } from "../strings";
 
 export function Login() {
@@ -31,11 +32,11 @@ export function Login() {
 
   return (
     <div className="loginpage">
-      <form className="logincard" onSubmit={(e) => void submit(e)} aria-labelledby="login-h">
-        <div className="brand" style={{ padding: 0 }}><Logo /><span>{s.appName}</span></div>
+      <form className="logincard paper" onSubmit={(e) => void submit(e)} aria-labelledby="login-h">
+        <div className="brand"><span className="coin" aria-hidden="true"><Logo /></span><span className="brand-name">{s.appName}</span></div>
         <div style={{ display: "grid", gap: 6 }}>
           <h1 id="login-h">{s.login.title}</h1>
-          <p className="soft small">{s.login.subtitle}</p>
+          <p className="small muted">{s.login.subtitle}</p>
         </div>
         <div className="field">
           <label htmlFor="username">{s.login.username}</label>
@@ -48,7 +49,7 @@ export function Login() {
             value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={error ? true : undefined} aria-describedby={error ? "login-err" : undefined} />
         </div>
         {error && <div className="alertbox" role="alert" id="login-err">{error}</div>}
-        <button type="submit" className="btn primary lg" disabled={busy || loading}>{busy ? s.login.submitting : s.login.submit}</button>
+        <button type="submit" className="brass press" disabled={busy || loading}>{busy ? s.login.submitting : s.login.submit}</button>
         <p className="small muted">{s.login.hint}</p>
       </form>
     </div>
