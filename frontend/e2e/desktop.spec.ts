@@ -87,7 +87,7 @@ test("operator: every other screen renders real data, accessibly", async ({ page
     ["/servers", "05b-servers-redirect-desktop", "Asboblar paneli"],
     ["/incidents", "06-incidents-desktop", pending.hostname],
     ["/actions", "07-actions-desktop", "kill_mem_hog"],
-    [`/actions/${pending.id}`, "08-action-detail-desktop", "Dry-run natijasi"],
+    [`/actions/${pending.id}`, "08-action-detail-desktop", /dry-run natijasi/i], // greenbar titles are upper-cased in JS
     ["/playbooks", "09-playbooks-desktop", "kill_cpu_hog"],
     ["/protections", "10-protections-desktop", "Backend soʻray oladigan amal turlari"],
     ["/experiments", "11-experiments-desktop", "baseline-detection"],
