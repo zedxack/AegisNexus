@@ -2,7 +2,8 @@
 
 Holat: qabul qilingan (Stage 10a: auth + API). Frontend (10b) — foydalanuvchi ko'rigidan keyin.
 Bog'liq: ADR 0004 (insident), 0006 (responder, tasdiqlash), 0008 (adaptiv holat), 0009 (prognoz).
-Vizual spetsifikatsiya: `docs/design/{Main,Incident,Mobile}.dc.html` (foydalanuvchi tasdiqlagan).
+Vizual spetsifikatsiya: V1 — `docs/design/{Main,Incident,Mobile}.dc.html` (10b, tarix uchun saqlanadi); **V2 "operator stoli"** —
+`docs/design/v2/Desk{Overview,Rack,Incident,Board,Lab,Pager}.dc.html` (10c, foydalanuvchi tasdiqlagan; amaldagi spetsifikatsiya, §10.2).
 
 ## 1. Muammo
 Hozircha tizimni faqat CLI va Telegram orqali boshqarish mumkin. Dashboard (10b) uchun kerak:
@@ -149,6 +150,30 @@ vizual spetsifikatsiya.
 * E2E faqat haqiqiy stekka qarshi (`scripts/e2e-frontend.sh`): haqiqiy nosozlik → haqiqiy L3 tasdiq so'rovi. Telegram e2e
   vaqtida o'chiriladi (`deploy/docker-compose.e2e.yml`), oxirida tiklanadi. Tasdiqlagan test foydalanuvchisi **o'chirilmaydi,
   balki `disable` qilinadi**: `actions.approved_by` FK kim tasdiqlaganini saqlaydi (audit izini buzmaslik uchun).
+
+### 10.2. 10c: V2 "operator stoli" (skeuomorf) qayta bezash
+**Qaror.** Foydalanuvchi V2 dizaynni tasdiqladi (`docs/design/v2/`): zig'ir fon, tikilgan charm yon panel, cho'tkalangan po'lat
+panellar (vintlar bilan), latun tugmalar, qog'oz kartalar, yopishqoq eslatmalar, Dymo yorliqlar, rezina muhrlar, LCD (VT323),
+CRT ossillograf, "greenbar" printout, probka taxta, chiziqli daftar, katakli daftar. V1 fayllari tarix uchun qoldi.
+**Nima o'zgarmaydi:** API, ruxsatlar, yozish yo'li (`decide()`), CSP (`'unsafe-inline'` yo'q), offline ishlash, matnlar `strings.ts` da.
+* **Materiallar faqat CSS gradient** (rasm fayli yo'q); shriftlar `@fontsource` (offline): Playfair Display, Inter, Caveat, Courier Prime,
+  VT323 — latin + latin-ext (o'zbekcha ʻ/ʼ), Inter greek-400 faqat σ uchun. JetBrains Mono va Space Grotesk olib tashlandi.
+* **Bitta siferblatda uchala detektor** (server sahifasi): strelka — oxirgi qiymat; yashil yoy — adaptiv kutilgan oraliq (joriy baza);
+  uchburchak — kutilgan qiymat; sariq/qizil yoy — statik qoida chegaralari. Statik chegaralar UI'da qattiq yozilmaydi:
+  `/servers/{h}/series` endi `thresholds[]` ni qaytaradi (backend `RULES_FILE` ni o'qiydi — analyzer bilan bir xil fayl).
+* **Yopishqoq eslatmalar faqat haqiqiy holatdan** (`src/lib/notes.ts`, sof funksiya, testlangan): kutilayotgan tasdiq (qolgan vaqt
+  `approval_expires_at` dan), qualifying disk prognozi, eng katta |σ| ochiq anomaliya, bugungi avto-amallar xulosasi; hech biri bo'lmasa —
+  bitta tinch eslatma. Ixtiro qilingan raqam yo'q.
+* **Xavfli tugmalar qopqoq ostida:** L3 "Tasdiqlash" (`GuardedButton`) va kill switch richagi — avval qopqoq ochiladi (klaviatura:
+  Tab → Enter → Tab → Enter; qopqoq yopiq paytda tugma `disabled`). Kill switch faqat admin'ga; env majburan o'chirgan bo'lsa —
+  qulf plitasi va sababi.
+* **Sayqal:** σ ±10 dan katta bo'lsa ">10σ"; hodisa sarlavhasi qisqa ("CPU odatdagidan yuqori"), raqamlar pastki satrda;
+  takrorlangan "cooldown/limit" o'tkazishlari xronologiyada bitta qatorga yig'iladi (×N, vaqt oralig'i); desktopda Telegram matni
+  ko'rsatilmaydi; disk prognozida "O'SISH YO'Q" holati; server rollari odamcha ("Veb-server", "Ma'lumotlar bazasi", "Fayl serveri").
+* **API'da yo'q, shuning uchun qo'shilmadi** (soxta raqam yo'q): qidiruv / Ctrl K, alohida "Audit jurnali" sahifasi, yon paneldagi
+  "AVTOTUZATISH 25/25" kartasi, KPI sparkline'lari, jarayonlar jadvalidagi "15 daq" o'zgarish ustuni, detektorlar holati paneli,
+  tajriba daftaridagi McNemar/holdout xulosa eslatmalari (natijalar `summary.md` dan o'qiladi), server sahifasidagi diagnostika.
+  Qo'ng'iroq belgisi o'rniga — kutilayotgan tasdiqlar soni bilan latun tugma (birinchisiga havola).
 
 ## 11. Rad etilgan / keyinga qoldirilgan
 * OAuth/SSO, 2FA, parol tiklash — bitta-foydalanuvchili diplom tizimi uchun ortiqcha (Suggestions).

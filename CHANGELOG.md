@@ -20,6 +20,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 10c (V2 "operator desk" re-skin, ADR 0010 s.10.2, spec `docs/design/v2/Desk*.dc.html`): skeuomorphic materials in CSS
+  gradients only (linen, stitched leather sidebar, brushed steel with screws, brass keys, paper, sticky notes, Dymo labels, rubber
+  stamps, LCD, CRT oscilloscope, greenbar printout, cork board, lined ledger, graph-paper notebook); fonts via `@fontsource`
+  (Playfair Display, Inter, Caveat, Courier Prime, VT323; latin + latin-ext). New components: `AnalogGauge` (SVG; needle = latest
+  sample, adaptive band + expected marker, static warn/crit arcs), `Oscilloscope`, `RackUnit`, `GuardedButton` (L3 approve under a
+  cover, keyboard: Tab, Enter, Tab, Enter), `KillSwitch` with a red safety cover (admin only; lock plate + reason when the env forces
+  it off), `StickyNote`, `Ledger`, `GreenbarPrintout`, `CorkBoard`. Screens: overview desk (notes derived from real state, KPI cards
+  with source, server rack, disk forecast gauge with "no rise" state, oscilloscope, active incident sheet, actions ledger), `/servers`
+  (rack picker + gauge cluster: all detectors on one dial), incident sheet (manila header, paper-clipped summary, greenbar
+  diagnostics, ledger timeline with collapsed cooldown/rate-limit skips) and 390 px pager card, incidents cork board (active /
+  pending / resolved today, median recovery today), experiments lab notebook (run IDs of the committed results). Polish: sigma
+  capped at ">10σ", short incident titles with numbers in the subtitle, human server roles. Vitest: gauge geometry, sticky-note
+  derivation, sigma cap, title shortening, skip collapsing (45 tests). Backend: `/servers/{h}/series` returns `thresholds[]`
+  (static rules watching the series, read from `RULES_FILE`; the backend service now gets `RULES_FILE` in compose).
 - Stage 10b (dashboard frontend, ADR 0010 s.10/10.1): `frontend/` — React 19 + Vite + TypeScript (strict), TanStack Query
   with SSE invalidation, hand-written SVG charts, self-hosted fonts (`@fontsource`, works offline), all UI text in
   `src/strings.ts` (Uzbek). Screens: login, overview (KPIs from committed experiments, server cards with sparklines, the

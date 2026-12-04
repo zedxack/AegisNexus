@@ -12,7 +12,7 @@ incident response for enterprise IT infrastructure.
 6. Testbed: 3 Docker containers (web, db, file) + fault injection; measure MTTD/MTTR.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
-Roadmap: docs/roadmap.md (Stages 0–12). Stage 9 merged (v0.9.0). Current: Stage 10 (10a auth + dashboard API, 10b React dashboard in `frontend/`: ADR 0010, docs/api.md, docs/thesis/10). Visual spec: docs/design/*.dc.html.
+Roadmap: docs/roadmap.md (Stages 0–12). Stage 9 merged (v0.9.0). Current: Stage 10 (10a auth + dashboard API, 10b React dashboard in `frontend/`, 10c V2 operator-desk re-skin: ADR 0010, docs/api.md, docs/thesis/10). Visual spec: docs/design/v2/Desk*.dc.html (V2 operator desk, 10c; V1 docs/design/*.dc.html kept for history).
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)
