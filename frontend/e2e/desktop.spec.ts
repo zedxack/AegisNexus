@@ -23,7 +23,7 @@ test("viewer: sees the real pending L3 action but is offered no decision", async
   await page.goto(`/incidents/${pending.incident_id}`);
   await expect(page.getByRole("region", { name: "Tavsiya etilgan amal" })).toContainText("operator yoki administrator kerak");
   await expect(page.getByRole("button", { name: /Tasdiqlash/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Himoya qopqogʻini ochish" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Qopqoqni oching" })).toHaveCount(0);
   await page.goto("/");
   // kill switch: no cover/lever for a viewer, a lock plate and the reason instead
   await expect(page.getByRole("img", { name: "Kalit qulflangan" })).toBeVisible();
@@ -47,7 +47,7 @@ test("operator: overview desk -> incident sheet -> guarded approval of a real pe
 
   await card.getByRole("link", { name: "Koʻrib chiqish va qaror qilish →" }).click();
   await expect(page).toHaveURL(new RegExp(`/incidents/${pending.incident_id}$`));
-  const cover = page.getByRole("button", { name: "Himoya qopqogʻini ochish" });
+  const cover = page.getByRole("button", { name: "Qopqoqni oching" });
   const approve = page.getByRole("button", { name: "Tasdiqlash va bajarish" });
   await expect(approve).toBeDisabled(); // the key stays locked under the cover
   await expect(cover).toHaveAttribute("aria-expanded", "false");

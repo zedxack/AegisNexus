@@ -31,7 +31,7 @@ export function KillSwitch({ state, role }: { state: Autoremediation; role: Role
         </div>
         {ctl.kind === "editable" ? (
           <div className="lever-box on-dark">
-            <button ref={coverRef} type="button" className="redcover" onKeyDown={onEsc} aria-expanded={cover} aria-label={cover ? s.guard.close(s.protections.killSwitch) : s.guard.open(s.protections.killSwitch)} onClick={() => setCover((v) => !v)}>
+            <button ref={coverRef} type="button" className="redcover" onKeyDown={onEsc} aria-expanded={cover} aria-label={cover ? s.guard.close(s.protections.killSwitch) : s.killswitch.coverOpen(s.protections.killSwitch.toLowerCase())} onClick={() => setCover((v) => !v)}>
               <span aria-hidden="true">{cover ? "" : s.killswitch.coverText}</span>
             </button>
             <button type="button" className="lever" onKeyDown={onEsc} aria-pressed={state.db_enabled} disabled={!cover || mut.isPending}

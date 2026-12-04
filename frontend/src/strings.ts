@@ -91,7 +91,8 @@ export const s = {
   channels: { cpu: "CPU", mem: "Xotira", disk: "Disk", net: "Tarmoq" },
 
   guard: {
-    open: (what: string) => `Himoya qopqogʻini ochish: ${what}`,
+    // accessible names START with the visible cover text (WCAG 2.5.3 label in name)
+    open: (what: string) => `Qopqoqni oching: ${what}`,
     close: (what: string) => `Himoya qopqogʻini yopish: ${what}`,
     openText: "QOPQOQNI OCHING",
     hint: "Tasodifiy bosishdan himoya: avval qopqoqni oching, keyin tugmani bosing (Esc — yopish).",
@@ -101,6 +102,7 @@ export const s = {
     onHint: "Playbooklar xavf darajasiga koʻra avtomatik ishlaydi (L3 — faqat tasdiq bilan).",
     offHint: "Avtomatik amallar toʻxtatilgan: faqat ogohlantirish va diagnostika ishlaydi.",
     coverText: "QOPQOQ",
+    coverOpen: (what: string) => `Qopqoq: ${what} kalitini ochish`,
     locked: "Kalit qulflangan",
     lockedText: "QULFLANGAN",
     adminNote: "Oʻzgarish audit jurnaliga yoziladi.",

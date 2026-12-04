@@ -25,7 +25,7 @@ test("phone 390 px: pager approval flow (docs/design/v2/DeskPager.dc.html)", asy
   const pending = await waitPending(page, "kill_cpu_hog");
   await page.goto(`/incidents/${pending.incident_id}`);
 
-  const cover = page.getByRole("button", { name: "Himoya qopqogʻini ochish" });
+  const cover = page.getByRole("button", { name: "Qopqoqni oching" });
   const approve = page.getByRole("button", { name: "Tasdiqlash", exact: true });
   await expect(approve).toBeDisabled(); // under the cover
   await expect(page.getByRole("button", { name: "Kuzatish", exact: true })).toBeVisible();
