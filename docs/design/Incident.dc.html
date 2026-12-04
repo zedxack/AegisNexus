@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>AegisNexus — Hodisa #128</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0E13}
+a{color:#8C97AA;text-decoration:none}a:hover{color:#E7ECF3}
+.mono{font-family:'JetBrains Mono',monospace}
+.h{font-family:'Space Grotesk',sans-serif}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height:100vh;background:#0B0E13;color:#E7ECF3;font-family:Inter,system-ui,sans-serif;font-size:14px">
+<div style="max-width:1240px;margin:0 auto;box-sizing:border-box;padding:28px clamp(16px,3vw,40px) 48px;display:flex;flex-direction:column;gap:22px">
+
+<a href="Main.dc.html" style="display:inline-flex;align-items:center;min-height:44px;align-self:flex-start">← Umumiy holat</a>
+
+<header style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;align-items:flex-end;border-bottom:1px solid #1E2533;padding-bottom:20px">
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+<span class="mono" style="font-size:12px;color:#8C97AA">HODISA #128</span>
+<span style="font-size:12px;font-weight:500;padding:4px 10px;border-radius:999px;background:rgba(251,191,36,0.14);color:#FBBF24">Ogohlantirish</span>
+<span style="font-size:12px;padding:4px 10px;border-radius:999px;background:#161D2A;color:#B4BDCB">{{statusText}}</span>
+</div>
+<h1 class="h" style="margin:0;font-size:32px;font-weight:600;letter-spacing:-0.02em">db-01: xotira sizishi gumoni</h1>
+<span style="color:#8C97AA">Boshlandi <span class="mono">09:41:12</span> · davom etmoqda <span class="mono">21 daq</span> · 2 ta alert bitta hodisaga birlashtirildi</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,auto));gap:24px;text-align:right">
+<div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#8C97AA">Xotira</span><span class="mono" style="font-size:22px;color:#FBBF24">74 %</span></div>
+<div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#8C97AA">Kutilgan</span><span class="mono" style="font-size:22px">53 %</span></div>
+<div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#8C97AA">Chetlanish</span><span class="mono" style="font-size:22px">+3,4σ</span></div>
+</div>
+</header>
+
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+
+<div style="flex:3 1 520px;min-width:0;display:flex;flex-direction:column;gap:20px">
+
+<section aria-label="Tushuntirish" style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z" fill="none" stroke="{{accent}}" stroke-width="1.6" stroke-linejoin="round"/></svg><h2 class="h" style="margin:0;font-size:17px;font-weight:600">Nima boʻlyapti?</h2><span style="font-size:12px;color:#8C97AA">lokal AI tushuntirishi · tekshirilgan faktlar asosida</span></div>
+<p style="margin:0;font-size:16px;line-height:1.6;color:#D5DCE6">db-01 serverida PostgreSQL xizmatining xotirasi soʻnggi 20 daqiqada bir maromda oʻsib bormoqda: soatiga taxminan <span class="mono">+60 %</span>. Bu odatdagi yuklama oʻzgarishiga oʻxshamaydi — soʻrovlar soni va CPU barqaror. Eng katta xotira egasi bitta uzoq ishlayotgan ulanish. Shu sur'atda statik chegara (90 %) taxminan <span class="mono">16 daqiqada</span> kesiladi.</p>
+<p style="margin:0;font-size:13px;color:#8C97AA">Manba: mem_drift (CUSUM), mem_anomaly (EWMA 3σ), diagnostika toʻplami 09:41:27.</p>
+</section>
+
+<section aria-label="Diagnostika" style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:12px">
+<h2 class="h" style="margin:0;font-size:17px;font-weight:600">Diagnostika · eng koʻp xotira ishlatayotgan jarayonlar</h2>
+<div style="overflow-x:auto">
+<table style="width:100%;min-width:520px;border-collapse:collapse;font-size:13px">
+<thead><tr style="color:#8C97AA;text-align:left"><th style="font-weight:500;padding:8px 0">PID</th><th style="font-weight:500">Jarayon</th><th style="font-weight:500">Xotira</th><th style="font-weight:500">15 daq oʻzgarish</th></tr></thead>
+<tbody>
+<tr style="border-top:1px solid #1E2533"><td class="mono" style="padding:12px 0">2214</td><td class="mono">postgres: app_user idle in transaction</td><td class="mono" style="color:#FBBF24">1,9 GB</td><td class="mono" style="color:#FBBF24">+640 MB</td></tr>
+<tr style="border-top:1px solid #1E2533"><td class="mono" style="padding:12px 0">1187</td><td class="mono">postgres: checkpointer</td><td class="mono">212 MB</td><td class="mono" style="color:#8C97AA">+2 MB</td></tr>
+<tr style="border-top:1px solid #1E2533"><td class="mono" style="padding:12px 0">1190</td><td class="mono">postgres: autovacuum</td><td class="mono">96 MB</td><td class="mono" style="color:#8C97AA">0</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-label="Xronologiya" style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px">
+<h2 class="h" style="margin:0;font-size:17px;font-weight:600">Xronologiya</h2>
+<ol style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0">
+<sc-for list="{{steps}}" as="st" hint-placeholder-count="5">
+<li style="display:flex;gap:14px">
+<div style="display:flex;flex-direction:column;align-items:center;width:14px"><span style="width:10px;height:10px;border-radius:5px;margin-top:5px;background:{{st.dot}}"></span><span style="flex:1;width:2px;background:#1E2533;min-height:24px"></span></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding-bottom:16px"><span><span class="mono" style="color:#8C97AA;font-size:12px">{{st.t}}</span>  {{st.title}}</span><span style="font-size:13px;color:#8C97AA">{{st.sub}}</span></div>
+</li>
+</sc-for>
+</ol>
+</section>
+</div>
+
+<aside style="flex:2 1 320px;min-width:0;display:flex;flex-direction:column;gap:20px">
+<section aria-label="Tavsiya etilgan amal" style="background:#141A24;border:1px solid {{actionBorder}};border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px">
+<span style="font-size:12px;color:#8C97AA">Playbook · db-memory-leak · 2-qadam</span>
+<h2 class="h" style="margin:0;font-size:20px;font-weight:600">PostgreSQL xizmatini qayta ishga tushirish</h2>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:13px">
+<div style="background:#0F141C;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span style="color:#8C97AA;font-size:12px">Xavf darajasi</span><span>L3 · tasdiq kerak</span></div>
+<div style="background:#0F141C;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span style="color:#8C97AA;font-size:12px">Dry-run</span><span style="color:#5EEAD4">Muvaffaqiyatli</span></div>
+<div style="background:#0F141C;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span style="color:#8C97AA;font-size:12px">Kutilgan uzilish</span><span class="mono">4–6 s</span></div>
+<div style="background:#0F141C;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px"><span style="color:#8C97AA;font-size:12px">Keyin tekshiruv</span><span>xotira &lt; 60 %, 5 daq</span></div>
+</div>
+<sc-if value="{{pending}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:8px">
+<button onClick="{{approve}}" style="min-height:48px;border-radius:10px;border:0;background:#FBBF24;color:#1A1405;font-weight:600">Tasdiqlash va bajarish</button>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<button onClick="{{watch}}" style="min-height:44px;border-radius:10px;border:1px solid #2A3446;background:transparent;color:#E7ECF3">Faqat kuzatish</button>
+<button onClick="{{reject}}" style="min-height:44px;border-radius:10px;border:1px solid #2A3446;background:transparent;color:#E7ECF3">Rad etish</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{decided}}" hint-placeholder-val="{{ false }}">
+<div style="border-radius:10px;background:#0F141C;padding:14px;display:flex;flex-direction:column;gap:4px"><span style="color:{{decisionColor}};font-weight:500">{{decisionText}}</span><span style="font-size:12px;color:#8C97AA">{{decisionSub}}</span></div>
+</sc-if>
+<span style="font-size:12px;color:#8C97AA;line-height:1.45">Qaror HMAC bilan imzolanadi va oʻchirib boʻlmaydigan audit jurnaliga yoziladi. Xuddi shu tugmalar Telegramʼda ham bor.</span>
+</section>
+
+<section aria-label="Himoya mexanizmlari" style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px">
+<h2 class="h" style="margin:0;font-size:16px;font-weight:600">Himoya mexanizmlari</h2>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><span style="color:#8C97AA">Avtomatik tuzatish</span><span style="color:#5EEAD4">Yoqilgan</span></div>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><span style="color:#8C97AA">Cooldown (db-01)</span><span class="mono">boʻsh</span></div>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><span style="color:#8C97AA">Circuit breaker</span><span>yopiq · 0/3 xato</span></div>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><span style="color:#8C97AA">Agent ruxsatlari</span><span>4 ta amal turi</span></div>
+</section>
+
+<section aria-label="Guruhlangan alertlar" style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:10px">
+<h2 class="h" style="margin:0;font-size:16px;font-weight:600">Guruhlangan alertlar</h2>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><span class="mono">mem_drift</span><span style="color:#8C97AA">adaptiv · CUSUM · 09:41:12</span></div>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><span class="mono">mem_anomaly</span><span style="color:#8C97AA">adaptiv · 3σ · 09:43:40</span></div>
+<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#8C97AA"><span class="mono">mem_high</span><span>statik · hali ishlamagan</span></div>
+</section>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#5EEAD4","options":["#5EEAD4","#7DD3FC","#A78BFA","#86EFAC"]},"$preview":{"width":1440,"height":1260}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { decision: null }; }
+  renderVals() {
+    const accent = this.props.accent ?? '#5EEAD4';
+    const d = this.state.decision;
+    const base = [
+      { t: '09:41:12', title: 'Aniqlandi', sub: 'mem_drift: CUSUM chegarasi (h = 12) oshdi', dot: accent },
+      { t: '09:41:13', title: 'Hodisa ochildi', sub: 'Telegramʼga xabar yuborildi', dot: accent },
+      { t: '09:41:27', title: 'Diagnostika yigʻildi', sub: 'L1 · avtomatik · 2,1 s · top jarayonlar, ulanishlar', dot: accent },
+      { t: '09:42:05', title: 'Tasdiq soʻraldi', sub: 'L3 · service.restart postgres · dry-run OK', dot: '#FBBF24' },
+      { t: '09:43:40', title: 'Ikkinchi alert biriktirildi', sub: 'mem_anomaly — xuddi shu hodisaga guruhlandi', dot: accent } ];
+    const extra = d === 'ok' ? [{ t: 'hozir', title: 'Operator tasdiqladi', sub: 'Buyruq agentga navbatga qoʻyildi, natija 5 daqiqa tekshiriladi', dot: accent }]
+      : d === 'no' ? [{ t: 'hozir', title: 'Operator rad etdi', sub: 'Amal bajarilmaydi, kuzatish davom etadi', dot: '#8C97AA' }]
+      : d === 'watch' ? [{ t: 'hozir', title: 'Faqat kuzatish rejimi', sub: '30 daqiqa avtomatik amal qilinmaydi', dot: '#8C97AA' }] : [];
+    const texts = { ok: ['Tasdiqlandi', 'Agent buyruqni oladi; tiklanish tekshiruvi 5 daqiqa davom etadi.'],
+      no: ['Rad etildi', 'Hodisa ochiq qoladi, alertlar kuzatiladi.'], watch: ['Faqat kuzatish', '30 daqiqadan keyin qayta soʻraladi.'] };
+    return { accent, steps: base.concat(extra),
+      pending: d === null, decided: d !== null,
+      statusText: d === null ? 'Tasdiq kutilmoqda' : texts[d][0],
+      decisionText: d ? texts[d][0] : '', decisionSub: d ? texts[d][1] : '',
+      decisionColor: d === 'ok' ? accent : '#B4BDCB',
+      actionBorder: d === null ? '#3A3020' : '#1E2533',
+      approve: () => this.setState({ decision: 'ok' }), reject: () => this.setState({ decision: 'no' }),
+      watch: () => this.setState({ decision: 'watch' }) };
+  }
+}
+</script>
+</body>
+</html>

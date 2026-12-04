@@ -1,0 +1,144 @@
+# ADR 0010 — Autentifikatsiya va dashboard API (Stage 10a)
+
+Holat: qabul qilingan (Stage 10a: auth + API). Frontend (10b) — foydalanuvchi ko'rigidan keyin.
+Bog'liq: ADR 0004 (insident), 0006 (responder, tasdiqlash), 0008 (adaptiv holat), 0009 (prognoz).
+Vizual spetsifikatsiya: `docs/design/{Main,Incident,Mobile}.dc.html` (foydalanuvchi tasdiqlagan).
+
+## 1. Muammo
+Hozircha tizimni faqat CLI va Telegram orqali boshqarish mumkin. Dashboard (10b) uchun kerak:
+(1) foydalanuvchilar va rollar, (2) o'qish API'si — dizayndagi ekranlar aynan shu ma'lumotni
+ko'rsatadi, (3) L3 amalni **Telegram bilan bir xil yo'ldan** tasdiqlash, (4) jonli yangilanish.
+Asosiy xavf: veb-tasdiq yangi "orqa eshik" bo'lib, Telegramdagi tekshiruvlarni aylanib o'tishi.
+
+## 2. Autentifikatsiya modeli
+**Server tomonli opaque sessiya** (JWT emas).
+
+| | Sessiya (tanlandi) | Qisqa muddatli JWT |
+|---|---|---|
+| Rol o'zgarishi / foydalanuvchini o'chirish | darrov kuchga kiradi (har so'rovda DB) | token tugaguncha amal qiladi |
+| Logout | haqiqiy (qator o'chadi) | faqat brauzerda |
+| Kalit boshqaruvi | yo'q | imzo kaliti, rotatsiya |
+| Narx | har so'rovga 1 indekslangan SELECT | yo'q |
+
+Bir foydalanuvchi, bitta server, bir necha so'rov/soniya: DB so'rovi arzon, darrov bekor qilish esa
+xavfsizlik uchun muhimroq. Tanlov shu sabab.
+
+* Parol: **argon2id** (`argon2-cffi`, kutubxona standart parametrlari), qayta hash kerak bo'lsa kirishda yangilanadi.
+  Mavjud bo'lmagan foydalanuvchi uchun ham soxta hash tekshiriladi (vaqt orqali foydalanuvchi nomini bilib bo'lmasin).
+  Parol minimal uzunligi 12.
+* Cookie `aegis_session`: tasodifiy 256-bit token; DB'da faqat SHA-256 hash (agent tokenlari kabi).
+  `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` — `SESSION_COOKIE_SECURE` (localhost HTTP'da `false`,
+  TLS ortida `true`). Muddat: 12 soat (mutlaq) — `SESSION_TTL_SECONDS`.
+* Rollar: `viewer < operator < admin`. Har so'rovda sessiya + `users.is_active` + joriy rol DB'dan o'qiladi.
+* `users disable` foydalanuvchining barcha sessiyalarini o'chiradi; rol o'zgarishi sessiyani tugatmaydi, lekin keyingi
+  so'rovdayoq kuchga kiradi (rol har so'rovda DB'dan o'qiladi).
+* Birinchi admin faqat **CLI** orqali yaratiladi (`users add`); ro'yxatdan o'tish endpointi yo'q.
+
+## 3. CSRF
+Cookie avtomatik yuboriladi, shuning uchun holatni o'zgartiruvchi so'rovlarga (POST/PUT/PATCH/DELETE) uch qavat:
+1. `SameSite=Strict`;
+2. har sessiyaga bog'langan **CSRF token** (login javobida va `GET /auth/me` da beriladi), so'rovda
+   `X-CSRF-Token` sarlavhasi, `hmac.compare_digest` bilan tekshiriladi — yo'q/xato bo'lsa 403;
+3. `Origin` sarlavhasi bor bo'lsa, u `Host` bilan mos kelishi shart (yoki `ALLOWED_ORIGINS` da).
+`POST /auth/login` ham `Origin` tekshiruvidan o'tadi (login-CSRF). Agent endpointlari (`/ingest`,
+`/agent/...`) alohida Bearer-token bilan ishlaydi va cookie ishlatmaydi — o'zgarmagan.
+
+## 4. Login rate limit
+`audit_logs` dan hisoblanadi (yangi jadval yo'q, jarayon qayta ishga tushsa ham saqlanadi):
+oxirgi 300 s ichida `auth.login_failed` — **foydalanuvchi nomi bo'yicha ≥ 5** yoki **IP bo'yicha ≥ 20** bo'lsa,
+login 429 + `Retry-After` (to'g'ri parol ham o'tmaydi — taxmin qilishni to'xtatish uchun). Bloklangan urinish
+ham `auth.login_blocked` sifatida yoziladi. Cheklov: haqiqiy foydalanuvchini 5 daqiqaga bloklash mumkin
+(DoS); bitta-foydalanuvchili tizimda bu qabul qilinadi, admin CLI orqali kira oladi.
+IP — faqat `request.client.host` (ishonchsiz `X-Forwarded-For` o'qilmaydi).
+
+## 5. Audit
+Har login (muvaffaqiyatli/muvaffaqiyatsiz/bloklangan), logout va **har holat o'zgarishi** `audit_logs` ga
+(`actor_type='user'`, `actor_id=<username>`, `source_ip`). Holat o'zgarishi: `action.approved|rejected`
+(mavjud `decide()` yozadi), `api.action_decision`, `incident.watch_only`, `autoremediation.set`.
+Jadval allaqachon append-only (trigger).
+
+## 6. API shakli (`/api/v1`)
+O'qish — `viewer+`:
+`GET /overview`, `/servers`, `/servers/{hostname}`, `/servers/{hostname}/series?metric&label&range`,
+`/incidents`, `/incidents/{id}` (xronologiya bilan), `/actions`, `/actions/{id}`, `/playbooks`,
+`/experiments`, `/protections`.
+Yozish: `POST /actions/{id}/approve|reject|watch` (`operator+`), `PUT /autoremediation` (**faqat admin**).
+Auth: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`. Jonli: `GET /stream` (SSE, `viewer+`).
+
+Dizayn ↔ API:
+* "3 serverdan 2 tasi sog'lom", KPI'lar → `/overview` (KPI'lar `experiments/results/*` dagi
+  commit qilingan xulosalardan; real o'lchov, jonli emas — maydon `source` run id'ni ko'rsatadi).
+* Server kartalari + sparkline → `/servers` (oxirgi 15 daqiqa, 4 metrika).
+* "Kutilgan oraliq" grafigi → `/servers/{h}/series` (`points`, `band`, `anomaly_ts`).
+* Disk prognozi → `/servers/{h}/series?metric=disk.used_percent` ichidagi `forecast` (Theil–Sen ETA).
+* Faol hodisa, xronologiya, tavsiya etilgan amal, "himoya mexanizmlari" → `/incidents/{id}`, `/protections`.
+* "Tasdiqlash / Rad etish / Faqat kuzatish" → `POST /actions/{id}/approve|reject|watch`.
+* "Avtomatik tuzatish" tumbleri → `PUT /autoremediation` (admin).
+
+**Kutilgan oraliq haqida halollik.** `detector_state` faqat *hozirgi* baseline'ni saqlaydi, tarixiy emas.
+Shuning uchun oraliq = hozirgi baseline'ning (mavsumiy bucket o'rtachasi, aks holda global o'rtacha) tanlangan oynaga
+proyeksiyasi: `expected ± k·σ`, `k` — `adaptive.yml` dagi detektorniki. Baseline anomaliya paytida muzlaydi
+(anti-poisoning), shuning uchun anomaliya oynasida oraliq to'g'ri; lekin kunlar oldingi nuqta uchun "o'sha paytdagi"
+oraliq emas. Javobda `band.kind = "current_baseline"` deb yoziladi, frontend buni ko'rsatishi mumkin.
+
+## 7. Yozish yo'li: Telegram bilan bir xil
+`POST /actions/{id}/approve|reject` to'g'ridan-to'g'ri `responder.approvals.decide()` ni chaqiradi — Telegram ham,
+CLI ham shuni chaqiradi. Demak bir xil: atomik `UPDATE ... WHERE status='pending_approval' AND approval_expires_at > now`
+(ikki marta bosish/poyga), `blocked_reason()` (kill switch, maintenance, circuit breaker), `guard_steps()`
+(`process.kill_top` nishoni muzlatiladi), audit yozuvi. Faqat avtorizatsiya farq qiladi: Telegramda chat/HMAC, API'da
+sessiya + rol `operator+`. HMAC kerak emas — u Telegram tugmasini soxtalashtirishdan himoya qiladi; API'da buning
+o'rnini autentifikatsiyalangan sessiya + CSRF token bajaradi. Yangi tekshiruvni chetlab o'tadigan kod yo'li yo'q.
+
+**"Faqat kuzatish"** = amalni rad etish (`decide(approve=False)`, sabab `watch_only`) + shu serverning ochiq
+hodisasiga `watch_until = now + 30 daqiqa`. Responder `watch_until` ichida shu server uchun yangi amal yaratmaydi
+(`skipped`, sabab `watch_only`) va kutayotganini bajarmaydi. Dizayn shu 30 daqiqani va'da qiladi
+("30 daqiqa avtomatik amal qilinmaydi"). Alert/insident oqimi davom etadi (faqat avto-amal to'xtaydi).
+
+**Kill switch.** Hozir u faqat `AUTOREMEDIATION_ENABLED` env. API uni runtime'da o'zgartira olishi uchun yangi
+`runtime_settings` jadvali (`autoremediation_enabled`, kim/qachon). Samarali holat = `env AND db`: env `false` bo'lsa
+API uni yoqa olmaydi (operator ruxsati hamma narsadan ustun), `true` bo'lsa admin API'dan o'chirib/yoqa oladi.
+**Fail-safe qoida:** veb kill switch'ni istalgan paytda *o'chira* oladi, lekin env `false` bo'lganda *yoqishni rad
+etadi* (HTTP 409, aniq xabar; urinish `autoremediation.set_refused` sifatida audit'ga yoziladi, DB qiymati o'zgarmaydi).
+Responder uni har tickda va har tasdiqlashda DB'dan o'qiydi (qayta ishga tushirish kerak emas).
+
+## 8. Jonli yangilanish: SSE
+`GET /stream` (`text/event-stream`). Ishlab chiqaruvchilar (analyzer, responder) boshqa jarayonlar, shuning uchun
+backend DB'ni 2 s da bir so'raydi: alerts/incidents/actions ning o'zgargan qatorlari (`updated_at` kursori).
+`updated_at` ni **DB triggeri** (migratsiya `0009`) har UPDATE'da suradi — qaysi jarayon va qanday raw-SQL yozganidan
+qat'i nazar (analyzer o'z qiymatini bersa, u saqlanadi). Trigger kerak edi: responder'ning `dry_run→approval`,
+`steps→post_check`, `plan/steps/output` UPDATE'lari na status, na vaqt belgisini o'zgartiradi, `alerts`/`actions` da esa
+`updated_at` ustuni yo'q edi. Hodisalar `alert`, `incident`, `action` (`data` = qisqa JSON: id, status, hostname...). `Last-Event-ID`
+bilan qayta ulanish; 15 s da bir `: ping`. WebSocket emas: oqim bir tomonlama, brauzer `EventSource` o'zi qayta
+ulaydi, proksi/CSRF bilan muammo yo'q. Alternativa — LISTEN/NOTIFY: ishlab chiqaruvchilarga trigger va yangi ulanish
+kerak; 15 s ingest davrida 2 s polling yetarli (kechikish ≤ 2 s), murakkabligi kam. Cheklov: bir ulanish — bitta DB
+so'rov/2 s; bir necha ochiq tab uchun ham arzon.
+
+## 9. Tarmoq
+API yangi port ochmaydi: `backend` servisi allaqachon `127.0.0.1:${BACKEND_PORT:-8000}` ga publish qilingan.
+Dashboard ham shu originda (10b) xizmat qilinadi → CORS yo'q, cookie `SameSite=Strict` ishlaydi. Tashqaridan kirish
+(SSH tunnel yoki TLS-proksi) — joylashtirish masalasi, ushbu bosqich doirasida emas; proksi ortida
+`SESSION_COOKIE_SECURE=true` qo'yiladi. Testbed agentlari backend'ga docker tarmog'i orqali ulanadi — o'zgarmagan.
+
+## 10. Frontend stek taklifi (10b, hali yozilmaydi)
+React 19 + Vite + TypeScript; chart'lar — qo'lda SVG (dizayn allaqachon SVG: polyline/polygon) yoki yengil
+kutubxona; holat — TanStack Query + SSE invalidatsiyasi. **Docker multi-stage**: `node:*-alpine` bosqichida
+`npm ci && vite build`, natija (`dist/`) backend imijiga `/app/static` ga ko'chiriladi va FastAPI uni `/`
+da `StaticFiles` bilan beradi (bitta origin, yangi konteyner/port yo'q; Node faqat build bosqichida, runtime'da yo'q).
+**Shriftlar o'z serverimizda** (`@fontsource/inter`, `jetbrains-mono`, `space-grotesk` → woff2 `dist` ichida);
+dizayn fayllaridagi Google Fonts `<link>` **olib tashlanadi**: dashboard internetsiz ishlashi shart
+(CDN, tashqi skript, analytics — yo'q). Tekshiruv: build'dan keyin `dist/` da `https://` havolalar yo'qligini grep
+bilan tasdiqlash. Til: Uzbek (Lotin), dizayndagi matnlar bilan bir xil. Eslatma: dizayn fayllari
+`./support.js` (dizayn vositasining ish vaqti) ga bog'liq — u repoda yo'q va frontendga **kirmaydi**; ular faqat
+vizual spetsifikatsiya.
+
+## 11. Rad etilgan / keyinga qoldirilgan
+* OAuth/SSO, 2FA, parol tiklash — bitta-foydalanuvchili diplom tizimi uchun ortiqcha (Suggestions).
+* Cookie'siz `Authorization: Bearer` brauzer uchun — XSS'da token o'g'irlanadi; httpOnly cookie xavfsizroq.
+* Foydalanuvchi boshqaruvini API orqali — faqat CLI (admin serverga kirishi kerak).
+* Frontend kodi — 10b.
+
+## 12. Xavflar
+Sessiya cookie'si o'g'irlansa (mashinaga kirish) — operator huquqlari bilan tasdiqlash mumkin; yengillashtirish:
+12 soatlik mutlaq muddat, `HttpOnly`, audit. L3 amalning o'zi baribir dry-run → tasdiq → post-check zanjiridan o'tadi
+va `process.kill_top` nishoni dry-run'da muzlatilgan. Rate limit audit jadvalini o'qiydi: juda ko'p muvaffaqiyatsiz
+urinish jadvalni kattalashtiradi (qator ~200 bayt; indeks `(action, ts)` qo'shildi).
