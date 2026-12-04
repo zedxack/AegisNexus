@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ApiError } from "../api/client";
 import { useKillSwitch } from "../api/hooks";
 import type { Autoremediation, Role } from "../api/types";
@@ -11,6 +11,9 @@ import { Led } from "./material";
 export function KillSwitch({ state, role }: { state: Autoremediation; role: Role | undefined }) {
   const mut = useKillSwitch();
   const [cover, setCover] = useState(false);
+  const coverRef = useRef<HTMLButtonElement>(null);
+  const shut = (): void => { setCover(false); coverRef.current?.focus(); }; // focus never falls to <body>
+  const onEsc = (e: KeyboardEvent): void => { if (e.key === "Escape" && cover) { e.stopPropagation(); shut(); } };
   const ctl = killSwitchControl(role, state);
   const on = state.effective;
   const err = mut.error instanceof ApiError
@@ -28,12 +31,12 @@ export function KillSwitch({ state, role }: { state: Autoremediation; role: Role
         </div>
         {ctl.kind === "editable" ? (
           <div className="lever-box on-dark">
-            <button type="button" className="redcover" aria-expanded={cover} aria-label={cover ? s.guard.close : s.guard.open} onClick={() => setCover((v) => !v)}>
+            <button ref={coverRef} type="button" className="redcover" onKeyDown={onEsc} aria-expanded={cover} aria-label={cover ? s.guard.close(s.protections.killSwitch) : s.guard.open(s.protections.killSwitch)} onClick={() => setCover((v) => !v)}>
               <span aria-hidden="true">{cover ? "" : s.killswitch.coverText}</span>
             </button>
-            <button type="button" className="lever" aria-pressed={state.db_enabled} disabled={!cover || mut.isPending}
-              aria-label={`${s.protections.killSwitch}: ${on ? s.protections.on : s.protections.off}`}
-              onClick={() => mut.mutate(ctl.next, { onSettled: () => setCover(false) })}>
+            <button type="button" className="lever" onKeyDown={onEsc} aria-pressed={state.db_enabled} disabled={!cover || mut.isPending}
+              aria-label={s.protections.killSwitch}
+              onClick={() => mut.mutate(ctl.next, { onSettled: shut })}>
               <span className="knob" aria-hidden="true" />
             </button>
           </div>

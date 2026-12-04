@@ -91,10 +91,10 @@ export const s = {
   channels: { cpu: "CPU", mem: "Xotira", disk: "Disk", net: "Tarmoq" },
 
   guard: {
-    open: "Himoya qopqogʻini ochish",
-    close: "Himoya qopqogʻini yopish",
+    open: (what: string) => `Himoya qopqogʻini ochish: ${what}`,
+    close: (what: string) => `Himoya qopqogʻini yopish: ${what}`,
     openText: "QOPQOQNI OCHING",
-    hint: "Tasodifiy bosishdan himoya: avval qopqoqni oching, keyin tugmani bosing.",
+    hint: "Tasodifiy bosishdan himoya: avval qopqoqni oching, keyin tugmani bosing (Esc — yopish).",
   },
 
   killswitch: {
@@ -112,7 +112,7 @@ export const s = {
     emptySlot: "BOʻSH JOY",
     pick: "Serverni tanlash",
     frontPanel: "Server old paneli",
-    unitAria: (host: string, health: string, firing: number) => `${host}: ${health}${firing ? `, ${firing} ta faol alert` : ""}. Server sahifasini ochish`,
+    firing: (n: number) => `, ${n} ta faol alert`,
     frontLcd: (agent: string, seen: string, status: string, ip: string) => `AGENT ${agent} · ${status}\nIP ${ip} · ${seen}`,
     pageTitleA: "Server ",
     pageTitleB: "javoni",
@@ -147,7 +147,7 @@ export const s = {
   board: {
     titleA: "Hodisalar",
     titleB: "taxtasi",
-    sub: (active: number, pending: number, today: number) => `${active} ta faol · ${pending} tasi tasdiq kutmoqda · bugun ${today} tasi hal boʻldi`,
+    sub: (active: number, pending: number, today: string) => `${active} ta faol · ${pending} tasi tasdiq kutmoqda · bugun ${today} tasi hal boʻldi`,
     filterSev: "Jiddiylik boʻyicha filtr",
     sev: { all: "Hammasi", warning: "Ogohlantirish", critical: "Jiddiy" } as Record<string, string>,
     showDone: "Hal boʻlganlarni koʻrsatish",
@@ -159,6 +159,7 @@ export const s = {
     kTodaySub: "mahalliy kun boshidan",
     kMttr: "Tiklash (bugun, mediana)",
     kMttrSub: "aniqlashdan hal boʻlishgacha",
+    kMttrPartial: (n: number) => `faqat soʻnggi ${n} ta hal boʻlgan hodisa boʻyicha`,
     board: "Hodisalar taxtasi",
     colOpen: "Faol",
     colPending: "Tasdiq kutilmoqda",
@@ -168,7 +169,6 @@ export const s = {
     emptyDone: "Bugun hal boʻlgan hodisa yoʻq",
     meta: (at: string, alerts: number) => `${at} · ${alerts} ta alert`,
     lasted: (d: string) => `${d} davom etdi`,
-    cardAria: (id: string, host: string, title: string, stamp: string) => `Hodisa ${id}: ${host}, ${title}, ${stamp}`,
   },
 
   notebook: {
@@ -216,7 +216,7 @@ export const s = {
     anomalyTitle: (host: string, what: string, sig: string) => `${host} ${what} ${sig}`,
     anomalyBody: (now: string | null, detector: string, since: string) => `${now ? `hozir ${now} · ` : ""}${detector} ${since} dan beri koʻryapti`,
     autoTag: "AVTOTUZATISH",
-    autoTitle: (n: number, ok: number) => `Bugun ${n} ta amal — ${ok} tasi muvaffaqiyatli`,
+    autoTitle: (n: string, ok: string) => `Bugun ${n} ta amal bajarildi — ${ok} tasi muvaffaqiyatli`,
     autoLast: (host: string, what: string) => `oxirgisi: ${host} · ${what}`,
     autoNoneOk: "bugun muvaffaqiyatli amal yoʻq",
     calmTag: "HAMMASI JOYIDA",

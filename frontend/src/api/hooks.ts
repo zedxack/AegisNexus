@@ -27,19 +27,22 @@ export const useSeries = (hostname: string | undefined, metric: string | undefin
     enabled: Boolean(hostname && metric), refetchInterval: POLL * 2, placeholderData: keepPreviousData,
   });
 
-export const useIncidents = (status: string) =>
+/** List pages are newest-first. Lists show 100 rows; "today" counts read COUNT_LIMIT (the API maximum,
+ *  le=500) and use pageCoversSince() to show "N+" when even that page may be cut. */
+export const COUNT_LIMIT = 500;
+export const useIncidents = (status: string, limit = 100) =>
   useQuery({
-    queryKey: ["incidents", status],
-    queryFn: ({ signal }) => getJson<IncidentRow[]>(`/incidents?limit=100${status ? `&status=${status}` : ""}`, signal),
+    queryKey: ["incidents", status, limit],
+    queryFn: ({ signal }) => getJson<IncidentRow[]>(`/incidents?limit=${limit}${status ? `&status=${status}` : ""}`, signal),
   });
 
 export const useIncident = (id: string) =>
   useQuery({ queryKey: ["incident", id], queryFn: ({ signal }) => getJson<IncidentDetail>(`/incidents/${encodeURIComponent(id)}`, signal), refetchInterval: POLL, enabled: id !== "" });
 
-export const useActions = (status: string) =>
+export const useActions = (status: string, limit = 100) =>
   useQuery({
-    queryKey: ["actions", status],
-    queryFn: ({ signal }) => getJson<ActionRow[]>(`/actions?limit=100${status ? `&status=${status}` : ""}`, signal),
+    queryKey: ["actions", status, limit],
+    queryFn: ({ signal }) => getJson<ActionRow[]>(`/actions?limit=${limit}${status ? `&status=${status}` : ""}`, signal),
   });
 
 export const useAction = (id: string | undefined) =>

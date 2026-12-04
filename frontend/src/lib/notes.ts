@@ -20,10 +20,23 @@ export interface NotesInput {
   forecasts: ForecastInput[];
   anomalies: AnomalyInput[];
   actions: ActionRow[];
+  /** false when `actions` is a full page (limit reached) that still starts inside today: counts are lower bounds */
+  actionsComplete: boolean;
 }
 
-const TERMINAL_OK = new Set(["succeeded"]);
-const DONE = new Set(["succeeded", "failed", "rejected", "expired", "skipped", "cancelled"]);
+/** "12" or, when the list was cut by the API limit, "12+" (a lower bound, never a guessed total). */
+export const countText = (n: number, complete: boolean): string => (complete ? String(n) : `${n}+`);
+
+/** True when a newest-first page of `limit` rows may have cut off rows from `since` onward. */
+export function pageCoversSince(rows: { ts: string }[], limit: number, since: number): boolean {
+  if (rows.length < limit) return true;
+  const oldest = rows[rows.length - 1];
+  return oldest !== undefined && Date.parse(oldest.ts) < since;
+}
+
+// Only actions that actually RAN count as "amal": skipped (cooldown/limit), rejected, expired and
+// cancelled ones did nothing on the server.
+const RAN = new Set(["succeeded", "failed"]);
 
 export function deriveNotes(i: NotesInput): Note[] {
   const out: Note[] = [];
@@ -65,13 +78,13 @@ export function deriveNotes(i: NotesInput): Note[] {
     });
   }
 
-  const today = i.actions.filter((a) => DONE.has(a.status) && Date.parse(a.finished_at ?? a.requested_at) >= i.dayStart);
+  const today = i.actions.filter((a) => RAN.has(a.status) && Date.parse(a.finished_at ?? a.requested_at) >= i.dayStart);
   if (today.length) {
-    const ok = today.filter((a) => TERMINAL_OK.has(a.status));
+    const ok = today.filter((a) => a.status === "succeeded");
     const last = [...ok].sort((a, b) => Date.parse(b.finished_at ?? "") - Date.parse(a.finished_at ?? ""))[0];
     out.push({
       key: "auto", tone: "green", tag: s.notes.autoTag,
-      title: s.notes.autoTitle(today.length, ok.length),
+      title: s.notes.autoTitle(countText(today.length, i.actionsComplete), countText(ok.length, i.actionsComplete)),
       body: last ? s.notes.autoLast(last.hostname, last.playbook_name) : s.notes.autoNoneOk,
       href: "/actions",
     });

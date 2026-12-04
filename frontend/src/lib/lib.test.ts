@@ -6,7 +6,7 @@ import { parseMarkdown } from "./markdown";
 import { timelineItems } from "./timeline";
 import { age, bytesPerSec, countdown, duration, metricValue, num, percent, roleName, shortId, sigma } from "./format";
 import { angleFor, arcPath, fraction, niceMax, pinned, polar, rangeAngles, scaleTicks, thresholdArcs } from "./gauge";
-import { deriveNotes, type NotesInput } from "./notes";
+import { countText, deriveNotes, pageCoversSince, type NotesInput } from "./notes";
 import { shortTitle } from "./titles";
 import type { ActionRow } from "../api/types";
 import { atLeast, canDecide, canToggleKillSwitch, killSwitchControl } from "./roles";
@@ -329,7 +329,7 @@ const act = (over: Partial<ActionRow>): ActionRow => ({
 
 describe("sticky notes are derived from real state only", () => {
   const now = Date.parse("2026-12-04T09:49:24Z");
-  const base: NotesInput = { now, dayStart: Date.parse("2026-12-03T19:00:00Z"), pending: [], forecasts: [], anomalies: [], actions: [] };
+  const base: NotesInput = { now, dayStart: Date.parse("2026-12-03T19:00:00Z"), pending: [], forecasts: [], anomalies: [], actions: [], actionsComplete: true };
   it("calm empty state when nothing needs attention", () => {
     const n = deriveNotes(base);
     expect(n).toHaveLength(1);
@@ -362,14 +362,28 @@ describe("sticky notes are derived from real state only", () => {
     expect(n[0]?.title).toBe("db-01 xotira <−10σ");
     expect(n[0]?.body).toMatch(/^hozir 74 % · adaptiv detektor \d\d:\d\d dan beri koʻryapti$/);
   });
-  it("today's auto-remediation summary counts only finished actions of today", () => {
-    const n = deriveNotes({ ...base, actions: [
+  it("today's auto-remediation summary counts only actions of today that actually ran", () => {
+    const actions = [
       act({ id: "1", status: "succeeded", hostname: "web-01", playbook_name: "nginx ni qayta ishga tushirish", finished_at: "2026-12-04T08:12:40Z" }),
-      act({ id: "2", status: "rejected", finished_at: "2026-12-04T06:30:19Z" }),
-      act({ id: "3", status: "succeeded", finished_at: "2026-12-03T10:00:00Z" }), // yesterday
-      act({ id: "4", status: "pending_approval" }),
-    ] });
-    expect(n[0]).toMatchObject({ key: "auto", title: "Bugun 2 ta amal — 1 tasi muvaffaqiyatli", body: "oxirgisi: web-01 · nginx ni qayta ishga tushirish" });
+      act({ id: "2", status: "failed", finished_at: "2026-12-04T07:01:00Z" }),
+      act({ id: "3", status: "rejected", finished_at: "2026-12-04T06:30:19Z" }), // did nothing
+      act({ id: "4", status: "skipped", reason: "cooldown", finished_at: "2026-12-04T06:31:00Z" }), // did nothing
+      act({ id: "5", status: "succeeded", finished_at: "2026-12-03T10:00:00Z" }), // yesterday
+      act({ id: "6", status: "pending_approval" }),
+    ];
+    const n = deriveNotes({ ...base, actions });
+    expect(n[0]).toMatchObject({ key: "auto", title: "Bugun 2 ta amal bajarildi — 1 tasi muvaffaqiyatli", body: "oxirgisi: web-01 · nginx ni qayta ishga tushirish" });
+    // a page cut by the API limit inside today => lower bounds, never a guessed total
+    expect(deriveNotes({ ...base, actions, actionsComplete: false })[0]?.title).toBe("Bugun 2+ ta amal bajarildi — 1+ tasi muvaffaqiyatli");
+  });
+  it("a newest-first page covers a period only if it is short or reaches back past its start", () => {
+    const since = Date.parse("2026-12-04T00:00:00Z");
+    const rows = (oldest: string) => [{ ts: "2026-12-04T09:00:00Z" }, { ts: oldest }];
+    expect(pageCoversSince(rows("2026-12-04T01:00:00Z"), 5, since)).toBe(true); // fewer rows than the limit
+    expect(pageCoversSince(rows("2026-12-03T23:00:00Z"), 2, since)).toBe(true); // full page, but reaches yesterday
+    expect(pageCoversSince(rows("2026-12-04T01:00:00Z"), 2, since)).toBe(false); // full page inside today: cut
+    expect(countText(7, true)).toBe("7");
+    expect(countText(7, false)).toBe("7+");
   });
 });
 

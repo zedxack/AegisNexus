@@ -76,7 +76,7 @@ export function Oscilloscope({ series, title, height = 240, compact = false, for
         {band && <polygon points={band} fill="rgba(140,255,184,.10)" stroke="rgba(140,255,184,.35)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
         {band && <polyline points={polyline(pts, sc, (p) => p.exp)} fill="none" stroke="rgba(140,255,184,.55)" strokeDasharray="2 5" vectorEffect="non-scaling-stroke" />}
         {limit != null && showForecast && <line x1="0" x2={W} y1={sc.y(limit)} y2={sc.y(limit)} stroke="#FF8A7A" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
-        {marks.map((t) => <line key={t} x1={sc.x(t)} x2={sc.x(t)} y1="0" y2={H} stroke="#FFB020" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />)}
+        {marks.map((t, i) => <line key={`${t}-${i}`} x1={sc.x(t)} x2={sc.x(t)} y1="0" y2={H} stroke="#FFB020" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />)}
         <polyline clipPath={`url(#${clip})`} points={polyline(pts, sc)} fill="none" stroke="#8CFFB8" strokeWidth="2.2" vectorEffect="non-scaling-stroke" className="phosphor" />
         {showForecast && forecast && limit != null && (
           <line x1={sc.x(lastT)} y1={sc.y(lastV)} x2={sc.x(t1)} y2={sc.y(Math.min(limit, lastV + forecast.slope_pph * ((t1 - lastT) / 3.6e6)))}

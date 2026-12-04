@@ -23,7 +23,6 @@ export function Protections() {
                 <div className="lamprow"><Led state={p.autoremediation.env_enabled ? "on" : "red"} /><span className="nm"><span>{s.protections.env}</span></span><span className={`st ${p.autoremediation.env_enabled ? "tone-ok" : "tone-crit"}`}>{p.autoremediation.env_enabled ? s.protections.on : s.protections.off}</span></div>
                 <div className="lamprow"><Led state={p.autoremediation.db_enabled ? "on" : "amber"} /><span className="nm"><span>{s.protections.db}</span></span><span className={`st ${p.autoremediation.db_enabled ? "tone-ok" : "tone-warn"}`}>{p.autoremediation.db_enabled ? s.protections.on : s.protections.off}</span></div>
                 <div className="lamprow"><Led state={p.autoremediation.effective ? "on" : "red"} /><span className="nm"><span>{s.protections.effective}</span></span><span className={`st ${p.autoremediation.effective ? "tone-ok" : "tone-crit"}`}>{p.autoremediation.effective ? s.protections.on : s.protections.off}</span></div>
-                {!p.autoremediation.env_enabled && <div className="alertbox" role="note">{s.protections.envForcedOff}</div>}
               </section>
             </div>
 

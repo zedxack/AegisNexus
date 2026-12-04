@@ -1,7 +1,7 @@
 import { useState, type JSX } from "react";
 import { Link } from "react-router";
-import { pickDisk, useAnomalies, useDiskSeries } from "../api/derived";
-import { useActions, useOverview, useSeries, useServer, useServers } from "../api/hooks";
+import { isRealIface, isRealMount, pickDisk, useAnomalies, useDiskSeries, type DiskCandidate } from "../api/derived";
+import { COUNT_LIMIT, useActions, useOverview, useSeries, useServer, useServers } from "../api/hooks";
 import type { ActionRow, IncidentDetail, IncidentRow, Kpi, ServerRow } from "../api/types";
 import { useAuth } from "../auth/auth";
 import { AnalogGauge } from "../components/AnalogGauge";
@@ -14,7 +14,7 @@ import { Async, EmptyState, LoadingState, RiskChip, usePageTitle, useNow } from 
 import { buildSummary } from "../lib/explain";
 import { clockHM, clockTime, countdown, duration, metricValue, num, percent, shortId } from "../lib/format";
 import { scaleTicks } from "../lib/gauge";
-import { deriveNotes, startOfDay } from "../lib/notes";
+import { deriveNotes, pageCoversSince, startOfDay } from "../lib/notes";
 import { actionStamp } from "../lib/stamps";
 import { timelineItems } from "../lib/timeline";
 import { shortTitle } from "../lib/titles";
@@ -61,7 +61,7 @@ function channelSeries(ch: Channel, latest: { metric: string; label: string; val
   if (ch === "cpu") return { metric: "cpu.percent", label: "" };
   if (ch === "mem") return { metric: "mem.percent", label: "" };
   const metric = ch === "disk" ? "disk.used_percent" : "net.rx_bps";
-  const top = latest.filter((m) => m.metric === metric && !m.label.startsWith("/etc/")).sort((a, b) => b.value - a.value)[0];
+  const top = latest.filter((m) => m.metric === metric && (ch === "disk" ? isRealMount(m.label) : isRealIface(m.label))).sort((a, b) => b.value - a.value)[0];
   return { metric, label: top?.label ?? "" };
 }
 
@@ -100,8 +100,7 @@ function Scope({ servers, range, incident }: { servers: ServerRow[]; range: stri
   );
 }
 
-function DiskForecast({ servers }: { servers: ServerRow[] }) {
-  const { items, loading } = useDiskSeries(servers);
+function DiskForecast({ items, loading }: { items: DiskCandidate[]; loading: boolean }) {
   const { best, qualifying } = pickDisk(items);
   const fc = best?.series.forecast ?? null;
   const level = fc?.level ?? best?.series.points[best.series.points.length - 1]?.value ?? null;
@@ -195,7 +194,7 @@ export function Overview() {
   const [range, setRange] = useState<(typeof RANGES)[number]>("1h");
   const overview = useOverview();
   const servers = useServers();
-  const actions = useActions("");
+  const actions = useActions("", COUNT_LIMIT); // one page for both the ledger and today's count
   const now = useNow(30_000);
   const o = overview.data;
   const disks = useDiskSeries(servers.data ?? []);
@@ -204,6 +203,7 @@ export function Overview() {
     now, dayStart: startOfDay(now), pending: o.pending_approvals,
     forecasts: disks.items.flatMap((i) => (i.series.forecast ? [{ host: i.host, label: i.label, forecast: i.series.forecast }] : [])),
     anomalies, actions: actions.data ?? [],
+    actionsComplete: pageCoversSince((actions.data ?? []).map((a) => ({ ts: a.requested_at })), COUNT_LIMIT, startOfDay(now)),
   }) : [];
   const first = o?.active_incidents[0];
   const firstDetail = details[0];
@@ -248,7 +248,7 @@ export function Overview() {
               </section>
               <div className="stack" style={{ flex: "2 1 300px", gap: 20 }}>
                 {o && <KillSwitch state={o.autoremediation} role={me?.role} />}
-                <DiskForecast servers={list} />
+                <DiskForecast items={disks.items} loading={disks.loading} />
               </div>
             </div>
             <Scope servers={list} range={range} incident={firstDetail} />

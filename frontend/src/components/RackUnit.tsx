@@ -27,8 +27,8 @@ export function RackUnit({ srv, now }: { srv: ServerRow; now: number }) {
   const talking = srv.last_seen_at != null && now - Date.parse(srv.last_seen_at) < TALKING_S * 1000;
   const alr = alertLed(srv.health, srv.firing_alerts);
   return (
-    <Link className="unit" to={`/servers/${encodeURIComponent(srv.hostname)}`}
-      aria-label={s.rack.unitAria(srv.hostname, s.health[srv.health] ?? srv.health, srv.firing_alerts)}>
+    // No aria-label: the visible text (host, role, health) is the link's name (WCAG 2.5.3 label in name).
+    <Link className="unit" to={`/servers/${encodeURIComponent(srv.hostname)}`}>
       <span className="ears" aria-hidden="true"><i /><i /></span>
       <span className="leds" aria-hidden="true">
         <span className="ledrow"><Led state={online ? "on" : "off"} />PWR</span>
@@ -39,6 +39,7 @@ export function RackUnit({ srv, now }: { srv: ServerRow; now: number }) {
       <span className="vents" aria-hidden="true" />
       <span className="lcd" aria-hidden="true">{lcdLines(srv)}</span>
       <HealthChip health={srv.health} />
+      {srv.firing_alerts > 0 && <span className="sr-only">{s.rack.firing(srv.firing_alerts)}</span>}
     </Link>
   );
 }

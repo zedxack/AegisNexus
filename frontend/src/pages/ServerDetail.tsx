@@ -1,5 +1,6 @@
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
+import { isRealIface, isRealMount } from "../api/derived";
 import { useSeries, useServer, useServers } from "../api/hooks";
 import type { ServerDetail as Detail, Series, ServerRow } from "../api/types";
 import { AnalogGauge } from "../components/AnalogGauge";
@@ -17,7 +18,7 @@ type Latest = Detail["latest"][number];
 
 /** Worst real mount / busiest interface: which label a dial shows. */
 function pickLabel(latest: Latest[], metric: string): string | null {
-  const rows = latest.filter((m) => m.metric === metric && !m.label.startsWith("/etc/"));
+  const rows = latest.filter((m) => m.metric === metric && (metric === "disk.used_percent" ? isRealMount(m.label) : isRealIface(m.label)));
   if (!rows.length) return null;
   return [...rows].sort((a, b) => b.value - a.value)[0]?.label ?? null;
 }
