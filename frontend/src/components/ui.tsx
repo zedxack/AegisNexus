@@ -2,7 +2,6 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import type { Health, RiskLevel, Severity } from "../api/types";
-import { sparkline } from "../lib/chart";
 import { s } from "../strings";
 
 export const useNow = (everyMs = 1000): number => {
@@ -49,8 +48,8 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
     <div className="state" role="alert">
       <h3>{forbidden ? s.states.forbidden : s.states.errorTitle}</h3>
       {!forbidden && <span>{s.states.errorBody}</span>}
-      {error instanceof Error && !forbidden && <span className="small mono muted">{error.message}</span>}
-      {onRetry && <button type="button" className="btn" onClick={onRetry}>{s.retry}</button>}
+      {error instanceof Error && !forbidden && <span className="small type">{error.message}</span>}
+      {onRetry && <button type="button" className="key" onClick={onRetry}>{s.retry}</button>}
     </div>
   );
 }
@@ -59,7 +58,7 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="state">
       <h3>{title}</h3>
-      {hint && <span>{hint}</span>}
+      {hint && <span className="small">{hint}</span>}
     </div>
   );
 }
@@ -73,22 +72,4 @@ export function Async<T>({ q, children, rows, isEmpty, empty }: {
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   if (isEmpty?.(q.data)) return <>{empty}</>;
   return <>{children(q.data)}</>;
-}
-
-export function Spark({ values, tone: t = "" }: { values: number[]; tone?: "warn" | "crit" | "" }) {
-  const color = t === "warn" ? "var(--amber)" : t === "crit" ? "var(--red)" : "var(--text)";
-  return (
-    <svg viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={sparkline(values)} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
-
-export function Logo({ size = 28 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-      <path d="M14 2 25 7v7c0 6.5-4.6 10.8-11 12-6.4-1.2-11-5.5-11-12V7z" fill="none" stroke="var(--accent)" strokeWidth="2" />
-      <path d="M8 15h3l2-5 3 9 2-4h2" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
 }
