@@ -88,6 +88,20 @@ class Settings(BaseSettings):
     def _blank_key_is_unset(cls, v: object) -> object:
         return None if isinstance(v, str) and not v.strip() else v
 
+    # Dashboard auth (ADR 0010)
+    session_ttl_seconds: int = 12 * 3600  # absolute lifetime of a login
+    session_cookie_name: str = "aegis_session"
+    session_cookie_secure: bool = False  # true behind TLS
+    login_max_failures_per_user: int = 5
+    login_max_failures_per_ip: int = 20
+    login_window_seconds: int = 300
+    min_password_length: int = 12
+    allowed_origins: str = ""  # extra Origins (comma separated) accepted for state changes
+    sse_poll_seconds: float = 2
+    sse_heartbeat_seconds: float = 15
+    watch_only_seconds: int = 1800  # "watch only" pauses auto-actions for this long
+    experiments_results_dir: Path = _ENV_FILE.parent / "experiments" / "results"
+
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     postgres_user: str
