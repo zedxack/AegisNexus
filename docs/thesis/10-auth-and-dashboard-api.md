@@ -71,3 +71,11 @@ admin kill switch o'chirildi/yoqildi, `audit_logs` da foydalanuvchi va IP bilan 
 ## 6. Diplomga
 2-bob: sessiya vs JWT taqqoslash jadvali (ADR 0010 §2), CSRF uch qavati, "bir xil yo'l" prinsipi. 3-bob: modul sxemasi.
 4-bob: paritet testi va kechikish jadvali. Frontend (10b) natijalari keyingi bobda.
+
+## 7. Mustaqil ko'rib chiqish (reviewer subagent) va tuzatishlar
+Reviewer auth chetlab o'tish, SQL in'ektsiya, path traversal, tasdiqlash paritetida **muammo topmadi**. Haqiqiy kamchiliklar: (1) login throttle
+parallel so'rovlarda aylanib o'tilardi (hammasi "0 xato" ni o'qirdi) — tuzatildi, 30 parallel urinishdan 5 tasi baholanadi (test);
+(2) ochiq SSE oqimi sessiya tugagach ham ma'lumot yuborardi — endi har pollda tekshiriladi (test); (3) kechikib commit bo'lgan qator
+oqimdan tushib qolishi mumkin edi — oyna 2 s→10 s (test), qolgan cheklov ADR §13 da; (4) noto'g'ri `Last-Event-ID` 500 berardi (test);
+(5) argon2 event loop'ni to'sardi (`to_thread`). Hujjatlangan, kodga olinmagan: proksi ortida IP limiti, backend/responder env mosligi, viewer ko'radigan maydonlar.
+Migratsiya `0007→0009→0007→head→base` sikli xatosiz o'tdi.

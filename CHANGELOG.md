@@ -30,8 +30,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   Kill switch is now `env AND db` (the env can never be overridden from the web); "watch only" pauses auto-actions for a
   server's open incident for 30 min (`skipped: watch_only`). The web can switch auto-remediation off any time but is refused
   (409, audited as `autoremediation.set_refused`) when the env says false. Migration `0009`: `updated_at` on `alerts`/`actions` +
-  a trigger on incidents/alerts/actions, so the SSE stream sees EVERY raw-SQL writer (incl. `dry_run -> approval`). Design reference copied to `docs/design/`. Docs: `docs/api.md`,
-  thesis 10. No frontend yet (10b). 80 new tests (real DB; role matrix, CSRF, rate limit, Telegram parity, SSE over real HTTP).
+  a trigger on incidents/alerts/actions, so the SSE stream sees EVERY raw-SQL writer (incl. `dry_run -> approval`).
+  Review fixes: login throttle serialised per username (parallel guesses), argon2 off the event loop, open SSE streams end when
+  the session/user is no longer valid, 10 s re-read window for late commits, malformed `Last-Event-ID` no longer a 500,
+  expired sessions purged at login, watch-only scoped to the action's incident (ADR 0010 s.13). Design reference copied to `docs/design/`. Docs: `docs/api.md`,
+  thesis 10. No frontend yet (10b). 86 new tests (real DB; role matrix, CSRF, rate limit, Telegram parity, SSE over real HTTP).
 - Stage 9 phase 2b (live holdout): one live `holdout.yml` run (REPEAT=5, detection, frozen v1/ML params, 40/40, 11.7 h) and
   `python -m app.experiments holdout-report RUN` (arms A/B/C by filtering one run's alerts by detector, Wilson / bootstrap
   median / McNemar exact / exact Poisson FP per hour from the negatives, forecast lead time + ETA error, post-hoc ML score replay).

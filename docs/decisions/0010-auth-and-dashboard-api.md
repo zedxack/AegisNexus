@@ -142,3 +142,26 @@ Sessiya cookie'si o'g'irlansa (mashinaga kirish) — operator huquqlari bilan ta
 12 soatlik mutlaq muddat, `HttpOnly`, audit. L3 amalning o'zi baribir dry-run → tasdiq → post-check zanjiridan o'tadi
 va `process.kill_top` nishoni dry-run'da muzlatilgan. Rate limit audit jadvalini o'qiydi: juda ko'p muvaffaqiyatsiz
 urinish jadvalni kattalashtiradi (qator ~200 bayt; indeks `(action, ts)` qo'shildi).
+
+## 13. Ko'rib chiqish (reviewer) natijalari va ataylab qabul qilingan cheklovlar
+Tuzatildi (testlar bilan): login throttle parallel so'rovlarda aylanib o'tilardi — endi foydalanuvchi nomi bo'yicha
+`pg_advisory_xact_lock` (30 parallel urinishdan faqat 5 tasi baholanadi); argon2 `asyncio.to_thread` da (event loop, SSE
+to'xtamaydi); ochiq SSE oqimi har pollda sessiyani qayta tekshiradi (`users disable`/logout/muddat oqimni tugatadi);
+noto'g'ri `Last-Event-ID` 500 emas; kechikib commit bo'lgan qator uchun qayta o'qish oynasi 2 s → 10 s va `seen` butunlay
+tozalanmaydi, yoshi bo'yicha chiqariladi; muddati o'tgan sessiyalar loginda o'chiriladi; "watch only" faqat amalning o'z
+insidentiga (bir serverda bitta ochiq insident bor — `uq_incidents_one_open_per_server`) qo'llanadi va har o'zgargan qator audit'ga yoziladi.
+Qabul qilingan / hujjatlangan:
+* **Proksi ortida IP.** `X-Forwarded-For` ishonchsiz bo'lgani uchun o'qilmaydi; TLS-proksi ortida hamma foydalanuvchi proksi IP'si
+  bilan ko'rinadi — IP limiti (20/5 daq) hammani birga bloklashi mumkin va `source_ip` foydasiz. Proksi bilan joylashtirishda
+  `TRUSTED_PROXIES` kerak bo'ladi (Stage 12, HTTPS bilan birga); hozir localhost/SSH-tunnel uchun mo'ljallangan. Foydalanuvchi bo'yicha
+  blok bilan hujumchi ma'lum nomni doimiy qulflab turishi mumkin (mavjudlik evaziga xavfsizlik).
+* **Kill switch env'i.** API "yoqishni rad etish" qarorini *backend konteyneri* env'idan oladi (`AUTOREMEDIATION_ENABLED`
+  compose'da ikkala servisga ham beriladi). Env'ni o'zgartirganda `backend` va `responder` ni birga qayta ishga tushiring; faqat
+  responder qayta ishga tushsa ham xavfsiz qoladi (responder o'z env'ini baribir `AND` qiladi), lekin `/protections` noto'g'ri `true` ko'rsatadi.
+* **SSE kafolati.** Trigger har UPDATE'da `updated_at` ni suradi, lekin analyzer o'z sikl vaqtini qo'yadi; 10 s dan uzoq davom
+  etgan tranzaksiya commit'i oqimda ko'rinmasligi mumkin (mijoz qayta ulanganda ro'yxatni baribir qayta o'qiydi). "Har bir yozuvchini ko'radi"
+  — 10 s oyna ichida.
+* **Watch only** kuchga kirganda shu serverning *allaqachon tasdiqlangan, ishlayotgan* amali keyingi qadamdan oldin to'xtaydi
+  (`blocked_reason` fail-closed) — bu ataylab: "30 daqiqa avtomatik amal qilinmaydi".
+* **Viewer** amalning `steps`, `output`, `error` maydonlarini ko'radi (jarayon nomlari, diagnostika). Ataylab: dashboard shu
+  ma'lumot uchun; sezgir deb hisoblansa, `viewer` dan yashirish 10b dan oldin alohida qaror.
