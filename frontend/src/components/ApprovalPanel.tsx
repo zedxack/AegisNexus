@@ -35,16 +35,22 @@ export function ApprovalPanel({ detail }: { detail: IncidentDetail }) {
   const pb = playbooks.data?.find((p) => p.key === shown.playbook_key);
   const decisionOpen = pending !== undefined && pending.phase === "approval" && canDecide(me?.role);
   const expired = pending?.approval_expires_at ? Date.parse(pending.approval_expires_at) <= now : false;
-  const planOk = full.data ? full.data.plan.length > 0 && full.data.plan.every((e) => e.status === "succeeded" || e.exit_code === 0) : null;
+  // An empty plan is "unknown", never "failed": the panel states only what the API returned.
+  const planOk = full.data && full.data.plan.length > 0 ? full.data.plan.every((e) => e.status === "succeeded" || e.exit_code === 0) : null;
   const dry = pending
     ? (pending.phase === "dry_run" ? s.approval.dryNone : planOk === null ? s.none : planOk ? s.approval.dryOk : s.approval.dryFail)
     : null;
 
   const go = (verb: Verb): void => {
-    if (!pending) return;
+    if (!pending || busy) return;
     mut.mutate({ id: pending.id, verb }, { onSuccess: (res) => setLast({ id: pending.id, verb, res }) });
   };
-  const errText = mut.error instanceof ApiError
+  // The POST has returned but the refetch may still show the row as pending: never offer a second
+  // decision for the same action, and only show an error that belongs to the action on screen.
+  const decidedHere = pending !== undefined && last?.id === pending.id;
+  const busy = mut.isPending || decidedHere;
+  const ownError = mut.variables?.id === pending?.id;
+  const errText = !ownError ? null : mut.error instanceof ApiError
     ? mut.error.status === 403 ? s.approval.forbidden : mut.error.status === 409 ? s.approval.conflict(mut.error.message) : s.approval.failed
     : mut.isError ? s.approval.failed : null;
 
@@ -84,12 +90,12 @@ export function ApprovalPanel({ detail }: { detail: IncidentDetail }) {
       {pending ? (
         decisionOpen && !expired ? (
           <div className="btnrow">
-            <button type="button" className="btn primary lg" disabled={mut.isPending} onClick={() => go("approve")}>
+            <button type="button" className="btn primary lg" disabled={busy} onClick={() => go("approve")}>
               {mut.isPending ? s.approval.working : phone ? s.approval.approveShort : s.approval.approve}
             </button>
             <div className="two">
-              <button type="button" className="btn" disabled={mut.isPending} onClick={() => go("watch")}>{phone ? s.approval.watchShort : s.approval.watch}</button>
-              <button type="button" className="btn" disabled={mut.isPending} onClick={() => go("reject")}>{s.approval.reject}</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => go("watch")}>{phone ? s.approval.watchShort : s.approval.watch}</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => go("reject")}>{s.approval.reject}</button>
             </div>
           </div>
         ) : (

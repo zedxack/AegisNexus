@@ -21,7 +21,8 @@ export function buildSummary(d: IncidentDetail, nowMs: number): Summary {
 
   if (signal) {
     const shown = open && signal.current !== undefined ? signal.current : signal.observed;
-    const when = open ? s.explain.nowWord : s.explain.atAlertWord;
+    // "now" only when the API sent a current reading; otherwise the value IS the alert-time one.
+    const when = open && signal.current !== undefined ? s.explain.nowWord : s.explain.atAlertWord;
     const who = first ? detectorName(first.detector) : s.explain.fallbackRule;
     let line = s.explain.reading(incident.hostname, labelled(signal.metric, signal.label).toLowerCase(), when, metricValue(signal.metric, shown));
     if (open && signal.expected !== undefined && signal.deviation_sigma !== undefined) {
@@ -36,8 +37,8 @@ export function buildSummary(d: IncidentDetail, nowMs: number): Summary {
 
   if (open) {
     sentences.push(s.explain.openSince(age(incident.detected_at, nowMs), clockHM(incident.detected_at)));
-  } else {
-    const secs = (Date.parse(incident.resolved_at ?? incident.detected_at) - Date.parse(incident.detected_at)) / 1000;
+  } else if (incident.resolved_at) {
+    const secs = (Date.parse(incident.resolved_at) - Date.parse(incident.detected_at)) / 1000;
     sentences.push(s.explain.resolvedAfter(clockHM(incident.detected_at), duration(secs)));
   }
 
@@ -77,7 +78,9 @@ export function headerFacts(d: IncidentDetail): Fact[] {
   }
   const end = d.incident.resolved_at ? Date.parse(d.incident.resolved_at) : null;
   return [
-    { label: open ? f.observed : f.observedAtAlert, value: metricValue(sig.metric, open ? sig.current ?? sig.observed : sig.observed), warn: open },
+    open && sig.current !== undefined
+      ? { label: f.observed, value: metricValue(sig.metric, sig.current), warn: true }
+      : { label: f.observedAtAlert, value: metricValue(sig.metric, sig.observed), warn: open },
     { label: f.threshold, value: metricValue(sig.metric, sig.threshold) },
     end !== null
       ? { label: f.lasted, value: duration((end - Date.parse(d.incident.detected_at)) / 1000) }

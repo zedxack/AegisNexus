@@ -13,12 +13,13 @@ export type Toggle =
   | { kind: "editable"; next: boolean }
   | { kind: "locked"; reason: "role" | "env" };
 
-/** What the kill-switch control may do. Env=false is absolute: switching ON is never offered. */
+/** What the kill-switch control may do. Env=false is absolute: switching ON is never offered, and
+ *  every role is told WHY (the env lock wins over "admin only"). */
 export function killSwitchControl(
   role: Role | undefined,
   state: { env_enabled: boolean; db_enabled: boolean; effective: boolean },
 ): Toggle {
-  if (!canToggleKillSwitch(role)) return { kind: "locked", reason: "role" };
   if (!state.env_enabled) return { kind: "locked", reason: "env" };
+  if (!canToggleKillSwitch(role)) return { kind: "locked", reason: "role" };
   return { kind: "editable", next: !state.db_enabled };
 }

@@ -67,6 +67,8 @@ describe("roles", () => {
     expect(killSwitchControl("admin", { ...on, db_enabled: false, effective: false })).toEqual({ kind: "editable", next: true });
     expect(killSwitchControl("admin", { env_enabled: false, db_enabled: true, effective: false })).toEqual({ kind: "locked", reason: "env" });
     expect(killSwitchControl("operator", on)).toEqual({ kind: "locked", reason: "role" });
+    // env=false is shown to EVERY role, not hidden behind "admin only"
+    expect(killSwitchControl("viewer", { env_enabled: false, db_enabled: true, effective: false })).toEqual({ kind: "locked", reason: "env" });
   });
 });
 
@@ -116,6 +118,15 @@ describe("summary template (Avtomatik xulosa)", () => {
     expect(out.sentences[0]).not.toContain("σ");
     expect(out.sentences[1]).toContain("10 daq dan keyin hal boʻlgan");
     expect(headerFacts(d).map((f) => f.value)).toEqual(["70 %", "30 %", "10 daq"]);
+  });
+  it("an open incident without a current reading never calls the alert-time value \"now\"", () => {
+    const d = detail({ signal: { metric: "mem.percent", label: "", observed: 92, threshold: 90 } });
+    expect(buildSummary(d, now).sentences[0]).toBe("db-01 serverida xotira ogohlantirish paytida 92 %; adaptiv detektor chegarasi 90 %.");
+    expect(headerFacts(d)[0]).toEqual({ label: "Alert paytida", value: "92 %", warn: true });
+  });
+  it("a resolved incident without resolved_at gets no invented duration", () => {
+    const d = detail({ incident: { ...detail().incident, status: "resolved", resolved_at: null } });
+    expect(buildSummary(d, now).sentences.join(" ")).not.toContain("hal boʻlgan");
   });
   it("has no signal -> falls back to the stored title, no numbers", () => {
     const out = buildSummary(detail({ signal: null, alerts: [] }), now);

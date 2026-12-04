@@ -20,6 +20,7 @@ export function useLiveStream(enabled: boolean, onSessionLost: () => void): bool
     if (!enabled) return;
     let es: EventSource | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     let pending = new Set<string>();
     let stopped = false;
 
@@ -33,7 +34,9 @@ export function useLiveStream(enabled: boolean, onSessionLost: () => void): bool
       for (const k of AFFECTED[kind]) pending.add(k);
       timer ??= setTimeout(flush, 250); // coalesce bursts
     };
+    const reopen = (): void => { if (!stopped) retry = setTimeout(open, 3000); };
     const open = (): void => {
+      if (stopped) return;
       es = new EventSource("/api/v1/stream");
       es.onopen = () => setConnected(true);
       for (const kind of ["alert", "incident", "action"] as const) es.addEventListener(kind, note(kind));
@@ -42,14 +45,14 @@ export function useLiveStream(enabled: boolean, onSessionLost: () => void): bool
         // EventSource retries by itself, but gives up (CLOSED) on a 401: check the session.
         if (es?.readyState === EventSource.CLOSED && !stopped) {
           getJson<Me>("/auth/me").then(
-            () => { if (!stopped) setTimeout(open, 3000); },
-            (e: { status?: number }) => { if (e.status === 401) onSessionLost(); else if (!stopped) setTimeout(open, 3000); },
+            reopen,
+            (e: { status?: number }) => { if (e.status === 401) onSessionLost(); else reopen(); },
           );
         }
       };
     };
     open();
-    return () => { stopped = true; es?.close(); if (timer) clearTimeout(timer); setConnected(false); };
+    return () => { stopped = true; es?.close(); clearTimeout(timer); clearTimeout(retry); setConnected(false); };
   }, [enabled, qc, onSessionLost]);
 
   return connected;
