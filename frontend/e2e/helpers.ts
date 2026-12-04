@@ -1,0 +1,72 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+export const env = (k: string): string => {
+  const v = process.env[k];
+  if (!v) throw new Error(`${k} is not set (run scripts/e2e-frontend.sh)`);
+  return v;
+};
+export const OPERATOR = (): string => env("E2E_OPERATOR");
+export const VIEWER = (): string => env("E2E_VIEWER");
+export const PASSWORD = (): string => env("E2E_PASSWORD");
+
+export async function login(page: Page, username: string): Promise<void> {
+  await page.goto("/login");
+  await page.getByLabel("Foydalanuvchi nomi").fill(username);
+  await page.getByLabel("Parol").fill(PASSWORD());
+  await page.getByRole("button", { name: "Kirish" }).click();
+  // <main> exists on every viewport (on a phone the nav sits in the closed menu, outside the a11y tree)
+  await expect(page.locator("main#main")).toBeVisible();
+}
+
+export async function logout(page: Page): Promise<void> {
+  const res = await page.request.post("/api/v1/auth/logout", { headers: { "X-CSRF-Token": await csrf(page) } });
+  expect(res.status()).toBe(204);
+}
+
+export async function csrf(page: Page): Promise<string> {
+  const me = await page.request.get("/api/v1/auth/me");
+  return ((await me.json()) as { csrf_token: string }).csrf_token;
+}
+
+export interface Pending { id: string; incident_id: string; playbook_key: string; hostname: string }
+
+/** Poll the real API until the responder has a pending L3 action in phase `approval` (dry-run done). */
+export async function waitPending(page: Page, playbook: string, timeoutMs = 9 * 60_000): Promise<Pending> {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const r = await page.request.get("/api/v1/actions?status=pending_approval");
+    if (r.ok()) {
+      const rows = (await r.json()) as (Pending & { phase: string })[];
+      const hit = rows.find((a) => a.playbook_key === playbook && a.phase === "approval" && a.incident_id);
+      if (hit) return hit;
+    }
+    await page.waitForTimeout(5000);
+  }
+  throw new Error(`no pending ${playbook} action within ${timeoutMs / 1000}s (is the fault running?)`);
+}
+
+/** WCAG 2.x A + AA rules, including colour contrast. */
+export async function expectAccessible(page: Page): Promise<void> {
+  const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const summary = res.violations.map((v) => `${v.id}: ${v.nodes.length}x ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+  expect(summary, "axe WCAG AA violations").toEqual([]);
+}
+
+/** Records console errors and CSP violations; call .check() at the end of a test. */
+export function watchConsole(page: Page): { check: () => void } {
+  const errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("pageerror", (e) => errors.push(e.message));
+  return { check: () => expect(errors.filter((e) => !/Failed to load resource.*(401|409)/.test(e)), "console errors").toEqual([]) };
+}
+
+export async function shot(page: Page, name: string, fullPage = true): Promise<void> {
+  const dir = process.env.E2E_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: join(dir, `${name}.png`), fullPage, animations: "disabled", caret: "hide" });
+}

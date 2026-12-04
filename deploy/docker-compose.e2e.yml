@@ -1,0 +1,14 @@
+# FRONTEND E2E PROFILE (Stage 10b) - used ONLY by scripts/e2e-frontend.sh:
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.e2e.yml up -d analyzer responder
+# The e2e run injects real faults and approves real L3 actions; Telegram is switched off so that
+# none of it reaches the operator's real chat. Playbooks, cooldowns and rules are the DEFAULTS.
+# The script restores the standard configuration on exit (also on failure / Ctrl-C).
+services:
+  analyzer:
+    environment:
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_CHAT_ID: ""
+  responder:
+    environment:
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_CHAT_ID: ""
