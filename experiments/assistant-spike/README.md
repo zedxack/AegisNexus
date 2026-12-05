@@ -13,9 +13,15 @@ Mahsulot kodi emas: faqat o'lchov skriptlari. Natijalar va qaror — ADR 0011, `
 | `tokfid.py` | Majburiy pre-tokenizer bilan konvertatsiya qilingan GGUF'ning HF tokenizer bilan token-token mosligini tekshiradi; `OUT` berilsa — to'liq f16 konvertatsiya |
 | `ruff.toml` | backend ruff qoidalari + uzun prompt/SQL qatorlari uchun E501 istisnosi |
 | `build_eval.py` | `docs/assistant/eval/` dagi 175 bandlik oldindan ro'yxatga olingan baholash to'plamini yaratadi (deterministik) |
-| `results/<snapshot>/` | `contexts.json`, `truth.json`, har model uchun `meta.json` (mini-to'plam paytidagi o'lchov), `rows.json` (har band javobi va bahosi), `speed.json` (toza qayta o'lchov — tezlik uchun shu ishlatiladi), `server.log`; `retrieval/summary.json` |
+| `results/<snapshot>/` | `contexts.json`, `truth.json`, har model uchun `meta.json` (mini-to'plam paytidagi o'lchov), `rows.json` (har band javobi va bahosi), `speed.json` (toza qayta o'lchov — tezlik uchun shu ishlatiladi), `server.log`; `retrieval/summary.json`; `tool_rows.json` + `<model>/warm-<byudjetlar>.json` (iliq kesh o'lchovi) |
 
 ## Qayta ishlab chiqarish
+> **HF manbalari lock orqali qayta yuklanadi.** Diskni tejash uchun `deploy/models/` dan `neuronai-4b-hf/`,
+> `neuronai-uzbek-hf/` va oraliq `NeuronAI-4B-f16.gguf` o'chirilgan (2026-12-05); `models.lock` o'zgarmagan, shuning uchun
+> `fetch-models.sh neuronai-4b-hf` ularni aynan o'sha reviziya va hash bilan qayta yuklaydi, keyin quyidagi konvertatsiya
+> o'sha sha256 li Q4_K_M ni beradi. Filtrsiz `fetch-models.sh` hamma narsani (~20 GB) yuklaydi — kerakli modelni prefiks
+> bilan bering.
+
 ```bash
 experiments/assistant-spike/fetch-models.sh                # bir marta, internet kerak (~20 GB); keyin hammasi oflayn
 experiments/assistant-spike/fetch-models.sh qwen35-4b      # yoki faqat bitta model (dest prefiksi bo'yicha)
@@ -35,6 +41,8 @@ uv run python ../experiments/assistant-spike/spike.py run --model llama31-8b-uz
 uv run python ../experiments/assistant-spike/spike.py run --model neuronai-4b
 uv run python ../experiments/assistant-spike/spike.py run --model <M> --speed-only   # toza tezlik o'lchovi (hamma narsa bo'sh, AC quvvat)
 uv run python ../experiments/assistant-spike/spike.py table
+uv run python ../experiments/assistant-spike/spike.py snapshot                      # iliq kesh o'lchovi uchun yangi snapshot
+uv run python ../experiments/assistant-spike/spike.py warm --model qwen35-4b --budgets 300,1500,600   # iliq kesh + 2 qadamli sikl
 uv run python ../experiments/assistant-spike/retrieval.py
 ```
 

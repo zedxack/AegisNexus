@@ -383,7 +383,7 @@ def sh(*args: str, check: bool = True) -> str:
     return subprocess.run(list(args), check=check, capture_output=True, text=True).stdout.strip()
 
 
-def start_server(model: str) -> tuple[str, str]:
+def start_server(model: str, extra: tuple[str, ...] = ()) -> tuple[str, str]:
     m = MODELS[model]
     sh("docker", "rm", "-f", CONTAINER, check=False)
     if not sh("docker", "network", "ls", "-q", "--filter", f"name=^{NETWORK}$"):
@@ -428,6 +428,7 @@ def start_server(model: str) -> tuple[str, str]:
         "none",
         "--jinja",
         "--no-webui",
+        *extra,
     )
     ip = sh(
         "docker",
@@ -909,6 +910,253 @@ def run(model: str, snap: Path, speed_only: bool = False) -> None:
         sh("docker", "rm", "-f", CONTAINER, check=False)
 
 
+# ---------------------------------------------------------------- warm-cache latency (speed only, no scoring)
+
+# Three NEW questions (never seen by the cache before their own measurement), ~50-100 tokens each.
+WARM_QUESTIONS = [
+    "Bugun ertalabdan beri web-01 serverida CPU va operativ xotira bilan bog'liq qanday alertlar yonib o'chdi, "
+    "ulardan qaysi biri hali ham yonib turibdi va bu holat oxirgi bir hafta ichidagi odatiy holatdan farq qiladimi? "
+    "Qisqa javob ber.",
+    "db-01 serveridagi eng so'nggi insidentni tushuntirib ber: u qachon boshlangan, qaysi alertlar unga bog'langan, "
+    "avtomatik amal bajarilganmi va hozir insident qanday holatda turibdi? Agar ma'lumot yetarli bo'lmasa, ayt.",
+    "file-01 serverida oxirgi 24 soat ichida disk bandligi qanchaga o'zgardi, disk to'lishi prognozi bormi va "
+    "operator hozir biror amalni ko'rib chiqishi kerakmi? Faqat monitoring ma'lumotlariga tayanib javob ber.",
+]
+WARM_DUMMY = "Salom, hozir umumiy holat qanday?"  # a previous, different conversation (scenario a1)
+WARM_EXTRA = (
+    "--cache-ram",
+    "1024",
+)  # host prompt cache capped well inside the container memory limit
+
+
+def loop_system(truth: dict[str, Any]) -> str:
+    """One system prompt for the agent loop: tool list + answer rules + the tool JSON schema (all cacheable)."""
+    schema = tool_schema(truth["hosts"], truth["metrics"], truth["playbook_keys"])
+    tools = (
+        TOOL_PROMPT_V0.replace("{hosts}", ", ".join(truth["hosts"]))
+        .replace("{metrics}", ", ".join(truth["metrics"]))
+        .replace("{playbooks}", ", ".join(truth["playbook_keys"]))
+    )
+    rules = PROMPT_V0.split("Rules:", 1)[1]
+    return (
+        tools
+        + "\nAfter a tool result, answer with JSON {answer, citations, insufficient_data}. Rules:"
+        + rules
+        + "\nTool call JSON schema: "
+        + json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+    )
+
+
+def _post(ip: str, path: str, body: dict[str, Any]) -> Any:
+    c = http.client.HTTPConnection(ip, 8080, timeout=1800)
+    c.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+    r = c.getresponse()
+    data = r.read()
+    if r.status != 200:
+        raise RuntimeError(f"{path} HTTP {r.status}: {data[:300]!r}")
+    return json.loads(data)
+
+
+def tool_rows(snap: Path, taken_at: str) -> list[dict[str, Any]]:
+    """A real list_alerts result: the latest 200 alerts up to the snapshot time (read-only), frozen in the snapshot."""
+    f = snap / "tool_rows.json"
+    if not f.is_file():
+        if not re.fullmatch(r"[0-9T:.+-]+", taken_at):
+            raise SystemExit(f"bad taken_at {taken_at!r}")
+        rows = psql_json(
+            "SELECT json_agg(t) FROM (SELECT s.hostname, a.rule_key, a.metric, a.severity, a.state, a.message, "
+            "round(a.observed_value::numeric, 1) AS observed, round(a.threshold_value::numeric, 1) AS threshold, "
+            "a.started_at, a.resolved_at FROM alerts a JOIN servers s ON s.id = a.server_id "
+            f"WHERE a.started_at <= '{taken_at}' ORDER BY a.started_at DESC LIMIT 200) t"
+        )
+        f.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n")
+    return list(json.loads(f.read_text()))
+
+
+def tool_result_text(ip: str, rows: list[dict[str, Any]], max_tokens: int) -> tuple[str, int]:
+    """list_alerts result truncated by WHOLE rows to at most max_tokens model tokens (ADR 0011 s.4)."""
+
+    def ntok(text: str) -> int:
+        return len(_post(ip, "/tokenize", {"content": text})["tokens"])
+
+    def block(n: int) -> str:  # the WHOLE data block counts against the budget, wrapper included
+        return data_block(
+            "tool:list_alerts", {"rows": n, "truncated": n < len(rows), "alerts": rows[:n]}
+        )
+
+    lo, hi = 1, len(rows)
+    while lo < hi:  # largest row count that fits
+        mid = (lo + hi + 1) // 2
+        if ntok(block(mid)) <= max_tokens:
+            lo = mid
+        else:
+            hi = mid - 1
+    if ntok(block(lo)) > max_tokens:
+        raise SystemExit("a single row exceeds the tool-result budget")
+    return block(lo), ntok(block(lo))
+
+
+def warm(model: str, snap: Path, budgets: list[int]) -> None:
+    truth = json.loads((snap / "truth.json").read_text())
+    m = MODELS[model]
+    tag = "_".join(
+        str(n) for n in budgets
+    )  # one file per budget set: re-runs never overwrite each other
+    out_dir = snap / model
+    out_dir.mkdir(parents=True, exist_ok=True)
+    meta: dict[str, Any] = {
+        "model": model,
+        "file": m["file"],
+        "started_at": datetime.now(UTC).isoformat(),
+        "ctx": CTX,
+        "threads": THREADS,
+        "server_extra_args": list(WARM_EXTRA),
+        "image": sh("docker", "image", "inspect", "-f", "{{index .RepoDigests 0}}", LLAMA_IMAGE),
+        "loadavg_before": Path("/proc/loadavg").read_text().split()[:3],
+        "ac_online": Path("/sys/class/power_supply/AC/online").read_text().strip() == "1",
+    }
+    if not meta["ac_online"]:
+        sys.exit("on battery: refusing to measure (speed numbers would not be comparable)")
+    kw = {"chat_template_kwargs": m["template_kwargs"]} if m["template_kwargs"] else {}
+    norm = make_normalizer(model)
+    sysmsg = norm(loop_system(truth))
+    tschema = tool_schema(truth["hosts"], truth["metrics"], truth["playbook_keys"])
+    cid, ip = start_server(model, WARM_EXTRA)
+    try:
+        meta["load_s"] = round(wait_health(ip), 1)
+        meta["build"] = json.loads(_get(ip, "/props")).get("build_info")
+        meta["system_tokens"] = len(_post(ip, "/tokenize", {"content": sysmsg})["tokens"])
+        meta["question_tokens"] = [
+            len(_post(ip, "/tokenize", {"content": norm(q)})["tokens"]) for q in WARM_QUESTIONS
+        ]
+
+        def step(
+            msgs: list[dict[str, str]], schema: dict[str, Any], max_tokens: int
+        ) -> dict[str, Any]:
+            o = chat(
+                ip,
+                {
+                    "messages": [{"role": "system", "content": sysmsg}, *msgs],
+                    "max_tokens": max_tokens,
+                    "temperature": 0,
+                    "cache_prompt": True,
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {"name": "out", "schema": schema},
+                    },
+                    **kw,
+                },
+                stream=True,
+            )
+            t = o["timings"]
+            return {
+                "ttft_s": round(o["ttft_s"] or -1, 2),
+                "wall_s": round(o["wall_s"], 2),
+                "prompt_processed": t.get("prompt_n"),
+                "prompt_cached": t.get("cache_n"),
+                "prompt_tps": round(t.get("prompt_per_second", 0), 2),
+                "gen_tokens": t.get("predicted_n"),
+                "gen_tps": round(t.get("predicted_per_second", 0), 2),
+                "finish": o["finish"],
+                "text": o["text"],
+            }
+
+        def warm_prefix() -> dict[str, Any]:
+            """Idle-time warm-up: a previous, different conversation leaves SYSTEM in the slot cache."""
+            return step([{"role": "user", "content": norm(WARM_DUMMY)}], ANSWER_SCHEMA, 8)
+
+        cold_q = step(
+            [{"role": "user", "content": norm("Sovuq start: " + WARM_DUMMY)}], ANSWER_SCHEMA, 8
+        )
+        meta["cold_first_request"] = {k: v for k, v in cold_q.items() if k != "text"}
+        print(model, "cold", meta["cold_first_request"], flush=True)
+
+        res: dict[str, list[dict[str, Any]]] = {
+            "a_warm_question": [],
+            **{f"loop_{n}": [] for n in budgets},
+        }
+        rows = tool_rows(snap, truth["taken_at"])
+        results_text: dict[int, str] = {}
+        meta["tool_result_tokens"] = {}
+        for n in budgets:
+            results_text[n], meta["tool_result_tokens"][str(n)] = tool_result_text(ip, rows, n)
+        for i, q in enumerate(WARM_QUESTIONS):
+            # a) warm cache, new question -> TTFT of the first (tool) step
+            wu = warm_prefix()
+            a = step([{"role": "user", "content": norm(q)}], tschema, 120)
+            res["a_warm_question"].append(
+                {"q": i, "warmup": {k: v for k, v in wu.items() if k != "text"}, **a}
+            )
+            print(model, "a", i, {k: v for k, v in a.items() if k != "text"}, flush=True)
+            # b), c) full two-step loop: question -> tool JSON -> tool result (N tokens) -> final answer
+            for n in budgets:
+                name = f"loop_{n}"
+                warm_prefix()
+                t0 = time.monotonic()
+                s1 = step([{"role": "user", "content": norm(q)}], tschema, 120)
+                msgs = [
+                    {"role": "user", "content": norm(q)},
+                    {"role": "assistant", "content": s1["text"]},
+                    {
+                        "role": "user",
+                        "content": norm(
+                            "Tool natijasi:\n" + results_text[n] + "\nEndi savolga javob ber."
+                        ),
+                    },
+                ]
+                s2 = step(msgs, ANSWER_SCHEMA, 160)
+                total = round(time.monotonic() - t0, 2)
+                res[name].append({"q": i, "total_s": total, "step1": s1, "step2": s2})
+                print(
+                    model,
+                    name,
+                    i,
+                    "total",
+                    total,
+                    {k: v for k, v in s2.items() if k != "text"},
+                    flush=True,
+                )
+        meta["results"] = res
+        meta["mem_peak_cgroup_mib"] = round((cgroup_file(cid, "memory.peak") or 0) / 2**20)
+        meta["rss_peak_mib"] = round((vm_hwm_kib(cid) or 0) / 1024)
+        meta["loadavg_after"] = Path("/proc/loadavg").read_text().split()[:3]
+        meta["finished_at"] = datetime.now(UTC).isoformat()
+
+        def med(xs: list[float]) -> float:
+            return sorted(xs)[len(xs) // 2]
+
+        meta["summary"] = {
+            "a_ttft_s_median": med([r["ttft_s"] for r in res["a_warm_question"]]),
+            "a_prompt_processed": [r["prompt_processed"] for r in res["a_warm_question"]],
+            "a_prompt_cached": [r["prompt_cached"] for r in res["a_warm_question"]],
+            **{f"loop_{n}_tool_tokens": meta["tool_result_tokens"][str(n)] for n in budgets},
+            **{
+                f"loop_{n}_total_s_median": med([r["total_s"] for r in res[f"loop_{n}"]])
+                for n in budgets
+            },
+            **{
+                f"loop_{n}_step2_processed": [
+                    r["step2"]["prompt_processed"] for r in res[f"loop_{n}"]
+                ]
+                for n in budgets
+            },
+            **{
+                f"loop_{n}_answer_tokens": [r["step2"]["gen_tokens"] for r in res[f"loop_{n}"]]
+                for n in budgets
+            },
+        }
+        (out_dir / f"warm-{tag}.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=1) + "\n"
+        )
+        print(json.dumps(meta["summary"], ensure_ascii=False))
+    finally:
+        logs = subprocess.run(
+            ["docker", "logs", CONTAINER], check=False, capture_output=True, text=True
+        )
+        (out_dir / f"server-warm-{tag}.log").write_text(logs.stderr[-40000:])
+        sh("docker", "rm", "-f", CONTAINER, check=False)
+
+
 def _get(ip: str, path: str) -> str:
     c = http.client.HTTPConnection(ip, 8080, timeout=10)
     c.request("GET", path)
@@ -983,6 +1231,14 @@ def main() -> None:
     r.add_argument("--model", required=True, choices=sorted(MODELS))
     r.add_argument("--snapshot")
     r.add_argument("--speed-only", action="store_true", help="re-measure load/RAM/TTFT/tok/s only")
+    w = sub.add_parser(
+        "warm", help="warm prompt-cache latency: TTFT + full 2-step loop (speed only)"
+    )
+    w.add_argument("--model", required=True, choices=sorted(MODELS))
+    w.add_argument("--snapshot")
+    w.add_argument(
+        "--budgets", default="300,1500", help="tool-result token budgets of the 2-step loop"
+    )
     t = sub.add_parser("table")
     t.add_argument("--snapshot")
     a = ap.parse_args()
@@ -995,6 +1251,9 @@ def main() -> None:
 
     if a.cmd == "snapshot":
         snapshot(Path(a.out) if a.out else RESULTS / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"))
+    elif a.cmd == "warm":
+        snap = Path(a.snapshot) if a.snapshot else latest()
+        warm(a.model, snap, [int(x) for x in a.budgets.split(",")])
     elif a.cmd == "run":
         run(a.model, Path(a.snapshot) if a.snapshot else latest(), a.speed_only)
     else:
