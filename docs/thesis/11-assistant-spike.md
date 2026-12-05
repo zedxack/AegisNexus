@@ -1,9 +1,9 @@
-# 11 — Lokal LLM yordamchi "Sardor": tadqiqot spike'i (Stage 11a-1)
+# 11 — Lokal LLM yordamchi "Sardor": spike (Stage 11a-1) va backend yadrosi (Stage 11a-2)
 
 > Nom: yordamchi "Sardor" deb ataladi (`ASSISTANT_NAME`, sozlanadi). Spike o'lchovlarida promptlar hali "Posbon" nomini
 > ishlatgan (`spike.py` dagi `PROMPT_V0`/`TOOL_PROMPT_V0` — tarixiy yozuv, natijalar o'sha prompt bilan olingan).
 
-> Holat: **spike bajarildi, mahsulot kodi yo'q.** Qaror: ADR 0011 (qabul qilingan, 2026-12-05). Barcha raqamlar shu noutbukda (i5-6200U, 2 yadro /
+> Holat: **spike bajarildi (11a-1); backend yadrosi qurildi va o'lchandi (11a-2, §7).** Qaror: ADR 0011 (qabul qilingan, 2026-12-05). Barcha raqamlar shu noutbukda (i5-6200U, 2 yadro /
 > 4 oqim, AVX2, 14 GB RAM, GPU yo'q) 2026-12-05 da o'lchangan; xom natijalar `experiments/assistant-spike/results/20261205T100949Z/`.
 > Kichik namuna (20 band, har modelga bitta ishga tushirish) — bu **tanlov uchun signal**, statistik xulosa emas; to'liq
 > baholash oldindan ro'yxatga olingan 175 bandlik to'plamda keyingi bosqichda (`docs/assistant/eval/`).
@@ -200,3 +200,122 @@ vektorlar Postgres'da `real[]`, kosinus Python'da. Tool natijasi chegarasi — 6
   `d4bd181778a44a0065b2b95cef202885e3dca3ccc4303271402dd13433d2c96f` (2 740 743 040 bayt), `llama.cpp:full` rasmi digest
   `sha256:0a7674b97f68a8a9d18b37e5c2c576b2ce09481b7560a0ddf877d5a6e1ad1c61`.
 * Konteyner ichidan internetga chiqib bo'lmasligi (`wget` muvaffaqiyatsiz) qo'lda tekshirilgan, natija faylda saqlanmagan.
+
+## 7. Backend yadrosi (Stage 11a-2)
+ADR 0011 bo'yicha qurildi; o'lchovlar 2026-12-05, xuddi shu noutbuk, AC quvvat. Xom natijalar:
+`experiments/assistant-core/results/*.jsonl` (`measure.sh`).
+
+### 7.1. Nima qurildi
+* **Konteynerlar** (`deploy/docker-compose.yml`, profil `assistant` — `make up` ularni ishga tushirmaydi):
+  `assistant-llm` (llama-server, digest bilan qotirilgan rasm, Qwen3.5-4B Q4_K_M `:ro`, `--cache-ram 1024`, `-c 4096`,
+  `--parallel 1`) va `assistant-embed` (nomic-embed-text-v2 q8_0, `--embedding --pooling mean`). Ikkalasi `internal: true`
+  tarmoqda (tashqariga yo'l yo'q, faqat backend ulanadi), `read_only`, `cap_drop: ALL`, `no-new-privileges`, xotira
+  chegarasi = swap chegarasi (6 GiB / 1.5 GiB). `make assistant-up` model fayli yo'q bo'lsa aniq xato va yuklab olish
+  buyrug'ini chiqaradi, so'ng tizim promptini keshga isitadi (`assistant warm-up: system prompt 864 tokens … 58.8 s`, sovuq).
+* **DB** (migratsiya 0010): `aegis_assistant` roli — faqat tool'lar o'qiydigan ustunlarga `SELECT`
+  (`agent_token_hash`, IP, `users`, `user_sessions`, `actions.output`/tasdiq matni, `audit_logs.details`/`actor_id`,
+  `playbooks.definition`, `commands` — ko'rinmaydi), `default_transaction_read_only=on`, `statement_timeout=10s`. Yozish
+  ikki qatlamda rad etiladi (test: read-only tranzaksiya, `SET TRANSACTION READ WRITE` dan keyin ham `permission denied`).
+  Jadvallar: `assistant_sessions|messages|proposals|feedback`, `incident_embeddings(vec real[])`. Postgres rasmi o'zgarmadi.
+* **Tool'lar** (8 ta, Pydantic `extra=forbid`, host/playbook enum'lari DB'dan, metrikalar katalogdan) → **ixcham format**:
+  sarlavha (JSON: tool, argumentlar, vaqt konteksti, ustunlar) + `|` bilan ajratilgan qatorlar; barcha qatorlarda bir xil
+  ustun sarlavhaga bir marta ko'chadi (`hammasida`), umumiy sana ham (`sana`), vaqt soniyagacha, UUID o'rniga qisqa id
+  (`i24d06b`, `a88f3ef` — 38 token o'rniga ~6; tool argumenti sifatida to'liq UUID ham qabul qilinadi va DB'da aniq bitta
+  qatorga hal qilinadi). Butun savol uchun tool natijalari ≤ 600 token (modelning `/tokenize` bilan aniq sanaladi),
+  qisqartirish butun qatorlar bo'yicha: "N ta qatordan M tasi ko'rsatildi".
+* **Orkestrator**: har qadam — bitta JSON (tool chaqiruvi YOKI yakuniy javob), JSON Schema → grammatika bilan cheklangan,
+  serverda Pydantic bilan qayta tekshiriladi; ≤ 4 tool chaqiruvi; bir xil tool+argument qayta bajarilmaydi; umumiy vaqt
+  chegarasi 180 s (90 s — maqsad, chegara emas); javob matni generatsiya paytida oqim bilan uzatiladi.
+* **Post-tekshiruv**: noma'lum iqtibos → belgi va olib tashlanadi; tool natijalarida yo'q son → `unverified_number`;
+  tizim prompti kanareykasi → javob rad etiladi; qisqartirilgan blokka iqtibos bo'lsa, eslatma javob oxiriga
+  **deterministik** qo'shiladi (model aytishiga ishonilmaydi).
+* **Takliflar**: `propose_action` faqat `assistant_proposals` ga yozadi; qabul — responder'ning o'sha yo'li
+  (`playbook_eligible` → `_create_action` ichida `_skip_reason`), xavf darajasi playbook'niki, L3 → `pending_approval`,
+  tasdiq faqat `approvals.decide()`; 30 daqiqada eskiradi; hammasi `audit_logs` da.
+* **Retrieval**: `python -m app.assistant index` — 189 insident **44.8 s** da embedding qilindi; qayta ishga tushirish
+  0.2 s (matn o'zgarmagan — `text_sha256`). Qidiruv: numpy kosinus, strukturaviy ball faqat teng kosinuslarda.
+* **API/CLI**: `POST /api/v1/assistant/ask` (SSE), sessiyalar, fikr-mulohaza, taklifni qabul/rad; `python -m app.cli
+  assistant ask "…" [--as USER]`, `assistant proposals list|accept|reject`. Eksperiment ketayotganda 503, runner
+  konteynerlarni to'xtatadi va oxirida qaytaradi.
+
+### 7.2. Ixcham qator hajmi (haqiqiy tokenizer)
+| Manba | Qator, token (o'rtacha / maks.) | Izoh |
+|---|---:|---|
+| Spike (11a-1, `tool_rows.json`) | ≈ 160 | JSON, mikrosekundli vaqt, UUID |
+| `list_alerts`, test DB (`make test-assistant`) | **38.9 / 40** | 11/22 qator 560 tokenga sig'di |
+| `list_alerts`, dev DB (haqiqiy alertlar) | 40.3 / 43 | 11/19 qator, blok 574 token |
+| `list_incidents`, dev DB | 41.2 / **46** | 5 ta qoida kaliti bo'lgan insident qatori — 45 dan 1 ta ortiq |
+| `get_server_status` / `get_metric_summary`, dev DB | 27 / 29 | bitta qator |
+
+Tizim prompti 1 329 → **918 token** (ixcham sarlavha tavsifi, qisqa sxemasiz matn; sxema grammatikaga beriladi).
+
+### 7.3. 5 ta savol CLI orqali (ishlab chiqarish yo'li)
+`measure.sh`: backend konteyneri ichida `python -m app.cli assistant ask … --json` (backend → ichki tarmoq →
+`assistant-llm`), savollar ketma-ket, orada 20 s; har yugurishdan oldin isitish. AC quvvat, lekin mashina to'liq bo'sh
+emas: stack va testbed (yuk generatori bilan) ishlab turgan, savol oldidan 1 daqiqalik loadavg **0.9–4.0**. Vaqtlar CLI
+boshlanishidan (devor soati): **birinchi qadam** — birinchi `step` hodisasi (model tool tanladi), **TTFT** — javobning
+birinchi tokeni, **jami** — oxirgi hodisa. "Model qadamlari" yakuniy javob qadamini ham o'z ichiga oladi; tool tokenlari —
+savolning barcha data bloklari yig'indisi. Har savolga **bitta** o'lchov (mediana emas).
+
+**Yakuniy kod (3-yugurish, `20261205T183400Z.jsonl`):**
+
+| # | Savol | Birinchi qadam | TTFT | Jami | Model qadamlari | Tool chaqiruvlari | Tool tokenlari | Belgilar |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| 1 | web-01 serverining hozirgi holati qanday? | 9.4 s | 28.3 s | **39.2 s** | 2 | 1 | 154 | — |
+| 2 | Oxirgi 24 soatda qaysi alertlar bo'ldi? | 11.5 s | 39.5 s | **46.4 s** | 3 | 2 (1 takror, bajarilmadi) | 87 | — |
+| 3 | Oxirgi 1 soatda db-01 da xotira (mem.percent) qanday bo'ldi? | 13.1 s | 30.9 s | **45.7 s** | 2 | 1 | 131 | — |
+| 4 | Eng so'nggi insident nima sababdan bo'ldi? | 10.9 s | 61.7 s | **103.6 s** | 5 | 4 | 300 | `unverified_number` |
+| 5 | Eng so'nggi insidentga o'xshash avvalgi insidentlar bormi? | 9.5 s | 31.2 s | **45.2 s** | 3 | 2 (1 takror, bajarilmadi) | 74 | — |
+
+* Birinchi qadam hodisasi **9.4–13.1 s** da keladi (foydalanuvchi "alertlar o'qilyapti" ni ko'radi); har qo'shimcha tool
+  qadami ~12–19 s. 90 s maqsadi 4/5 savolda bajarildi; 4-savol (4 tool chaqiruvi) 103.6 s.
+* **Sifat muammolari (11a-3 da dev split bilan ishlanadi, bu yerda tuzatilmadi):** 4- va 5-savolda model so'ralmagan
+  `status=open` filtrini qo'ydi va shuning uchun "insident topilmadi" deb javob berdi (DB'da 189 ta yopilgan insident bor);
+  4-savoldagi `explain` gipotezalarida dalil bo'sh; javobdagi vaqt (`18:37:21`, savoldagi "Hozir" qatoridan) tool
+  natijasida yo'q — post-tekshiruv uni to'g'ri belgiladi; 2- va 5-savolda model bir xil chaqiruvni takrorladi — orkestrator
+  uni bajarmadi.
+
+**Oldingi ikki yugurish (xuddi shu savollar, nima o'zgargani bilan):**
+
+| # | 1-yugurish (`181407Z`): jami / tool chaqiruvlari | 2-yugurish (`182246Z`): jami / tool chaqiruvlari |
+|---|---|---|
+| 1 | 37.0 s / 1 | 118.8 s / 4 (`truncated`) |
+| 2 | 103.7 s / 2 (1 takror) — javob "11 ta alert", aslida 19 tadan 11 tasi ko'rsatilgan | 30.1 s / 1 — javob gap o'rtasida uzilgan |
+| 3 | 44.5 s / 1 | 54.1 s / 1 |
+| 4 | 20.1 s / **0** — tool chaqirmasdan "ma'lumot yetishmaydi" | 102.8 s / 4 — javob uzilgan, `unverified_number` |
+| 5 | 22.9 s / **0** — xuddi shunday | 44.7 s / 2 (1 takror) |
+
+1-yugurishdan keyin: qisqartirish eslatmasi javobga deterministik qo'shiladigan bo'ldi, takroriy qadam hodisasi
+"takroriy chaqiruv (bajarilmadi)" deb belgilanadi, promptga "ma'lumot haqidagi savolda avval tool chaqir" qoidasi
+qo'shildi (natija: tool chaqiruvlari ko'paydi, 1-savol 4 chaqiruvgacha). 2-yugurishda javob ikki marta gap o'rtasida
+uzildi: model javob ichida qo'shtirnoq yozadi, grammatika esa uni JSON satrining oxiri deb qabul qiladi. Tuzatish —
+grammatikada: `answer` ichida `"` va `\` yo'q va satr faqat gap tugash belgisidan (`.!?)»`) keyin yopilishi mumkin
+(`ANSWER_PATTERN`); 3-yugurishda uzilish yo'q. Promptni bundan keyin sozlash — 11a-3 (faqat dev split).
+
+### 7.4. Testlar
+`make test` (CI): rol (22), tool'lar va formatlovchi (12), post-tekshiruv va oqim dekoderi (12), takliflar → responder yo'li
+(9), API (9) — hammasi haqiqiy compose Postgres'da, mock yo'q; to'liq backend to'plami **591 passed, 4 skipped**. 4 ta
+skip — `tests/test_assistant_model.py` (haqiqiy model: 5 savol, haqiqiy tokenizer bilan qator hajmi, haqiqiy embedding
+bilan indeks + qidiruv, runner'ning konteynerlarni to'xtatib-qaytarishi): CI'da model yo'q (GGUF 2.7 GB, git'da emas),
+shuning uchun ular sababi yozilgan holda o'tkazib yuboriladi (`-rs`). Lokal `make test-assistant`: **4 passed**.
+
+### 7.5. ADR'ni amalga oshirishdagi talqinlar va oqibatlar
+* **Taklif va responder'ning avtomatik moslashtiruvchisi:** responder har tikda (3 s) har bir *mos* (yonib turgan alert,
+  yoqilgan playbook) juftligi uchun amal (yoki `skipped` yozuvi) yaratadi. Taklif ham faqat shunday juftlik uchun yaratiladi,
+  shuning uchun qabul qilishda amal ko'pincha **allaqachon mavjud** bo'ladi: taklif `already_exists` natijasi bilan qabul
+  qilinadi va o'sha amalga ishora qiladi (test bilan tasdiqlangan; ikkinchi amal yaratilmaydi, xavfsizlik qoidalari aylanib
+  o'tilmaydi). Yangi amal faqat responder tikidan oldingi oraliqda (yoki responder to'xtagan bo'lsa) yaratiladi. Ya'ni bugungi
+  playbook'lar bilan taklifning amaliy qiymati asosan **tushuntirish va mavjud amalga yo'naltirish**.
+* "Maks. 4 qadam" = 4 ta tool chaqiruvi (har qadamda bitta tool); yakuniy javob qadami bundan tashqari, lekin 180 s umumiy
+  chegara ichida.
+* "Global navbat 1" = modelda bir vaqtda bitta savol; keyingilari 120 s gacha kutadi (`navbatda` hodisasi), so'ng "band"
+  javobi. Qulflar Postgres advisory lock'lari — API va CLI umumiy.
+* Qisqa id'lar (yuqorida) — 45 token chegarasi bilan to'liq UUID (38 token) birga sig'maydi; argument tipi baribir
+  insident/alert identifikatori va DB'da aniq bitta qatorga hal qilinadi.
+
+### 7.6. Cheklovlar
+* Har savol bitta o'lchov; mashina to'liq bo'sh emas (testbed yuk generatori ishlab turgan, loadavg 0.9–4.0).
+* Javob sifati bu bosqichda baholanmadi (175 bandlik baholash — 11a-3); yuqoridagi sifat kuzatuvlari 5 ta o'z savolimiz
+  bo'yicha, test split'ga tegilmagan.
+* Sessiya ichidagi oldingi savollar model kontekstiga berilmaydi (har savol alohida sikl; iqtibos id'lari sessiya bo'yicha
+  noyob).
