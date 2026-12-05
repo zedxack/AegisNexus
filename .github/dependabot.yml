@@ -1,20 +1,42 @@
 version: 2
+# Policy: only minor/patch updates arrive automatically. Major upgrades are done deliberately, by hand, in their own
+# change. The Python base image is a fixed tech decision (3.12, CLAUDE.md): any 3.x bump beyond 3.12 is also ignored.
 updates:
   - package-ecosystem: uv
     directory: /backend
     schedule: {interval: weekly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: uv
     directory: /agent
     schedule: {interval: weekly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
     schedule: {interval: weekly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directories: [/backend, /testbed]
     schedule: {interval: weekly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        versions: [">=3.13"]
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule: {interval: weekly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
