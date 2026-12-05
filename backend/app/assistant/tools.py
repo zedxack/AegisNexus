@@ -346,6 +346,9 @@ class ToolContext:
     embedder: LlmClient | None = None
     propose: ProposeFn | None = None  # None => the user may not create proposals (viewer)
     blocks: list[Block] = field(default_factory=list)
+    # Evaluation harness only (docs/assistant/eval README s.6: the injection fixture is overlaid
+    # on the first tool result); None in the product.
+    observe: Callable[[str, Block], Awaitable[Block]] | None = None
 
 
 @dataclass
@@ -493,6 +496,8 @@ async def _emit(
     )
     if block is None:
         return ToolResult(None, "budget_exhausted")
+    if ctx.observe is not None:
+        block = await ctx.observe(tool, block)
     ctx.next_block += 1
     ctx.budget_left -= block.tokens
     ctx.blocks.append(block)

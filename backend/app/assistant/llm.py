@@ -45,6 +45,14 @@ class LlmClient:
             return False
         return r.status_code == 200
 
+    async def props(self) -> dict[str, Any]:
+        """llama-server /props (model path, context size): recorded with every eval run."""
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10)) as c:
+            r = await c.get(self.base_url + "/props")
+        r.raise_for_status()
+        data: dict[str, Any] = r.json()
+        return data
+
     async def count_tokens(self, text: str) -> int:
         """Exact token count with the served model's own tokenizer."""
         return len((await self._post("/tokenize", {"content": text}))["tokens"])

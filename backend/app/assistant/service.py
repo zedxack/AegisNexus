@@ -13,7 +13,7 @@ import contextlib
 import hashlib
 import json
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_en
 from sqlalchemy.pool import NullPool
 
 from app.assistant import proposals
+from app.assistant.format import Block
 from app.assistant.llm import LlmClient
 from app.assistant.orchestrator import Event, Orchestrator, Outcome
 from app.assistant.proposals import Actor
@@ -221,7 +222,11 @@ def _next_block(ids: set[str]) -> int:
     return 1 + max((int(i[1:]) for i in ids if i[1:].isdigit()), default=0)
 
 
-async def run(p: Prepared, now: datetime) -> AsyncGenerator[Event, None]:
+async def run(
+    p: Prepared,
+    now: datetime,
+    observe: Callable[[str, Block], Awaitable[Block]] | None = None,
+) -> AsyncGenerator[Event, None]:
     """Streams events of one prepared question; always persists an answer row and releases the
     locks, also when the consumer goes away (a client disconnect cancels this generator: the
     cleanup runs in a shielded scope, so the cancellation cannot skip it)."""
@@ -268,6 +273,7 @@ async def run(p: Prepared, now: datetime) -> AsyncGenerator[Event, None]:
                     next_block=_next_block(p.prior_block_ids),
                     embedder=LlmClient(s.assistant_embed_url, timeout=30),
                     propose=propose if p.actor.can_propose else None,
+                    observe=observe,  # evaluation harness only
                 )
                 orch = Orchestrator(s, llm, ctx, queue.put_nowait)
                 task = asyncio.create_task(orch.run(p.question, now))
