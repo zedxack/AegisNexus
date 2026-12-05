@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -126,7 +127,16 @@ class Settings(BaseSettings):
     @field_validator("assistant_db_password", mode="before")
     @classmethod
     def _blank_assistant_password_is_unset(cls, v: object) -> object:
+        if isinstance(v, str) and v.strip() and not (v.isascii() and v.isprintable()):
+            raise ValueError("ASSISTANT_DB_PASSWORD must be printable ASCII")
         return None if isinstance(v, str) and not v.strip() else v
+
+    @field_validator("assistant_db_user")
+    @classmethod
+    def _role_name(cls, v: str) -> str:
+        if not re.match(r"^[a-z_][a-z0-9_]{0,62}$", v):
+            raise ValueError("ASSISTANT_DB_USER must be a plain lowercase identifier")
+        return v
 
     postgres_host: str = "localhost"
     postgres_port: int = 5432

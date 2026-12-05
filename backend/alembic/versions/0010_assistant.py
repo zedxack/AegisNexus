@@ -8,9 +8,9 @@ is on as a second layer (the grants already allow no writes).
 
 Roles are cluster-wide, databases are not: the dev and test databases share one cluster, so the
 role is created only when missing and downgrade revokes THIS database's grants but keeps the role.
-The password comes from ASSISTANT_DB_PASSWORD (never from the migration file); without it the
-role exists as NOLOGIN and the assistant cannot connect (`python -m app.cli assistant db-role`
-applies a password set later).
+The password comes from ASSISTANT_DB_PASSWORD (never from the migration file) and only its SCRAM
+verifier is written into SQL; a new role without it stays NOLOGIN (`python -m app.cli assistant
+db-role` applies a password set later); an existing role is then left unchanged.
 
 Postgres image unchanged, no pgvector: vectors are real[] (brute-force cosine in Python).
 
@@ -22,6 +22,7 @@ Create Date: 2026-12-05
 from collections.abc import Sequence
 
 from alembic import op
+from app.assistant.dbrole import ROLE_NAME, alter_login_sql
 from app.core.config import get_settings
 
 revision: str = "0010"
@@ -141,19 +142,27 @@ def upgrade() -> None:
     role = s.assistant_db_user
     for statement in TABLES_DDL:  # asyncpg: one statement per execute
         op.execute(statement)
-    password = s.assistant_db_password.get_secret_value() if s.assistant_db_password else None
-    login = f"LOGIN PASSWORD {_quote_literal(password)}" if password else "NOLOGIN"
+    if not ROLE_NAME.match(role):
+        raise ValueError(f"invalid ASSISTANT_DB_USER {role!r}")
     # CREATE ROLE has no IF NOT EXISTS; the DO block keeps the migration idempotent per cluster.
+    # A new role starts NOLOGIN; it can log in once a password is applied.
     op.execute(
         f"""
         DO $$ BEGIN
             IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = {_quote_literal(role)}) THEN
-                CREATE ROLE "{role}" NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+                CREATE ROLE "{role}" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
             END IF;
         END $$
         """
     )
-    op.execute(f'ALTER ROLE "{role}" {login}')
+    # Only a SCRAM verifier reaches SQL (never the password). No password configured: the role
+    # is left as it is (it is cluster-wide: one run without the variable must not lock out
+    # another database's assistant).
+    if s.assistant_db_password is not None:
+        # driver SQL: the verifier contains ':' which text() would parse as a bind parameter
+        op.get_bind().exec_driver_sql(
+            alter_login_sql(role, s.assistant_db_password.get_secret_value())
+        )
     op.execute(f'ALTER ROLE "{role}" SET default_transaction_read_only = on')
     op.execute(f"ALTER ROLE \"{role}\" SET statement_timeout = '10s'")
     op.execute(f'GRANT CONNECT ON DATABASE "{s.postgres_db}" TO "{role}"')
