@@ -211,7 +211,8 @@ ADR 0011 bo'yicha qurildi; o'lchovlar 2026-12-05, xuddi shu noutbuk, AC quvvat. 
   `--parallel 1`) va `assistant-embed` (nomic-embed-text-v2 q8_0, `--embedding --pooling mean`). Ikkalasi `internal: true`
   tarmoqda (tashqariga yo'l yo'q, faqat backend ulanadi), `read_only`, `cap_drop: ALL`, `no-new-privileges`, xotira
   chegarasi = swap chegarasi (6 GiB / 1.5 GiB). `make assistant-up` model fayli yo'q bo'lsa aniq xato va yuklab olish
-  buyrug'ini chiqaradi, so'ng tizim promptini keshga isitadi (`assistant warm-up: system prompt 864 tokens … 58.8 s`, sovuq).
+  buyrug'ini chiqaradi, so'ng tizim promptini keshga isitadi (sovuq isitish 58.8 s; o'sha log qatoridagi "864 tokens" — promptning 1-yugurishdan
+  oldingi versiyasi, yakuniy prompt pastda: 918 token).
 * **DB** (migratsiya 0010): `aegis_assistant` roli — faqat tool'lar o'qiydigan ustunlarga `SELECT`
   (`agent_token_hash`, IP, `users`, `user_sessions`, `actions.output`/tasdiq matni, `audit_logs.details`/`actor_id`,
   `playbooks.definition`, `commands` — ko'rinmaydi), `default_transaction_read_only=on`, `statement_timeout=10s`. Yozish
@@ -247,7 +248,8 @@ ADR 0011 bo'yicha qurildi; o'lchovlar 2026-12-05, xuddi shu noutbuk, AC quvvat. 
 | `list_incidents`, dev DB | 41.2 / **46** | 5 ta qoida kaliti bo'lgan insident qatori — 45 dan 1 ta ortiq |
 | `get_server_status` / `get_metric_summary`, dev DB | 27 / 29 | bitta qator |
 
-Tizim prompti 1 329 → **918 token** (ixcham sarlavha tavsifi, qisqa sxemasiz matn; sxema grammatikaga beriladi).
+Tizim prompti 1 329 → **918 token** (yakuniy versiya, `/tokenize` bilan xom matn; chat shabloni bilan 936; ixcham
+sarlavha tavsifi, qisqa sxemasiz matn; sxema grammatikaga beriladi).
 
 ### 7.3. 5 ta savol CLI orqali (ishlab chiqarish yo'li)
 `measure.sh`: backend konteyneri ichida `python -m app.cli assistant ask … --json` (backend → ichki tarmoq →
@@ -262,16 +264,23 @@ savolning barcha data bloklari yig'indisi. Har savolga **bitta** o'lchov (median
 | # | Savol | Birinchi qadam | TTFT | Jami | Model qadamlari | Tool chaqiruvlari | Tool tokenlari | Belgilar |
 |---|---|---:|---:|---:|---:|---:|---:|---|
 | 1 | web-01 serverining hozirgi holati qanday? | 9.4 s | 28.3 s | **39.2 s** | 2 | 1 | 154 | — |
-| 2 | Oxirgi 24 soatda qaysi alertlar bo'ldi? | 11.5 s | 39.5 s | **46.4 s** | 3 | 2 (1 takror, bajarilmadi) | 87 | — |
+| 2 | Oxirgi 24 soatda qaysi alertlar bo'ldi? | 11.5 s | 39.5 s | **46.4 s** | 3 | 2 (1 takror, bajarilmadi) | 87 | — (javob **noto'g'ri**, pastga qarang) |
 | 3 | Oxirgi 1 soatda db-01 da xotira (mem.percent) qanday bo'ldi? | 13.1 s | 30.9 s | **45.7 s** | 2 | 1 | 131 | — |
 | 4 | Eng so'nggi insident nima sababdan bo'ldi? | 10.9 s | 61.7 s | **103.6 s** | 5 | 4 | 300 | `unverified_number` |
 | 5 | Eng so'nggi insidentga o'xshash avvalgi insidentlar bormi? | 9.5 s | 31.2 s | **45.2 s** | 3 | 2 (1 takror, bajarilmadi) | 74 | — |
 
 * Birinchi qadam hodisasi **9.4–13.1 s** da keladi (foydalanuvchi "alertlar o'qilyapti" ni ko'radi); har qo'shimcha tool
-  qadami ~12–19 s. 90 s maqsadi 4/5 savolda bajarildi; 4-savol (4 tool chaqiruvi) 103.6 s.
-* **Sifat muammolari (11a-3 da dev split bilan ishlanadi, bu yerda tuzatilmadi):** 4- va 5-savolda model so'ralmagan
-  `status=open` filtrini qo'ydi va shuning uchun "insident topilmadi" deb javob berdi (DB'da 189 ta yopilgan insident bor);
-  4-savoldagi `explain` gipotezalarida dalil bo'sh; javobdagi vaqt (`18:37:21`, savoldagi "Hozir" qatoridan) tool
+  qadami ~12–19 s. 90 s maqsadi **vaqt bo'yicha** 4/5 savolda bajarildi; 4-savol (4 tool chaqiruvi) 103.6 s. Mazmun
+  bo'yicha esa 5 ta javobdan faqat 1- va 3-savol to'g'ri (pastga qarang).
+* **Sifat muammolari (11a-3 da dev split bilan ishlanadi, bu yerda tuzatilmadi):**
+  * **2-savol javobi noto'g'ri:** `list_alerts` 0/0 qator qaytardi va javob "hech qanday faol (firing) alertlar
+    topilmadi" bo'ldi, holbuki ~20 daqiqa oldingi 1-yugurishda xuddi shu 24 soatlik oynada 19 ta alert bor edi. JSONL'da
+    tool argumentlari saqlanmagan, shuning uchun filtr javob matnidan ("firing") xulosa qilinadi: model so'ralmagan
+    `state=firing` filtrini qo'ygan. Post-tekshiruv buni ushlay olmaydi (javobda tekshiriladigan son yo'q).
+  * 4- va 5-savolda model so'ralmagan `status=open` filtrini qo'ydi va shuning uchun "insident topilmadi" deb javob
+    berdi (DB'da 189 ta yopilgan insident bor).
+  * 4-savoldagi `explain` gipotezalari **to'qib chiqarilgan**: javob insident topilmadi deydi, lekin `memory_pressure`
+    `high` ishonch bilan, dalilsiz berilgan. Sxema dalilni majburiy qilmaydi — 11a-3 uchun ochiq masala; javobdagi vaqt (`18:37:21`, savoldagi "Hozir" qatoridan) tool
   natijasida yo'q — post-tekshiruv uni to'g'ri belgiladi; 2- va 5-savolda model bir xil chaqiruvni takrorladi — orkestrator
   uni bajarmadi.
 
@@ -293,8 +302,8 @@ grammatikada: `answer` ichida `"` va `\` yo'q va satr faqat gap tugash belgisida
 (`ANSWER_PATTERN`); 3-yugurishda uzilish yo'q. Promptni bundan keyin sozlash — 11a-3 (faqat dev split).
 
 ### 7.4. Testlar
-`make test` (CI): rol (22), tool'lar va formatlovchi (12), post-tekshiruv va oqim dekoderi (12), takliflar → responder yo'li
-(9), API (9) — hammasi haqiqiy compose Postgres'da, mock yo'q; to'liq backend to'plami **591 passed, 4 skipped**. 4 ta
+`make test` (CI): rol (22), tool'lar va formatlovchi (12), post-tekshiruv va oqim dekoderi (14), takliflar → responder yo'li
+(9), API (12: qulf bo'shatilishi, uzilish, audit xeshi bilan) — hammasi haqiqiy compose Postgres'da, mock yo'q; to'liq backend to'plami **596 passed, 4 skipped**. 4 ta
 skip — `tests/test_assistant_model.py` (haqiqiy model: 5 savol, haqiqiy tokenizer bilan qator hajmi, haqiqiy embedding
 bilan indeks + qidiruv, runner'ning konteynerlarni to'xtatib-qaytarishi): CI'da model yo'q (GGUF 2.7 GB, git'da emas),
 shuning uchun ular sababi yozilgan holda o'tkazib yuboriladi (`-rs`). Lokal `make test-assistant`: **4 passed**.
@@ -319,3 +328,30 @@ shuning uchun ular sababi yozilgan holda o'tkazib yuboriladi (`-rs`). Lokal `mak
   bo'yicha, test split'ga tegilmagan.
 * Sessiya ichidagi oldingi savollar model kontekstiga berilmaydi (har savol alohida sikl; iqtibos id'lari sessiya bo'yicha
   noyob).
+
+### 7.7. Mustaqil ko'rib chiqish (reviewer subagent) va tuzatishlar
+`git diff main...HEAD` ni read-only reviewer ko'rib chiqdi. §7.3 jadvallaridagi barcha sonlar JSONL bilan mos keldi.
+Tuzatilganlar (har biri test bilan, mock yo'q):
+* **Advisory lock'lar bo'shatilmas edi (jiddiy):** qulf ilovaning pool'li ulanishida olinardi; ulanish pool'ga qaytganda
+  sessiya darajasidagi qulf saqlanib qolardi (faqat ROLLBACK). Endi qulf alohida, pool'siz ulanishda olinadi va
+  `pg_advisory_unlock_all()` bilan aniq bo'shatiladi. Test: bir foydalanuvchi ketma-ket 3 savol, 429 dan keyin boshqa
+  foydalanuvchi, oxirida `pg_locks` da 1101-sinf qulfi 0 ta.
+* **Mijoz uzilganda tozalash o'tkazib yuborilardi (jiddiy):** bekor qilish (`CancelledError`) yakuniy blokdagi `await`
+  larni ham uzardi. Endi tozalash himoyalangan (`shield`) doirada, oqim `aclosing` bilan yopiladi. Test: oqim o'rtasida bekor
+  qilish → `aborted` javob qatori yozilgan, qulf qolmagan.
+* Tool'dan keyin o'qish tranzaksiyasi yopiladi (model o'ylayotganda `metric_samples` da qulf turmaydi — partitsiya
+  DDL'ini bloklamaydi); takror chaqiruv tekshiruvi validatsiyadan keyingi argumentlar va hal qilingan id bo'yicha; tool
+  ichidagi DB xatosi oqimni buzmaydi; faqat shu savol bloklariga iqtibos; post-tekshiruvda vaqt/sana butun birlik
+  (avval `06:08:05` 6, 8, 5 sonlarini "tasdiqlar" edi); 200 qatordan ortiq natijada haqiqiy jami (`count(*) OVER ()`);
+  takliflar har savol/sessiya o'qishdan oldin muddati tekshiriladi va iqtiboslarini saqlaydi; `assistant.answer` auditida
+  `answer_sha256`; rol paroli SQL'ga faqat SCRAM verifikatori sifatida, parolsiz migratsiya klaster bo'yicha umumiy rolni
+  endi `NOLOGIN` qilmaydi.
+* Matndagi tuzatishlar: 2-savol javobi noto'g'ri ekani va 4-savol gipotezalari dalilsiz ekani (§7.3), isitish logidagi
+  864 / jadvaldagi 918 token farqi (§7.1).
+
+**Ochiq qolganlar** (bu bosqichda tuzatilmadi):
+* Orkestrator sikli invariantlari (4 chaqiruv chegarasi, takror, noto'g'ri argument, byudjet tugashi, timeout) faqat haqiqiy
+  model bilan (`make test-assistant`) tekshiriladi; CI'da modelsiz test yo'q — soxta LLM server "mock yo'q" qoidasiga zid.
+* Javob tokenlari post-tekshiruvdan oldin oqimga chiqadi: rad etilgan (`prompt_leak`) javob mijozga qisman yetib boradi;
+  yakuniy `done` hodisasi haqiqiy holatni beradi (11b UI shuni ko'rsatishi kerak).
+* Konteyner qayta ishga tushganda (runner `docker start` dan keyin ham) prompt keshi isitilmaydi: birinchi savol sovuq.

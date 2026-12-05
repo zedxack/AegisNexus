@@ -28,6 +28,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 11a-2 review fixes (reviewer subagent): advisory locks are taken on an unpooled connection and released
+  explicitly (a pooled connection kept them: same user got 429, others `queue_timeout`); cleanup after a client disconnect
+  runs in a shielded scope and the stream is closed with `aclosing` (answer row + audit + lock release always happen); the
+  read-only transaction ends after every tool (no lock held on `metric_samples` while the model generates); duplicate calls
+  are detected on validated args with resolved ids; a database error inside a tool is an observation, not a crashed stream;
+  only blocks of the current question can be cited; times/dates are checked as whole units by the number post-check; true
+  row totals beyond the fetch cap (`count(*) OVER ()`); proposals expire before every question/session read and store their
+  citations; `assistant.answer` audit carries `answer_sha256`; role password only as a SCRAM verifier in SQL, an empty
+  `ASSISTANT_DB_PASSWORD` no longer sets the cluster-wide role NOLOGIN, role name validated.
 - Stage 11a-2 (assistant "Sardor" backend core, ADR 0011): compose services `assistant-llm` (llama-server pinned by digest,
   Qwen3.5-4B Q4_K_M read-only, `--cache-ram 1024`) and `assistant-embed` (nomic-embed-text-v2) in profile `assistant` on an
   internal network, read-only, no capabilities, memory-capped; `make assistant-up|assistant-down|assistant-logs|test-assistant`

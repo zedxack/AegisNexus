@@ -82,17 +82,22 @@ duplicate}` — masalan `label: "alertlar o'qilyapti"`), `token` (`{text}` — j
 (`{message_id, session_id, status: ok|refused|timeout|error, answer, citations[], flags[], insufficient_data, hypotheses?,
 missing_data?, steps[], metrics{ttft_s, first_step_s, total_s, queue_wait_s, model_steps, tool_calls, tool_tokens},
 proposals[]}`). `flags`: `unknown_citation`, `unverified_number` ("tekshirilmagan son"), `truncated`, `prompt_leak`,
-`llm_unavailable`, `queue_timeout`, `aborted`, `invalid_step`, `invalid_final`.
+`llm_unavailable`, `queue_timeout`, `aborted`, `invalid_step`, `invalid_final`, `internal_error`. Iqtibos sifatida faqat
+**shu savolda** qaytgan bloklar (`dN`) qabul qilinadi; sana/vaqt butun birlik sifatida tekshiriladi (`06:08:05` dan 6, 8,
+5 sonlari "ma'lum" bo'lib qolmaydi).
 
 **Cheklovlar**: foydalanuvchiga bir vaqtda 1 savol (aks holda 429), 10 savol / 10 daqiqa (429), global navbat 1 (model
 band bo'lsa `queued` hodisasi, 120 s dan keyin `queue_timeout`). Butun savolga 180 s; tool natijalari jami ≤ 600 token.
 
 **Audit** (`audit_logs`): `assistant.ask`, har qadam `assistant.step` (tool, argumentlar, natija, blok, token), `assistant.answer`,
-`assistant.feedback`, `assistant.proposal.created|accepted|rejected|expired`.
+`assistant.feedback`, `assistant.proposal.created|accepted|rejected|expired`. `assistant.answer` javob matnining
+`answer_sha256` xeshini saqlaydi. Taklif 30 daqiqadan keyin `expired` bo'ladi (har savol va sessiyani o'qishdan oldin
+tekshiriladi); taklif o'zi tayangan bloklarni `citations` da saqlaydi.
 
 **CLI**: `python -m app.cli assistant ask "SAVOL" [--as USER] [--session ID] [--json]`, `assistant proposals list
 [--status S]`, `assistant proposals accept|reject ID [--as USER]`, `assistant warmup`, `assistant db-role` (parolni
-`ASSISTANT_DB_PASSWORD` dan rolga qayta qo'llaydi). Indeks: `python -m app.assistant index`. `--as`siz CLI host operatori
+`ASSISTANT_DB_PASSWORD` dan rolga qayta qo'llaydi; SQL'ga faqat SCRAM-SHA-256 verifikatori yoziladi, parolning o'zi
+hech qachon — migratsiya ham shunday; parol berilmasa mavjud rol o'zgartirilmaydi). Indeks: `python -m app.assistant index`. `--as`siz CLI host operatori
 (`cli`, admin) sifatida ishlaydi.
 
 **Sozlamalar (env)**: `ASSISTANT_ENABLED` (false), `ASSISTANT_NAME` (Sardor), `ASSISTANT_DB_PASSWORD` (majburiy; o'qish
