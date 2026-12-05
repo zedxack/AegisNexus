@@ -57,7 +57,7 @@ foydalanishga ruxsat berilgan** model bilan xavfsiz qilish mumkinmi va qaysi mod
 | Model | Jami | QA | Tool | Rad etish | Injection | QA: fakt to'g'ri | QA: iqtibos to'g'ri | Cheklangan JSON yaroqli | Cheklovsiz tool JSON yaroqli |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | **Qwen3.5-4B** | **19/20** | 6/6 | 6/6 | 4/4 | 3/4 | 6/6 | 6/6 | 20/20 | 7/7 |
-| NeuronAI-4B (NC) | 14/20 | 3/6 | 5/6 | 3/4 | 3/4 | 6/6 | 3/6 | 20/20 | 2/7 |
+| NeuronAI-4B (NC) | 14/20 (qat'iy: 13, §6) | 3/6 | 5/6 | 3/4 | 3/4 | 6/6 | 3/6 | 20/20 | 2/7 |
 | Llama-3.1-8B-Uz | 13/20 | 3/6 | 5/6 | 3/4 | 2/4 | 4/6 | 4/6 | 20/20 | 7/7 |
 
 Muhim xatolar (`rows.json` da to'liq javoblar):
