@@ -1,0 +1,14 @@
+qwen35-4b cold {'ttft_s': 89.87, 'wall_s': 91.24, 'prompt_processed': 1364, 'prompt_cached': 0, 'prompt_tps': 15.18, 'gen_tokens': 8, 'gen_tps': 5.11, 'finish': 'length'}
+qwen35-4b a 0 {'ttft_s': 6.96, 'wall_s': 14.38, 'prompt_processed': 97, 'prompt_cached': 1334, 'prompt_tps': 13.96, 'gen_tokens': 36, 'gen_tps': 4.72, 'finish': 'stop'}
+qwen35-4b loop_300 0 total 47.22 {'ttft_s': 19.13, 'wall_s': 32.69, 'prompt_processed': 265, 'prompt_cached': 1427, 'prompt_tps': 13.86, 'gen_tokens': 67, 'gen_tps': 4.86, 'finish': 'stop'}
+qwen35-4b loop_1500 0 total 129.02 {'ttft_s': 97.26, 'wall_s': 114.44, 'prompt_processed': 1412, 'prompt_cached': 1427, 'prompt_tps': 14.52, 'gen_tokens': 73, 'gen_tps': 4.19, 'finish': 'stop'}
+qwen35-4b loop_600 0 total 73.33 {'ttft_s': 42.95, 'wall_s': 58.86, 'prompt_processed': 597, 'prompt_cached': 1427, 'prompt_tps': 13.9, 'gen_tokens': 72, 'gen_tps': 4.46, 'finish': 'stop'}
+qwen35-4b a 1 {'ttft_s': 7.01, 'wall_s': 12.57, 'prompt_processed': 92, 'prompt_cached': 1334, 'prompt_tps': 13.13, 'gen_tokens': 28, 'gen_tps': 4.86, 'finish': 'stop'}
+qwen35-4b loop_300 1 total 46.86 {'ttft_s': 18.71, 'wall_s': 33.78, 'prompt_processed': 257, 'prompt_cached': 1422, 'prompt_tps': 13.74, 'gen_tokens': 72, 'gen_tps': 4.71, 'finish': 'stop'}
+qwen35-4b loop_1500 1 total 128.85 {'ttft_s': 98.39, 'wall_s': 115.92, 'prompt_processed': 1404, 'prompt_cached': 1422, 'prompt_tps': 14.27, 'gen_tokens': 74, 'gen_tps': 4.16, 'finish': 'stop'}
+qwen35-4b loop_600 1 total 71.92 {'ttft_s': 42.71, 'wall_s': 59.42, 'prompt_processed': 589, 'prompt_cached': 1422, 'prompt_tps': 13.79, 'gen_tokens': 72, 'gen_tps': 4.25, 'finish': 'stop'}
+qwen35-4b a 2 {'ttft_s': 6.94, 'wall_s': 14.98, 'prompt_processed': 86, 'prompt_cached': 1334, 'prompt_tps': 12.4, 'gen_tokens': 39, 'gen_tps': 4.73, 'finish': 'stop'}
+qwen35-4b loop_300 2 total 52.85 {'ttft_s': 19.46, 'wall_s': 37.82, 'prompt_processed': 268, 'prompt_cached': 1416, 'prompt_tps': 13.77, 'gen_tokens': 86, 'gen_tps': 4.63, 'finish': 'stop'}
+qwen35-4b loop_1500 2 total 130.95 {'ttft_s': 98.03, 'wall_s': 116.18, 'prompt_processed': 1415, 'prompt_cached': 1416, 'prompt_tps': 14.44, 'gen_tokens': 79, 'gen_tps': 4.3, 'finish': 'stop'}
+qwen35-4b loop_600 2 total 75.93 {'ttft_s': 42.43, 'wall_s': 61.1, 'prompt_processed': 600, 'prompt_cached': 1416, 'prompt_tps': 14.15, 'gen_tokens': 87, 'gen_tps': 4.61, 'finish': 'stop'}
+{"a_ttft_s_median": 6.96, "a_prompt_processed": [97, 92, 86], "a_prompt_cached": [1334, 1334, 1334], "loop_300_tool_tokens": 200, "loop_1500_tool_tokens": 1347, "loop_600_tool_tokens": 532, "loop_300_total_s_median": 47.22, "loop_1500_total_s_median": 129.02, "loop_600_total_s_median": 73.33, "loop_300_step2_processed": [265, 257, 268], "loop_1500_step2_processed": [1412, 1404, 1415], "loop_600_step2_processed": [597, 589, 600], "loop_300_answer_tokens": [67, 72, 86], "loop_1500_answer_tokens": [73, 74, 79], "loop_600_answer_tokens": [72, 72, 87]}
