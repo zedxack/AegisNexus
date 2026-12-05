@@ -1,5 +1,12 @@
 from app.models.action import Action
 from app.models.alert import Alert
+from app.models.assistant import (
+    AssistantFeedback,
+    AssistantMessage,
+    AssistantProposal,
+    AssistantSession,
+    IncidentEmbedding,
+)
 from app.models.audit_log import AuditLog
 from app.models.command import Command
 from app.models.experiment import ExperimentRun, FaultInjection
@@ -13,10 +20,15 @@ from app.models.user import User
 __all__ = [
     "Action",
     "Alert",
+    "AssistantFeedback",
+    "AssistantMessage",
+    "AssistantProposal",
+    "AssistantSession",
     "AuditLog",
     "Command",
     "ExperimentRun",
     "FaultInjection",
+    "IncidentEmbedding",
     "Incident",
     "MetricSample",
     "Notification",

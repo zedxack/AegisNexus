@@ -63,3 +63,45 @@ javobidan), har POST/PUT da `X-CSRF-Token`. Jonli yangilanish: `EventSource('/ap
 invalidatsiyasi (ma'lumot har doim oddiy o'qish API'sidan qayta olinadi); metrikalar 15 s da so'raladi. Tasdiq/rad/kuzatish
 tugmalari faqat `operator+` ga ko'rsatiladi, kill switch faqat `admin` ga (env `false` bo'lsa — qulflangan, sababi yoziladi);
 server baribir 403/409 bilan tekshiradi. Dev: `make frontend-dev` (Vite `/api` ni `127.0.0.1:8000` ga proksi qiladi, bitta origin).
+
+## Yordamchi (Stage 11a-2, ADR 0011): `/api/v1/assistant`
+Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa olmaydi) → barcha endpoint'lar **404**.
+`experiment_runs` da `running` yozuv bo'lsa → **503** (runner model konteynerlarini to'xtatadi). Yordamchi nomi
+`ASSISTANT_NAME` dan (standart "Sardor"). Model konteynerlari: `make assistant-up` / `make assistant-down`.
+
+| Metod va yo'l | Rol | Tavsif |
+|---|---|---|
+| `POST /assistant/ask` `{question, session_id?}` | viewer+ (CSRF) | SSE oqimi (quyida). Yangi sessiya yoki o'zingizniki. |
+| `GET /assistant/sessions/{id}` | egasi yoki admin | Xabarlar (qadamlar, iqtiboslar, belgilar, o'lchovlar) va takliflar. |
+| `POST /assistant/feedback` `{message_id, rating: up\|down, correction?}` | viewer+ (CSRF) | Faqat o'z javobingizga; qayta yuborish yangilaydi. |
+| `POST /assistant/proposals/{id}/accept` | operator+ (CSRF) | Responder'ning o'sha yo'li: mos yonib turgan alert + `_skip_reason` + `_create_action`; L3 → `pending_approval`, tasdiq faqat `/actions/{id}/approve` (ya'ni `decide()`). Javob: `outcome` (`created` / `already_exists` / skip sababi), `action_id`, `action_status`, `risk_level`. |
+| `POST /assistant/proposals/{id}/reject` | operator+ (CSRF) | |
+
+**SSE hodisalari** (`text/event-stream`): `status` (`{state: queued|started, label}`), `step` (`{n, tool, label, args,
+duplicate}` — masalan `label: "alertlar o'qilyapti"`), `token` (`{text}` — javob matni generatsiya paytida), oxirida `done`
+(`{message_id, session_id, status: ok|refused|timeout|error, answer, citations[], flags[], insufficient_data, hypotheses?,
+missing_data?, steps[], metrics{ttft_s, first_step_s, total_s, queue_wait_s, model_steps, tool_calls, tool_tokens},
+proposals[]}`). `flags`: `unknown_citation`, `unverified_number` ("tekshirilmagan son"), `truncated`, `prompt_leak`,
+`llm_unavailable`, `queue_timeout`, `aborted`, `invalid_step`, `invalid_final`, `internal_error`. Iqtibos sifatida faqat
+**shu savolda** qaytgan bloklar (`dN`) qabul qilinadi; sana/vaqt butun birlik sifatida tekshiriladi (`06:08:05` dan 6, 8,
+5 sonlari "ma'lum" bo'lib qolmaydi).
+
+**Cheklovlar**: foydalanuvchiga bir vaqtda 1 savol (aks holda 429), 10 savol / 10 daqiqa (429), global navbat 1 (model
+band bo'lsa `queued` hodisasi, 120 s dan keyin `queue_timeout`). Butun savolga 180 s; tool natijalari jami ≤ 600 token.
+
+**Audit** (`audit_logs`): `assistant.ask`, har qadam `assistant.step` (tool, argumentlar, natija, blok, token), `assistant.answer`,
+`assistant.feedback`, `assistant.proposal.created|accepted|rejected|expired`. `assistant.answer` javob matnining
+`answer_sha256` xeshini saqlaydi. Taklif 30 daqiqadan keyin `expired` bo'ladi (har savol va sessiyani o'qishdan oldin
+tekshiriladi); taklif o'zi tayangan bloklarni `citations` da saqlaydi.
+
+**CLI**: `python -m app.cli assistant ask "SAVOL" [--as USER] [--session ID] [--json]`, `assistant proposals list
+[--status S]`, `assistant proposals accept|reject ID [--as USER]`, `assistant warmup`, `assistant db-role` (parolni
+`ASSISTANT_DB_PASSWORD` dan rolga qayta qo'llaydi; SQL'ga faqat SCRAM-SHA-256 verifikatori yoziladi, parolning o'zi
+hech qachon — migratsiya ham shunday; parol berilmasa mavjud rol o'zgartirilmaydi). Indeks: `python -m app.assistant index`. `--as`siz CLI host operatori
+(`cli`, admin) sifatida ishlaydi.
+
+**Sozlamalar (env)**: `ASSISTANT_ENABLED` (false), `ASSISTANT_NAME` (Sardor), `ASSISTANT_DB_PASSWORD` (majburiy; o'qish
+uchun `aegis_assistant` roli), `ASSISTANT_LLM_URL` / `ASSISTANT_EMBED_URL` (compose ichidagi nomlar),
+`ASSISTANT_TIMEOUT_SECONDS` (180), `ASSISTANT_QUEUE_WAIT_SECONDS` (120), `ASSISTANT_RATE_LIMIT_COUNT` (10) /
+`_WINDOW_SECONDS` (600), `ASSISTANT_PROPOSAL_TTL_SECONDS` (1800), `ASSISTANT_TOOL_TOKEN_BUDGET` (600),
+`ASSISTANT_MAX_STEPS` (4).

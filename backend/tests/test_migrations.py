@@ -20,6 +20,11 @@ EXPECTED_TABLES = {
     "experiment_runs",
     "fault_injections",
     "detector_state",
+    "assistant_sessions",
+    "assistant_messages",
+    "assistant_proposals",
+    "assistant_feedback",
+    "incident_embeddings",
 }
 
 
@@ -41,6 +46,9 @@ async def test_upgrade_downgrade_upgrade_round_trip(engine: AsyncEngine) -> None
 
     await asyncio.to_thread(command.downgrade, cfg, "base")
     assert not (EXPECTED_TABLES & await _tables(engine))
+    async with engine.connect() as conn:
+        # the role is cluster-wide (shared with the dev database): downgrade keeps it
+        assert await conn.scalar(text("SELECT 1 FROM pg_roles WHERE rolname = 'aegis_assistant'"))
 
     await asyncio.to_thread(command.upgrade, cfg, "head")
     assert EXPECTED_TABLES <= await _tables(engine)

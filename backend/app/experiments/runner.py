@@ -54,6 +54,9 @@ class Environment(Protocol):
 class DockerEnvironment:
     """The real Docker testbed (`make testbed-up`, `make up`)."""
 
+    def __init__(self) -> None:
+        self.assistant_stopped: list[str] = []
+
     async def preflight(self, plan: Plan, mode: str) -> dict[str, Any]:
         missing = [
             n
@@ -64,6 +67,8 @@ class DockerEnvironment:
         if missing:
             raise RunnerError(f"containers not running: {missing} (make up / make testbed-up)")
         generated = generate_eval_playbooks()
+        # ADR 0011: no LLM on the CPU while MTTD/MTTR are measured; restored in finish().
+        self.assistant_stopped = await infra.stop_assistant()
         await infra.configure_responder(mode)
         for c in ("aegisnexus-responder-1", "aegisnexus-analyzer-1"):
             if await infra.container_env_value(c, "TELEGRAM_BOT_TOKEN"):
@@ -72,7 +77,8 @@ class DockerEnvironment:
         want = "true" if mode == "full" else "false"
         if kill != want:
             raise RunnerError(f"responder AUTOREMEDIATION_ENABLED={kill}, expected {want}")
-        return {"responder_autoremediation_enabled": kill, "eval_playbooks_sha256": generated}
+        return {"responder_autoremediation_enabled": kill, "eval_playbooks_sha256": generated,
+                "assistant_stopped": self.assistant_stopped}  # fmt: skip
 
     async def set_profile(self, profile: str) -> None:
         await infra.set_load_profile(profile)
@@ -85,6 +91,8 @@ class DockerEnvironment:
 
     async def finish(self) -> None:
         await infra.restore_responder_defaults()
+        await infra.restore_assistant(self.assistant_stopped)
+        self.assistant_stopped = []
 
 
 def generate_eval_playbooks() -> dict[str, str]:

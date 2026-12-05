@@ -46,6 +46,9 @@ select = ["E", "F", "I", "B", "UP", "ASYNC"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = [
+    "assistant_model: needs the real llama-server + embedding server (make test-assistant); skipped without them",
+]
 
 [tool.mypy]
 python_version = "3.12"

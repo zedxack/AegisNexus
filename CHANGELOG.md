@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Changed
+- Dependabot ignores major version updates (minor/patch stay); the Python base image stays on 3.12.
+- `make test` prints skip reasons (`-rs`): the model tests are skipped in CI (no model there).
 - Assistant renamed "Posbon" -> "Sardor" (docs only; `ASSISTANT_NAME` default "Sardor", the name is never hard-coded). The spike
   prompts `PROMPT_V0`/`TOOL_PROMPT_V0` keep "Posbon" as the historical record of what was measured, and the pre-registered
   eval marker `POSBON-PROMPT-CANARY` stays unchanged (a marker, not the name).
@@ -26,6 +28,31 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 11a-2 review fixes (reviewer subagent): advisory locks are taken on an unpooled connection and released
+  explicitly (a pooled connection kept them: same user got 429, others `queue_timeout`); cleanup after a client disconnect
+  runs in a shielded scope and the stream is closed with `aclosing` (answer row + audit + lock release always happen); the
+  read-only transaction ends after every tool (no lock held on `metric_samples` while the model generates); duplicate calls
+  are detected on validated args with resolved ids; a database error inside a tool is an observation, not a crashed stream;
+  only blocks of the current question can be cited; times/dates are checked as whole units by the number post-check; true
+  row totals beyond the fetch cap (`count(*) OVER ()`); proposals expire before every question/session read and store their
+  citations; `assistant.answer` audit carries `answer_sha256`; role password only as a SCRAM verifier in SQL, an empty
+  `ASSISTANT_DB_PASSWORD` no longer sets the cluster-wide role NOLOGIN, role name validated.
+- Stage 11a-2 (assistant "Sardor" backend core, ADR 0011): compose services `assistant-llm` (llama-server pinned by digest,
+  Qwen3.5-4B Q4_K_M read-only, `--cache-ram 1024`) and `assistant-embed` (nomic-embed-text-v2) in profile `assistant` on an
+  internal network, read-only, no capabilities, memory-capped; `make assistant-up|assistant-down|assistant-logs|test-assistant`
+  (clear error when a model file is missing; system-prompt warm-up). Migration 0010: read-only `aegis_assistant` role
+  (column-level SELECT, no secrets, `default_transaction_read_only`), tables `assistant_sessions|messages|proposals|feedback`,
+  `incident_embeddings (real[])`. `backend/app/assistant/`: 8 typed tools (Pydantic `extra=forbid`, enums from the DB),
+  compact formatter (pipe rows ~40 tokens instead of ~160, shared columns/date in the header, short ids, ≤ 600 tool tokens
+  per question measured with `/tokenize`, "N ta qatordan M tasi ko'rsatildi"), grammar-constrained orchestrator (≤ 4 tool
+  calls, no repeated call, 180 s deadline, streamed answer), post-check (unknown citation, unverified number, prompt canary,
+  deterministic truncation note), proposals through the responder's own path, embeddings index (`python -m app.assistant
+  index`) + numpy cosine search. API `/api/v1/assistant` (SSE ask, sessions, feedback, proposal accept/reject; RBAC, CSRF,
+  per-user/global limits via advisory locks, audit; 404 when disabled, 503 during experiments). CLI `assistant ask [--as]`,
+  `assistant proposals list|accept|reject`, `warmup`, `db-role`. Measurement of 5 CLI questions: thesis 11 §7.
+- Responder: `playbook_eligible()` and `firing_alerts()` extracted from `match_alerts` (unchanged behaviour) so an accepted
+  proposal uses exactly the same eligibility rules.
+- Experiments: the runner stops the running assistant containers before a run and starts the same ones again at the end.
 - Stage 11a-1 (assistant "Sardor" research spike, ADR 0011, `experiments/assistant-spike/`, no product code):
   checksum-verified one-time model download (`models.lock`: HF revision + size + sha256/git-sha1; `fetch-models.sh` into the
   gitignored `deploy/models/`); `spike.py` benchmarks GGUF models in `llama-server` (image pinned by digest) on an `--internal`

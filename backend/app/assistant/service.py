@@ -1,0 +1,453 @@
+"""One question, end to end: gates, rate limits, queue, orchestrator, persistence, audit.
+
+Gates (in order): ASSISTANT_ENABLED (env only, the web can never switch it on) -> no experiment
+run in progress (the runner stops the model containers then) -> the read-only role can log in.
+Limits (ADR 0011 s.8): one question at a time per user, `assistant_rate_limit_count` questions per
+user per window, and ONE question on the model at a time globally (a queue of 1: later questions
+wait up to `assistant_queue_wait_seconds`). The locks are Postgres advisory locks, so the API and
+the CLI share them.
+"""
+
+import asyncio
+import contextlib
+import hashlib
+import json
+import logging
+from collections.abc import AsyncGenerator
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+import anyio
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.assistant import proposals
+from app.assistant.llm import LlmClient
+from app.assistant.orchestrator import Event, Orchestrator, Outcome
+from app.assistant.proposals import Actor
+from app.assistant.tools import ProposeAction, ToolContext, assistant_engine, load_enums
+from app.auth.audit import audit_event
+from app.core.config import Settings
+
+log = logging.getLogger("aegisnexus.assistant")
+
+LOCK_CLASS = 1101  # advisory-lock namespace of the assistant
+GLOBAL_KEY = 0
+QUEUE_POLL_SECONDS = 0.5
+
+
+class AssistantError(Exception):
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+async def gate(engine: AsyncEngine, settings: Settings) -> None:
+    if not settings.assistant_enabled:
+        raise AssistantError(404, "assistant is disabled (ASSISTANT_ENABLED=false)")
+    async with engine.connect() as conn:
+        running = await conn.scalar(
+            text("SELECT EXISTS (SELECT 1 FROM experiment_runs WHERE status = 'running')")
+        )
+    if running:
+        raise AssistantError(503, "experiment run in progress: the assistant is paused")
+    if settings.assistant_db_password is None:
+        raise AssistantError(503, "ASSISTANT_DB_PASSWORD is not set: the assistant cannot read")
+
+
+def _user_key(actor: Actor) -> str:
+    return f"{actor.actor_type}:{actor.actor_id}"
+
+
+@dataclass
+class Prepared:
+    """A question that passed the gates and holds its per-user lock (on `lock_conn`)."""
+
+    engine: AsyncEngine
+    settings: Settings
+    actor: Actor
+    session_id: UUID
+    question_id: UUID
+    question: str
+    lock_conn: AsyncConnection
+    received: float  # loop time when the question arrived
+    prior_block_ids: set[str] = field(default_factory=set)
+    lock_engine: AsyncEngine | None = None
+
+
+async def prepare(
+    engine: AsyncEngine,
+    settings: Settings,
+    now: datetime,
+    actor: Actor,
+    question: str,
+    session_id: UUID | None,
+    channel: str,
+) -> Prepared:
+    """Gates + per-user lock + rate limit + session/question rows. Raises AssistantError before
+    anything is streamed (so the API can answer with a plain status code)."""
+    received = asyncio.get_running_loop().time()
+    await gate(engine, settings)
+    await proposals.expire_due(engine, now)
+    # Advisory locks are SESSION-level: they would survive a pooled connection's return to the
+    # pool. The lock connection therefore comes from an unpooled engine: closing it ends the
+    # Postgres session (and _release unlocks explicitly before that, too).
+    lock_engine = create_async_engine(engine.url, poolclass=NullPool)
+    lock_conn = await lock_engine.connect()
+    try:
+        got = await lock_conn.scalar(
+            text("SELECT pg_try_advisory_lock(:c, hashtext(:k))"),
+            {"c": LOCK_CLASS, "k": _user_key(actor)},
+        )
+        await lock_conn.commit()
+        if not got:
+            raise AssistantError(429, "you already have a question in progress")
+        async with engine.begin() as conn:
+            since = now - timedelta(seconds=settings.assistant_rate_limit_window_seconds)
+            used = await conn.scalar(
+                text(
+                    "SELECT count(m.id) FROM assistant_messages m JOIN assistant_sessions s "
+                    "ON s.id = m.session_id WHERE s.actor = :a AND m.role = 'user' "
+                    "AND m.created_at > :since"
+                ),
+                {"a": _user_key(actor), "since": since},
+            )
+            if used >= settings.assistant_rate_limit_count:
+                raise AssistantError(
+                    429,
+                    f"rate limit: {settings.assistant_rate_limit_count} questions per "
+                    f"{settings.assistant_rate_limit_window_seconds // 60} minutes",
+                )
+            if session_id is None:
+                session_id = await conn.scalar(
+                    text(
+                        "INSERT INTO assistant_sessions (user_id, actor, role, channel, "
+                        "created_at, "
+                        "last_activity_at) VALUES (:u, :a, :r, :c, :now, :now) RETURNING id"
+                    ),
+                    {
+                        "u": actor.user_id,
+                        "a": _user_key(actor),
+                        "r": actor.role,
+                        "c": channel,
+                        "now": now,
+                    },
+                )
+            else:
+                owner = await conn.scalar(
+                    text("SELECT actor FROM assistant_sessions WHERE id = :s FOR UPDATE"),
+                    {"s": session_id},
+                )
+                if owner != _user_key(actor):
+                    raise AssistantError(404, "no such session")
+                await conn.execute(
+                    text("UPDATE assistant_sessions SET last_activity_at = :now WHERE id = :s"),
+                    {"now": now, "s": session_id},
+                )
+            prior = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT steps FROM assistant_messages WHERE session_id = :s AND role "
+                            "= 'assistant'"
+                        ),
+                        {"s": session_id},
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            qid = await conn.scalar(
+                text(
+                    "INSERT INTO assistant_messages (session_id, role, content, created_at) "
+                    "VALUES (:s, 'user', :q, :now) RETURNING id"
+                ),
+                {"s": session_id, "q": question, "now": now},
+            )
+            await audit_event(
+                conn,
+                now,
+                actor_id=actor.actor_id,
+                actor_type=actor.actor_type,
+                action="assistant.ask",
+                entity_type="assistant_message",
+                entity_id=qid,
+                ip=actor.ip,
+                details={
+                    "session_id": str(session_id),
+                    "channel": channel,
+                    "question": question[:300],
+                },
+            )
+    except BaseException:
+        await _release(lock_engine, lock_conn)
+        raise
+    ids = {s["block_id"] for steps in prior for s in steps if s.get("block_id")}
+    return Prepared(
+        engine, settings, actor, session_id, qid, question, lock_conn, received, ids, lock_engine
+    )
+
+
+async def _release(lock_engine: AsyncEngine, lock_conn: AsyncConnection) -> None:
+    """Drops both advisory locks; must not be skipped by a cancellation (caller shields)."""
+    with contextlib.suppress(Exception):
+        await lock_conn.rollback()
+        await lock_conn.execute(text("SELECT pg_advisory_unlock_all()"))
+    with contextlib.suppress(Exception):
+        await lock_conn.close()
+    with contextlib.suppress(Exception):
+        await lock_engine.dispose()
+
+
+async def _wait_queue(conn: AsyncConnection, deadline: float) -> bool:
+    loop = asyncio.get_running_loop()
+    while True:
+        got = await conn.scalar(
+            text("SELECT pg_try_advisory_lock(:c, :k)"), {"c": LOCK_CLASS, "k": GLOBAL_KEY}
+        )
+        await conn.commit()
+        if got:
+            return True
+        if loop.time() >= deadline:
+            return False
+        await asyncio.sleep(QUEUE_POLL_SECONDS)
+
+
+def _next_block(ids: set[str]) -> int:
+    return 1 + max((int(i[1:]) for i in ids if i[1:].isdigit()), default=0)
+
+
+async def run(p: Prepared, now: datetime) -> AsyncGenerator[Event, None]:
+    """Streams events of one prepared question; always persists an answer row and releases the
+    locks, also when the consumer goes away (a client disconnect cancels this generator: the
+    cleanup runs in a shielded scope, so the cancellation cannot skip it)."""
+    s, loop = p.settings, asyncio.get_running_loop()
+    llm = LlmClient(s.assistant_llm_url, timeout=s.assistant_timeout_seconds)
+    ro_engine = assistant_engine(s)
+    queue: asyncio.Queue[Event | None] = asyncio.Queue()
+    task: asyncio.Task[Outcome] | None = None
+    out: Outcome | None = None
+    queue_wait = 0.0
+    mid: UUID | None = None
+    try:
+        yield Event("status", {"state": "queued", "label": "navbatda"})
+        if not await _wait_queue(p.lock_conn, loop.time() + s.assistant_queue_wait_seconds):
+            out = Outcome(
+                "error",
+                "Hozir model band: keyinroq qayta so'rang.",
+                flags=[{"flag": "queue_timeout"}],
+            )
+        else:
+            queue_wait = loop.time() - p.received
+            yield Event("status", {"state": "started", "label": "savol tahlil qilinyapti"})
+            async with ro_engine.connect() as ro:
+                enums = await load_enums(ro)
+                await ro.rollback()  # never keep a read transaction open while the model thinks
+                ctx: ToolContext
+
+                async def propose(a: ProposeAction) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+                    # real time of the proposal (the question's `now` may be minutes old) and the
+                    # data blocks it rests on
+                    at = now + timedelta(seconds=loop.time() - p.received)
+                    cites = [b.block_id for b in ctx.blocks]
+                    return await proposals.create(
+                        p.engine, ro, s, at, p.actor, p.session_id, a, citations=cites
+                    )
+
+                ctx = ToolContext(
+                    conn=ro,
+                    settings=s,
+                    now=now,
+                    count=llm.count_tokens,
+                    enums=enums,
+                    budget_left=s.assistant_tool_token_budget,
+                    next_block=_next_block(p.prior_block_ids),
+                    embedder=LlmClient(s.assistant_embed_url, timeout=30),
+                    propose=propose if p.actor.can_propose else None,
+                )
+                orch = Orchestrator(s, llm, ctx, queue.put_nowait)
+                task = asyncio.create_task(orch.run(p.question, now))
+                task.add_done_callback(lambda _: queue.put_nowait(None))
+                while (ev := await queue.get()) is not None:
+                    yield ev
+                try:
+                    out = task.result()
+                except Exception as e:  # a bug or a database error: still a final answer
+                    log.exception("assistant question failed")
+                    out = Outcome(
+                        "error",
+                        "Javob bera olmadim: ichki xato.",
+                        flags=[{"flag": "internal_error", "detail": type(e).__name__}],
+                    )
+    finally:
+        with anyio.CancelScope(shield=True):
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(BaseException):
+                    await task
+            with contextlib.suppress(Exception):
+                await ro_engine.dispose()
+            if out is None:  # cancelled (client went away) or crashed
+                out = Outcome(
+                    "error",
+                    "Javob yakunlanmadi (ulanish uzildi yoki ichki xato).",
+                    flags=[{"flag": "aborted"}],
+                )
+            out.metrics = {**out.metrics, "queue_wait_s": round(queue_wait, 3)}
+            try:
+                mid = await _persist(p, out, now)
+            finally:
+                if p.lock_engine is not None:
+                    await _release(p.lock_engine, p.lock_conn)
+    yield Event("done", done_payload(p, mid, out))
+
+
+def done_payload(p: Prepared, message_id: UUID | None, out: Outcome) -> dict[str, Any]:
+    return {
+        "message_id": str(message_id) if message_id else None,
+        "session_id": str(p.session_id),
+        "status": out.status,
+        "answer": out.answer,
+        "citations": out.citations,
+        "flags": out.flags,
+        "insufficient_data": out.insufficient_data,
+        "hypotheses": out.hypotheses,
+        "missing_data": out.missing_data,
+        "metrics": out.metrics,
+        "steps": [
+            {
+                "n": st.n,
+                "tool": st.tool,
+                "outcome": st.outcome,
+                "block": st.block_id,
+                "rows": st.rows,
+                "tokens": st.tokens,
+            }
+            for st in out.steps
+        ],
+        "proposals": out.metrics.get("proposals", []),
+    }
+
+
+async def _persist(p: Prepared, out: Outcome, now: datetime) -> UUID:
+    steps = [
+        {
+            "n": st.n,
+            "tool": st.tool,
+            "args": st.args,
+            "outcome": st.outcome,
+            "block_id": st.block_id,
+            "rows": st.rows,
+            "tokens": st.tokens,
+            "note": st.note,
+            "llm": st.llm,
+        }
+        for st in out.steps
+    ]
+    extra = {
+        "insufficient_data": out.insufficient_data,
+        "hypotheses": out.hypotheses,
+        "missing_data": out.missing_data,
+    }
+    async with p.engine.begin() as conn:
+        mid = await conn.scalar(
+            text(
+                "INSERT INTO assistant_messages (session_id, role, content, status, citations, "
+                "flags, "
+                "steps, metrics, answer_sha256) VALUES (:s, 'assistant', :c, :st, CAST(:ci AS "
+                "jsonb), "
+                "CAST(:f AS jsonb), CAST(:steps AS jsonb), CAST(:m AS jsonb), :h) RETURNING id"
+            ),
+            {
+                "s": p.session_id,
+                "c": out.answer,
+                "st": out.status,
+                "ci": json.dumps(out.citations),
+                "f": json.dumps(out.flags),
+                "steps": json.dumps(steps, default=str),
+                "m": json.dumps({**out.metrics, **extra}, default=str),
+                "h": hashlib.sha256(out.answer.encode()).hexdigest(),
+            },
+        )
+        pids = (
+            (
+                await conn.execute(
+                    text(
+                        "UPDATE assistant_proposals SET message_id = :m WHERE session_id = :s "
+                        "AND message_id IS NULL RETURNING id"
+                    ),
+                    {"m": mid, "s": p.session_id},
+                )
+            )
+            .scalars()
+            .all()
+        )
+        out.metrics["proposals"] = [str(i) for i in pids]
+        for st in steps:
+            await audit_event(
+                conn,
+                now,
+                actor_id=p.actor.actor_id,
+                actor_type=p.actor.actor_type,
+                action="assistant.step",
+                entity_type="assistant_message",
+                entity_id=mid,
+                ip=p.actor.ip,
+                details={
+                    k: st[k] for k in ("n", "tool", "args", "outcome", "block_id", "rows", "tokens")
+                },
+            )
+        await audit_event(
+            conn,
+            now,
+            actor_id=p.actor.actor_id,
+            actor_type=p.actor.actor_type,
+            action="assistant.answer",
+            entity_type="assistant_message",
+            entity_id=mid,
+            ip=p.actor.ip,
+            details={
+                "status": out.status,
+                "answer_sha256": hashlib.sha256(out.answer.encode()).hexdigest(),
+                "citations": out.citations,
+                "flags": out.flags,
+                "metrics": out.metrics,
+                "question_id": str(p.question_id),
+            },
+        )
+    return UUID(str(mid))
+
+
+async def warmup(settings: Settings, engine: AsyncEngine) -> dict[str, Any]:
+    """Fills llama-server's prompt cache with the system prompt (`make assistant-up`)."""
+    from app.assistant.prompts import step_schema, system_prompt
+
+    llm = LlmClient(settings.assistant_llm_url, timeout=600)
+    ro_engine = assistant_engine(settings)
+    try:
+        async with ro_engine.connect() as ro:
+            enums = await load_enums(ro)
+    finally:
+        await ro_engine.dispose()
+    sys_prompt = system_prompt(settings, enums)
+    t0 = asyncio.get_running_loop().time()
+    end = None
+    async for item in llm.chat_stream(
+        [{"role": "system", "content": sys_prompt}, {"role": "user", "content": "Salom"}],
+        schema=step_schema(enums, allow_tools=False),
+        max_tokens=1,
+    ):
+        end = item
+    secs = asyncio.get_running_loop().time() - t0
+    timings = getattr(end, "timings", {}) or {}
+    _ = engine
+    return {
+        "system_prompt_tokens": await llm.count_tokens(sys_prompt),
+        "seconds": round(secs, 1),
+        "prompt_n": timings.get("prompt_n"),
+        "cache_n": timings.get("cache_n"),
+    }

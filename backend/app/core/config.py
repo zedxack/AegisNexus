@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -103,6 +104,39 @@ class Settings(BaseSettings):
     # Built dashboard (Stage 10b). Absent in plain dev/test runs: then only /api/v1 is served.
     static_dir: Path = Path("/app/static")
     experiments_results_dir: Path = _ENV_FILE.parent / "experiments" / "results"
+
+    # Assistant (ADR 0011). OFF by default; the name is configuration, never hard-coded.
+    assistant_enabled: bool = False
+    assistant_name: str = "Sardor"
+    assistant_llm_url: str = "http://assistant-llm:8080"
+    assistant_embed_url: str = "http://assistant-embed:8080"
+    # Read-only Postgres role for the tools (migration 0010); password from the env only.
+    assistant_db_user: str = "aegis_assistant"
+    assistant_db_password: SecretStr | None = None
+    assistant_max_steps: int = 4
+    assistant_tool_token_budget: int = 600  # all tool results of ONE question together (ADR s.4)
+    assistant_row_token_target: int = 45  # one compact alert/incident row
+    assistant_timeout_seconds: float = 180  # whole question -> final answer loop
+    assistant_queue_wait_seconds: float = 120  # global queue of 1: longest wait for the model
+    assistant_rate_limit_count: int = 10  # questions per user per window
+    assistant_rate_limit_window_seconds: int = 600
+    assistant_proposal_ttl_seconds: int = 1800
+    assistant_answer_max_tokens: int = 400
+    assistant_step_max_tokens: int = 200
+
+    @field_validator("assistant_db_password", mode="before")
+    @classmethod
+    def _blank_assistant_password_is_unset(cls, v: object) -> object:
+        if isinstance(v, str) and v.strip() and not (v.isascii() and v.isprintable()):
+            raise ValueError("ASSISTANT_DB_PASSWORD must be printable ASCII")
+        return None if isinstance(v, str) and not v.strip() else v
+
+    @field_validator("assistant_db_user")
+    @classmethod
+    def _role_name(cls, v: str) -> str:
+        if not re.match(r"^[a-z_][a-z0-9_]{0,62}$", v):
+            raise ValueError("ASSISTANT_DB_USER must be a plain lowercase identifier")
+        return v
 
     postgres_host: str = "localhost"
     postgres_port: int = 5432

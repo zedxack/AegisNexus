@@ -9,6 +9,7 @@ NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cac
 
 .PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report
 .PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e
+.PHONY: assistant-up assistant-down assistant-logs test-assistant
 
 up: deploy/.env
 	$(COMPOSE) up -d --build
@@ -22,7 +23,7 @@ logs:
 # Tests use the real compose Postgres (separate aegisnexus_test DB); the agent integration
 # test also needs the running backend. Both require `make up` first.
 test:
-	$(UV) pytest -v --cov=app --cov-report=term --cov-report=xml
+	$(UV) pytest -v -rs --cov=app --cov-report=term --cov-report=xml
 	$(UV_AGENT) pytest -v --cov=aegis_agent --cov-report=term --cov-report=xml
 	$(MAKE) frontend-test
 
@@ -129,3 +130,35 @@ frontend-audit: frontend/node_modules
 # Real-stack browser test + screenshots (needs make up + make testbed-up; ~15-25 min).
 frontend-e2e: frontend/node_modules
 	./scripts/e2e-frontend.sh
+
+# Assistant (Stage 11, ADR 0011). Model containers live in compose profile "assistant": `make up`
+# never starts them. Models are fetched once, checksum-verified (experiments/assistant-spike).
+ASSISTANT_MODELS = deploy/models/qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf deploy/models/nomic-embed-v2/nomic-embed-text-v2-moe-q8_0.gguf
+ASSISTANT_COMPOSE = $(COMPOSE) --profile assistant
+
+assistant-up:
+	@for f in $(ASSISTANT_MODELS); do \
+	  if [ ! -f "$$f" ]; then \
+	    echo "assistant: model file missing: $$f" >&2; \
+	    echo "  fetch it once (internet, checksum-verified): experiments/assistant-spike/fetch-models.sh $$(basename $$(dirname $$f))" >&2; \
+	    exit 1; \
+	  fi; \
+	done
+	$(ASSISTANT_COMPOSE) up -d --wait assistant-llm assistant-embed
+	$(COMPOSE) exec -T backend python -m app.cli assistant warmup
+
+# `stop` keeps the containers (nothing is deleted); `make assistant-up` starts them again.
+assistant-down:
+	$(ASSISTANT_COMPOSE) stop assistant-llm assistant-embed
+
+assistant-logs:
+	$(ASSISTANT_COMPOSE) logs -f --tail=100 assistant-llm assistant-embed
+
+# Model integration tests (real llama-server, 5 questions). Needs `make up` + `make assistant-up`.
+# The host reaches the internal-network containers by their bridge IP. Without a model (CI) these
+# tests are skipped with the reason printed (-rs).
+ASSISTANT_IP = docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'
+test-assistant:
+	ASSISTANT_LLM_URL=http://$$($(ASSISTANT_IP) aegisnexus-assistant-llm-1):8080 \
+	ASSISTANT_EMBED_URL=http://$$($(ASSISTANT_IP) aegisnexus-assistant-embed-1):8080 \
+	$(UV) pytest -v -m assistant_model -rs
