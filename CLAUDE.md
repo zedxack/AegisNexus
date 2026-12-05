@@ -13,6 +13,7 @@ incident response for enterprise IT infrastructure.
 7. modules/security (Suricata etc.) — OPTIONAL, disabled by default, out of scope.
 
 Roadmap: docs/roadmap.md (Stages 0–12). Stage 9 merged (v0.9.0). Current: Stage 10 (10a auth + dashboard API, 10b React dashboard in `frontend/`, 10c V2 operator-desk re-skin: ADR 0010, docs/api.md, docs/thesis/10). Visual spec: docs/design/v2/Desk*.dc.html (V2 operator desk, 10c; V1 docs/design/*.dc.html kept for history).
+Stage 11 (assistant "Posbon"): 11a-1 spike done — ADR 0011 (proposed), pre-registered eval `docs/assistant/eval/` (test split: never tune prompts on it), spike `experiments/assistant-spike/` (models in gitignored `deploy/models/`, fetched only via `fetch-models.sh` + `models.lock`).
 
 ## Fixed tech decisions (do not change without asking the user)
 - Python 3.12 (Docker + `uv`; never system Python 3.14)

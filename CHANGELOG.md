@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Fixed
+- Frontend: the opened guard cover no longer shows an empty dark label pill (the label `span` is hidden while the cover is open).
 - Tests: `test_poller_end_to_end_with_getupdates_long_polling` cancelled the poller as soon as the action was `running`, which
   could be before the poller's confirming `getUpdates(offset=2)`; it failed once in a full run (0/8 in isolation). It now waits
   for both effects.
@@ -20,6 +21,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 11a-1 (assistant "Posbon" research spike, ADR 0011 *proposed*, `experiments/assistant-spike/`, no product code):
+  checksum-verified one-time model download (`models.lock`: HF revision + size + sha256/git-sha1; `fetch-models.sh` into the
+  gitignored `deploy/models/`); `spike.py` benchmarks GGUF models in `llama-server` (image pinned by digest) on an `--internal`
+  Docker network (no internet, verified), read-only rootfs, `--cap-drop ALL`, memory cap, no mmap: load time, RSS, TTFT,
+  prompt/generation tok/s and a 20-item Uzbek mini-set frozen before the first run (ops Q&A from a DB snapshot, JSON tool
+  calls with `json_schema`-constrained decoding and without, refusal, prompt injection in log lines). Mini-set: Qwen3.5-4B
+  (Apache-2.0) 19/20, NeuronAI-4B (CC-BY-NC-4.0, benchmark only) 14/20, Llama-3.1-8B-Instruct-Uz (Llama 3.1 licence) 13/20;
+  constrained JSON valid 60/60. NeuronAI-Uzbek (Apache-2.0) could not be converted faithfully (custom tokenizer: 8/29 texts
+  tokenised identically), so NeuronAI-4B was benchmarked instead after a 212/212 tokenizer-fidelity check (`tokfid.py`,
+  client-side normaliser). `retrieval.py`: similar-incident search on the dev split, nomic-embed-text-v2 vs structured
+  Jaccard. Pre-registered evaluation `docs/assistant/eval/` (175 Uzbek items, truth as read-only SQL at eval time, labels
+  from Stage 7 injected faults ∩ alert evidence, thresholds, hard gates, 30-item human subset), committed before any prompt
+  tuning. Thesis notes `docs/thesis/11-assistant-spike.md`.
 - Stage 10c (V2 "operator desk" re-skin, ADR 0010 s.10.2, spec `docs/design/v2/Desk*.dc.html`): skeuomorphic materials in CSS
   gradients only (linen, stitched leather sidebar, brushed steel with screws, brass keys, paper, sticky notes, Dymo labels, rubber
   stamps, LCD, CRT oscilloscope, greenbar printout, cork board, lined ledger, graph-paper notebook); fonts via `@fontsource`
