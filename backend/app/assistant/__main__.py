@@ -1,0 +1,39 @@
+"""`python -m app.assistant index`: embed incidents for find_similar_incidents (ADR 0011 s.6).
+
+Only new or changed incidents are embedded (text_sha256). Uses the application role (the
+assistant's own role is read-only) and the assistant-embed container."""
+
+import argparse
+import asyncio
+import sys
+import time
+
+from app.assistant.llm import LlmClient, LlmUnavailable
+from app.assistant.retrieval import EMBED_MODEL, index_incidents
+from app.core.config import get_settings
+from app.db.session import dispose_engine, get_engine
+
+
+async def _index() -> int:
+    s = get_settings()
+    t0 = time.monotonic()
+    try:
+        done, same = await index_incidents(get_engine(), LlmClient(s.assistant_embed_url))
+    except LlmUnavailable as e:
+        print(f"embedding service unavailable ({s.assistant_embed_url}): {e}", file=sys.stderr)
+        return 1
+    finally:
+        await dispose_engine()
+    print(f"{EMBED_MODEL}: embedded {done}, unchanged {same}, {time.monotonic() - t0:.1f} s")
+    return 0
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="python -m app.assistant")
+    p.add_argument("command", choices=["index"])
+    p.parse_args()
+    sys.exit(asyncio.run(_index()))
+
+
+if __name__ == "__main__":
+    main()

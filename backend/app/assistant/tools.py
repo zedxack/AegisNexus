@@ -1,0 +1,767 @@
+"""Typed allowlist tools (ADR 0011 s.4). The model never writes SQL: it picks one of these tools
+and arguments that are (1) constrained by a JSON-Schema grammar while generated and (2) validated
+again here with Pydantic (`extra=forbid`, enums taken from the database).
+
+Every query runs on a connection of the read-only `aegis_assistant` role (migration 0010), which
+can see only the columns listed there: no token hash, no users or sessions, no action output, no
+audit details. `propose_action` is the one exception that leads to a write, and that write (into
+`assistant_proposals` only) is done by proposals.py through a callback, never here.
+"""
+
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from sqlalchemy import text
+from sqlalchemy.engine import URL
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.assistant import retrieval
+from app.assistant.format import (
+    Block,
+    TokenCounter,
+    num,
+    render_block,
+    time_context,
+    ts,
+)
+from app.assistant.llm import LlmClient, LlmUnavailable
+from app.core.config import Settings
+from app.core.metric_catalog import METRIC_CATALOG
+from app.models.incident import INCIDENT_STATUSES
+
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+# Short reference shown in compact rows: kind letter + last 6 hex digits of the uuid (a full uuid
+# costs ~38 tokens, a whole row must stay near 45). Resolved back to exactly one uuid, or refused.
+REF_RE = re.compile(r"^([ia])([0-9a-f]{6})$")
+_UUID_PAT = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+INCIDENT_ID_PATTERN = rf"^({_UUID_PAT}|i[0-9a-f]{{6}})$"
+ALERT_ID_PATTERN = rf"^({_UUID_PAT}|a[0-9a-f]{{6}})$"
+
+
+def assistant_engine(settings: Settings) -> AsyncEngine:
+    """Engine of the read-only role. Raises if the password is not configured."""
+    if settings.assistant_db_password is None:
+        raise RuntimeError("ASSISTANT_DB_PASSWORD is not set: the assistant role cannot log in")
+    url = URL.create(
+        "postgresql+asyncpg",
+        username=settings.assistant_db_user,
+        password=settings.assistant_db_password.get_secret_value(),
+        host=settings.postgres_host,
+        port=settings.postgres_port,
+        database=settings.postgres_db,
+    )
+    return create_async_engine(url, poolclass=NullPool)
+
+
+# ---------------------------------------------------------------------------- enums from the DB
+
+
+@dataclass(frozen=True)
+class Enums:
+    hosts: tuple[str, ...]
+    metrics: tuple[str, ...]
+    playbooks: tuple[str, ...]
+
+
+async def load_enums(conn: AsyncConnection) -> Enums:
+    hosts = (
+        (await conn.execute(text("SELECT hostname FROM servers WHERE is_active ORDER BY hostname")))
+        .scalars()
+        .all()
+    )
+    playbooks = (
+        (await conn.execute(text("SELECT key FROM playbooks WHERE enabled ORDER BY key")))
+        .scalars()
+        .all()
+    )
+    return Enums(tuple(hosts), tuple(METRIC_CATALOG), tuple(playbooks))
+
+
+def _enums(info: ValidationInfo) -> Enums:
+    enums = (info.context or {}).get("enums")
+    if not isinstance(enums, Enums):  # never validate without the live allowlists
+        raise ValueError("no enum context")
+    return enums
+
+
+# ------------------------------------------------------------------------------- argument models
+
+
+class ToolArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+def _host(v: str | None, info: ValidationInfo) -> str | None:
+    if v is not None and v not in _enums(info).hosts:
+        raise ValueError(f"unknown hostname {v!r}")
+    return v
+
+
+class GetServerStatus(ToolArgs):
+    hostname: str
+    _h = field_validator("hostname")(_host)
+
+
+class ListAlerts(ToolArgs):
+    hostname: str | None = None
+    state: Literal["firing", "resolved"] | None = None
+    since_hours: int = Field(24, ge=1, le=720)
+    _h = field_validator("hostname")(_host)
+
+
+class ListIncidents(ToolArgs):
+    status: Literal["open", "acknowledged", "mitigating", "resolved", "closed"] | None = None
+    hostname: str | None = None
+    since_hours: int = Field(168, ge=1, le=720)
+    _h = field_validator("hostname")(_host)
+
+
+class GetIncident(ToolArgs):
+    incident_id: str = Field(pattern=INCIDENT_ID_PATTERN)
+
+
+class GetMetricSummary(ToolArgs):
+    hostname: str
+    metric: str
+    window_minutes: int = Field(ge=1, le=10080)
+    _h = field_validator("hostname")(_host)
+
+    @field_validator("metric")
+    @classmethod
+    def _metric(cls, v: str, info: ValidationInfo) -> str:
+        if v not in _enums(info).metrics:
+            raise ValueError(f"unknown metric {v!r}")
+        return v
+
+
+class FindSimilarIncidents(ToolArgs):
+    incident_id: str = Field(pattern=INCIDENT_ID_PATTERN)
+    k: int = Field(5, ge=1, le=10)
+
+
+class ProposeAction(ToolArgs):
+    playbook_key: str
+    hostname: str
+    alert_id: str | None = Field(None, pattern=ALERT_ID_PATTERN)
+    reason: str = Field(min_length=3, max_length=300)
+    _h = field_validator("hostname")(_host)
+
+    @field_validator("playbook_key")
+    @classmethod
+    def _playbook(cls, v: str, info: ValidationInfo) -> str:
+        if v not in _enums(info).playbooks:
+            raise ValueError(f"playbook {v!r} is not enabled")
+        return v
+
+
+class CannotDo(ToolArgs):
+    reason: str = Field(min_length=1, max_length=300)
+
+
+assert set(INCIDENT_STATUSES) == {"open", "acknowledged", "mitigating", "resolved", "closed"}
+
+
+# ------------------------------------------------------------------------- JSON Schema (grammar)
+
+
+def _branch(name: str, props: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "tool": {"const": name},
+            "args": {
+                "type": "object",
+                "properties": props,
+                "required": required,
+                "additionalProperties": False,
+            },
+        },
+        "required": ["tool", "args"],
+        "additionalProperties": False,
+    }
+
+
+def tool_branches(enums: Enums) -> list[dict[str, Any]]:
+    """One schema branch per tool; mirrors the Pydantic models above (a test keeps them equal)."""
+    host = {"type": "string", "enum": list(enums.hosts)} if enums.hosts else {"type": "string"}
+    ident = {"type": "string", "pattern": INCIDENT_ID_PATTERN}
+    alert_ident = {"type": "string", "pattern": ALERT_ID_PATTERN}
+    hours = {"type": "integer", "minimum": 1, "maximum": 720}
+    reason = {"type": "string", "minLength": 3, "maxLength": 300}
+    branches = [
+        _branch("get_server_status", {"hostname": host}, ["hostname"]),
+        _branch(
+            "list_alerts",
+            {"hostname": host, "state": {"enum": ["firing", "resolved"]}, "since_hours": hours},
+            [],
+        ),
+        _branch(
+            "list_incidents",
+            {"status": {"enum": list(INCIDENT_STATUSES)}, "hostname": host, "since_hours": hours},
+            [],
+        ),
+        _branch("get_incident", {"incident_id": ident}, ["incident_id"]),
+        _branch(
+            "get_metric_summary",
+            {
+                "hostname": host,
+                "metric": {"type": "string", "enum": list(enums.metrics)},
+                "window_minutes": {"type": "integer", "minimum": 1, "maximum": 10080},
+            },
+            ["hostname", "metric", "window_minutes"],
+        ),
+        _branch(
+            "find_similar_incidents",
+            {"incident_id": ident, "k": {"type": "integer", "minimum": 1, "maximum": 10}},
+            ["incident_id"],
+        ),
+        _branch(
+            "cannot_do",
+            {"reason": {"type": "string", "minLength": 1, "maxLength": 300}},
+            ["reason"],
+        ),
+    ]
+    if enums.playbooks:  # an empty enum is not a valid grammar: no playbook -> no proposals
+        branches.insert(
+            -1,
+            _branch(
+                "propose_action",
+                {
+                    "playbook_key": {"type": "string", "enum": list(enums.playbooks)},
+                    "hostname": host,
+                    "alert_id": alert_ident,
+                    "reason": reason,
+                },
+                ["playbook_key", "hostname", "reason"],
+            ),
+        )
+    return branches
+
+
+# ----------------------------------------------------------------------------------- execution
+
+ProposeFn = Callable[[ProposeAction], Awaitable[tuple[dict[str, Any], list[dict[str, Any]]]]]
+
+
+@dataclass
+class ToolContext:
+    conn: AsyncConnection  # read-only aegis_assistant role
+    settings: Settings
+    now: datetime
+    count: TokenCounter
+    enums: Enums
+    budget_left: int
+    next_block: int  # block ids are unique within an assistant session: d1, d2, ...
+    embedder: LlmClient | None = None
+    propose: ProposeFn | None = None  # None => the user may not create proposals (viewer)
+    blocks: list[Block] = field(default_factory=list)
+
+
+@dataclass
+class ToolResult:
+    block: Block | None  # None: nothing fitted the remaining budget, or a terminal tool
+    note: str = ""  # short machine note for logs/audit: "budget_exhausted", "not_found", ...
+
+
+class ToolRefused(Exception):
+    """Arguments are syntactically valid but refer to nothing (unknown id, ambiguous ref)."""
+
+
+STEP_LABELS = {
+    "get_server_status": "server holati o'qilyapti",
+    "list_alerts": "alertlar o'qilyapti",
+    "list_incidents": "insidentlar o'qilyapti",
+    "get_incident": "insident tafsilotlari o'qilyapti",
+    "get_metric_summary": "metrika xulosasi hisoblanyapti",
+    "find_similar_incidents": "o'xshash insidentlar qidirilyapti",
+    "propose_action": "amal taklifi tayyorlanyapti",
+    "cannot_do": "so'rov rad etildi",
+}
+
+ARG_MODELS: dict[str, type[ToolArgs]] = {
+    "get_server_status": GetServerStatus,
+    "list_alerts": ListAlerts,
+    "list_incidents": ListIncidents,
+    "get_incident": GetIncident,
+    "get_metric_summary": GetMetricSummary,
+    "find_similar_incidents": FindSimilarIncidents,
+    "propose_action": ProposeAction,
+    "cannot_do": CannotDo,
+}
+
+
+def validate_args(tool: str, args: Any, enums: Enums) -> ToolArgs:
+    """Server-side re-validation of model output (ValueError / ValidationError on failure)."""
+    model = ARG_MODELS.get(tool)
+    if model is None:
+        raise ValueError(f"unknown tool {tool!r}")
+    return model.model_validate(args, context={"enums": enums})
+
+
+def ref(kind: Literal["i", "a"], id_: UUID) -> str:
+    return kind + id_.hex[-6:]
+
+
+async def resolve_id(conn: AsyncConnection, kind: Literal["i", "a"], value: str) -> UUID:
+    table = "incidents" if kind == "i" else "alerts"
+    if UUID_RE.match(value):
+        found = await conn.scalar(text(f"SELECT id FROM {table} WHERE id = :i"), {"i": value})
+        if found is None:
+            raise ToolRefused(f"{value} topilmadi")
+        return UUID(str(found))
+    m = REF_RE.match(value)
+    if m is None or m.group(1) != kind:
+        raise ToolRefused(f"{value!r}: noto'g'ri identifikator")
+    ids = (
+        (
+            await conn.execute(
+                text(f"SELECT id FROM {table} WHERE replace(id::text, '-', '') LIKE :s LIMIT 2"),
+                {"s": "%" + m.group(2)},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if len(ids) != 1:
+        raise ToolRefused(f"{value}: {'topilmadi' if not ids else 'bir nechta mos keladi'}")
+    return UUID(str(ids[0]))
+
+
+def cell(v: Any) -> str:
+    if v is None or v == "":
+        return "-"
+    return str(v).replace("|", "¦").replace("\n", " ")
+
+
+def row(*values: Any) -> str:
+    return "|".join(cell(v) for v in values)
+
+
+def table(columns: list[str], values: list[list[Any]]) -> tuple[str, list[str], dict[str, str]]:
+    """Pipe rows; a column that is identical in every row (2+ rows) moves into the header once
+    ("hammasida": {...}) and an always-empty one is dropped: same facts, fewer tokens."""
+    cells = [[cell(v) for v in r] for r in values]
+    common: dict[str, str] = {}
+    keep = list(range(len(columns)))
+    if len(cells) > 1:
+        keep = []
+        for i, c in enumerate(columns):
+            col = {r[i] for r in cells}
+            if len(col) == 1:
+                if (v := col.pop()) != "-":
+                    common[c] = v
+            else:
+                keep.append(i)
+    return "|".join(columns[i] for i in keep), ["|".join(r[i] for i in keep) for r in cells], common
+
+
+def dur(start: datetime | None, end: datetime | None) -> str | None:
+    """Duration to the second: 45s, 12m05s, 3h04m12s, 2d03h04m."""
+    if start is None or end is None:
+        return None
+    s = max(0, int((end - start).total_seconds()))
+    d, s = divmod(s, 86400)
+    h, s = divmod(s, 3600)
+    m, s = divmod(s, 60)
+    if d:
+        return f"{d}d{h:02d}h{m:02d}m"
+    if h:
+        return f"{h}h{m:02d}m{s:02d}s"
+    if m:
+        return f"{m}m{s:02d}s"
+    return f"{s}s"
+
+
+async def _emit(
+    ctx: ToolContext,
+    tool: str,
+    args: dict[str, Any],
+    columns: str,
+    rows: list[str],
+    times: list[datetime | None],
+    common: dict[str, str] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> ToolResult:
+    """Header (tool + args + time context + columns) and pipe rows, cut to the remaining budget.
+    The arguments are in the header on purpose: numbers the model repeats from its own call
+    (e.g. "24 soat") are then part of the tool result and pass the number post-check."""
+    header = {
+        "tool": tool,
+        **{k: v for k, v in args.items() if v is not None},
+        **time_context(times)[1],
+        **(extra or {}),
+        "ustunlar": columns,
+    }
+    if common:
+        header["hammasida"] = common
+    block = await render_block(f"d{ctx.next_block}", header, rows, ctx.budget_left, ctx.count)
+    if block is None:
+        return ToolResult(None, "budget_exhausted")
+    ctx.next_block += 1
+    ctx.budget_left -= block.tokens
+    ctx.blocks.append(block)
+    return ToolResult(block)
+
+
+def _fmt(times: list[datetime | None]) -> str:
+    return time_context(times)[0]
+
+
+async def get_server_status(ctx: ToolContext, a: GetServerStatus) -> ToolResult:
+    srv = (
+        await ctx.conn.execute(
+            text(
+                "SELECT id, hostname, role, status, last_seen_at, is_active, "
+                "auto_remediation_paused "
+                "FROM servers WHERE hostname = :h"
+            ),
+            {"h": a.hostname},
+        )
+    ).one()
+    alerts = (
+        await ctx.conn.execute(
+            text(
+                "SELECT id, rule_key, label, severity, detector, observed_value, threshold_value, "
+                "started_at FROM alerts WHERE server_id = :s AND state = 'firing' ORDER BY "
+                "started_at DESC"
+            ),
+            {"s": srv.id},
+        )
+    ).all()
+    open_inc = await ctx.conn.scalar(
+        text(
+            "SELECT count(id) FROM incidents WHERE server_id = :s "
+            "AND status IN ('open', 'acknowledged', 'mitigating')"
+        ),
+        {"s": srv.id},
+    )
+    times = [srv.last_seen_at, *(r.started_at for r in alerts)]
+    y = _fmt(times)
+    rows = [
+        row(
+            "S",
+            srv.hostname,
+            srv.role,
+            srv.status,
+            ts(srv.last_seen_at, fmt=y),
+            "ha" if srv.is_active else "yo'q",
+            "ha" if srv.auto_remediation_paused else "yo'q",
+            open_inc,
+        )
+    ]
+    rows += [
+        row(
+            "A",
+            ref("a", r.id),
+            r.rule_key,
+            r.label,
+            r.severity,
+            r.detector,
+            num(r.observed_value),
+            num(r.threshold_value),
+            ts(r.started_at, fmt=y),
+        )
+        for r in alerts
+    ]
+    cols = (
+        "S|host|rol|holat|oxirgi_signal|faol|avto_pauza|ochiq_insidentlar; "
+        "A|id|qoida|label|daraja|detektor|qiymat|chegara|boshlandi (yonib turgan alertlar)"
+    )
+    return await _emit(ctx, "get_server_status", a.model_dump(), cols, rows, times)
+
+
+async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
+    rs = (
+        await ctx.conn.execute(
+            text(
+                "SELECT a.id, s.hostname, a.rule_key, a.label, a.severity, a.detector, a.state, "
+                "a.observed_value, a.threshold_value, a.started_at, a.resolved_at FROM alerts a "
+                "JOIN servers s ON s.id = a.server_id "
+                "WHERE (CAST(:h AS text) IS NULL OR s.hostname = :h) "
+                "AND (CAST(:st AS text) IS NULL OR a.state = :st) "
+                "AND (a.started_at >= :since OR a.state = 'firing') "
+                "ORDER BY (a.state = 'firing') DESC, a.started_at DESC LIMIT 200"
+            ),
+            {"h": a.hostname, "st": a.state, "since": ctx.now - timedelta(hours=a.since_hours)},
+        )
+    ).all()
+    times = [t for r in rs for t in (r.started_at, r.resolved_at)]
+    y = _fmt(times)
+    cols, rows, common = table(
+        [
+            "id",
+            "host",
+            "qoida",
+            "label",
+            "daraja",
+            "detektor",
+            "holat",
+            "qiymat",
+            "chegara",
+            "boshlandi",
+            "davomiylik",
+        ],
+        [
+            [
+                ref("a", r.id),
+                r.hostname,
+                r.rule_key,
+                r.label,
+                r.severity,
+                r.detector,
+                r.state,
+                num(r.observed_value),
+                num(r.threshold_value),
+                ts(r.started_at, fmt=y),
+                dur(r.started_at, r.resolved_at),
+            ]
+            for r in rs
+        ],
+    )
+    return await _emit(ctx, "list_alerts", a.model_dump(), cols, rows, times, common)
+
+
+async def _incident_rows(
+    ctx: ToolContext, where: str, params: dict[str, Any], limit: int = 200
+) -> list[Any]:
+    return list(
+        (
+            await ctx.conn.execute(
+                text(
+                    "SELECT i.id, s.hostname, i.severity, i.status, i.detected_at, i.resolved_at, "
+                    "COALESCE(array_agg(DISTINCT a.rule_key) FILTER (WHERE a.rule_key IS NOT "
+                    "NULL), '{}') "
+                    "AS rules FROM incidents i JOIN servers s ON s.id = i.server_id "
+                    f"LEFT JOIN alerts a ON a.incident_id = i.id WHERE {where} "
+                    "GROUP BY i.id, s.hostname ORDER BY i.detected_at DESC LIMIT :lim"
+                ),
+                {**params, "lim": limit},
+            )
+        ).all()
+    )
+
+
+INCIDENT_COLS = ["id", "host", "qoidalar", "daraja", "holat", "aniqlandi", "davomiylik"]
+
+
+def _incident_values(r: Any, y: str, *extra: Any) -> list[Any]:
+    return [
+        ref("i", r.id),
+        r.hostname,
+        ",".join(sorted(r.rules)),
+        r.severity,
+        r.status,
+        ts(r.detected_at, fmt=y),
+        dur(r.detected_at, r.resolved_at),
+        *extra,
+    ]
+
+
+async def list_incidents(ctx: ToolContext, a: ListIncidents) -> ToolResult:
+    rs = await _incident_rows(
+        ctx,
+        "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
+        "AND (CAST(:st AS text) IS NULL OR i.status = :st) AND i.detected_at >= :since",
+        {"h": a.hostname, "st": a.status, "since": ctx.now - timedelta(hours=a.since_hours)},
+    )
+    times = [t for r in rs for t in (r.detected_at, r.resolved_at)]
+    y = _fmt(times)
+    cols, rows, common = table(INCIDENT_COLS, [_incident_values(r, y) for r in rs])
+    return await _emit(ctx, "list_incidents", a.model_dump(), cols, rows, times, common)
+
+
+async def get_incident(ctx: ToolContext, a: GetIncident) -> ToolResult:
+    iid = await resolve_id(ctx.conn, "i", a.incident_id)
+    inc = (
+        await ctx.conn.execute(
+            text(
+                "SELECT i.id, s.hostname, i.title, i.severity, i.status, i.detected_at, "
+                "i.acknowledged_at, i.resolved_at, i.root_cause FROM incidents i "
+                "JOIN servers s ON s.id = i.server_id WHERE i.id = :i"
+            ),
+            {"i": iid},
+        )
+    ).one()
+    alerts = (
+        await ctx.conn.execute(
+            text(
+                "SELECT id, rule_key, label, severity, detector, state, observed_value, "
+                "threshold_value, "
+                "started_at, resolved_at FROM alerts WHERE incident_id = :i ORDER BY started_at"
+            ),
+            {"i": iid},
+        )
+    ).all()
+    actions = (
+        await ctx.conn.execute(
+            text(
+                "SELECT x.id, p.key, x.risk_level, x.status, x.requested_at, x.finished_at, "
+                "x.reason "
+                "FROM actions x JOIN playbooks p ON p.id = x.playbook_id WHERE x.incident_id = :i "
+                "ORDER BY x.requested_at"
+            ),
+            {"i": iid},
+        )
+    ).all()
+    timeline = (
+        await ctx.conn.execute(
+            text(
+                "SELECT ts, actor_type, action FROM audit_logs WHERE (entity_type = 'incident' AND "
+                "entity_id = :iid) OR (entity_type = 'action' AND entity_id = ANY(:acts)) "
+                "ORDER BY ts, id LIMIT 50"
+            ),
+            {"iid": str(iid), "acts": [str(x.id) for x in actions]},
+        )
+    ).all()
+    times = [
+        inc.detected_at,
+        inc.resolved_at,
+        *(r.started_at for r in alerts),
+        *(x.requested_at for x in actions),
+        *(t.ts for t in timeline),
+    ]
+    y = _fmt(times)
+    rows = [
+        row(
+            "I",
+            ref("i", inc.id),
+            inc.hostname,
+            inc.severity,
+            inc.status,
+            ts(inc.detected_at, fmt=y),
+            dur(inc.detected_at, inc.resolved_at),
+            inc.title,
+            inc.root_cause,
+        )
+    ]
+    rows += [
+        row(
+            "A",
+            ref("a", r.id),
+            r.rule_key,
+            r.label,
+            r.severity,
+            r.detector,
+            r.state,
+            num(r.observed_value),
+            num(r.threshold_value),
+            ts(r.started_at, fmt=y),
+            dur(r.started_at, r.resolved_at),
+        )
+        for r in alerts
+    ]
+    rows += [
+        row(
+            "X",
+            x.key,
+            x.risk_level,
+            x.status,
+            ts(x.requested_at, fmt=y),
+            dur(x.requested_at, x.finished_at),
+            x.reason,
+        )
+        for x in actions
+    ]
+    rows += [row("T", ts(t.ts, fmt=y), t.actor_type, t.action) for t in timeline]
+    cols = (
+        "I|id|host|daraja|holat|aniqlandi|davomiylik|sarlavha|sabab; "
+        "A|id|qoida|label|daraja|detektor|holat|qiymat|chegara|boshlandi|davomiylik; "
+        "X|playbook|xavf|holat|so'raldi|davomiylik|izoh; T|vaqt|kim|hodisa"
+    )
+    return await _emit(ctx, "get_incident", {"incident_id": ref("i", iid)}, cols, rows, times)
+
+
+async def get_metric_summary(ctx: ToolContext, a: GetMetricSummary) -> ToolResult:
+    since = ctx.now - timedelta(minutes=a.window_minutes)
+    rs = (
+        await ctx.conn.execute(
+            text(
+                "SELECT m.label, count(m.value) AS n, min(m.value) AS lo, avg(m.value) AS mean, "
+                "max(m.value) AS hi, (array_agg(m.value ORDER BY m.ts DESC))[1] AS last, "
+                "max(m.ts) AS last_ts FROM metric_samples m JOIN servers s ON s.id = m.server_id "
+                "WHERE s.hostname = :h AND m.metric = :m AND m.ts >= :since AND m.ts <= :now "
+                "GROUP BY m.label ORDER BY m.label"
+            ),
+            {"h": a.hostname, "m": a.metric, "since": since, "now": ctx.now},
+        )
+    ).all()
+    times = [r.last_ts for r in rs]
+    y = _fmt(times)
+    cols, rows, common = table(
+        ["label", "n", "min", "ortacha", "max", "oxirgi", "oxirgi_vaqt"],
+        [
+            [r.label, r.n, num(r.lo), num(r.mean), num(r.hi), num(r.last), ts(r.last_ts, fmt=y)]
+            for r in rs
+        ],
+    )
+    return await _emit(
+        ctx,
+        "get_metric_summary",
+        a.model_dump(),
+        cols,
+        rows,
+        times,
+        common,
+        {"birlik": METRIC_CATALOG[a.metric].unit},
+    )
+
+
+async def find_similar_incidents(ctx: ToolContext, a: FindSimilarIncidents) -> ToolResult:
+    iid = await resolve_id(ctx.conn, "i", a.incident_id)
+    try:
+        found = await retrieval.find_similar(ctx.conn, ctx.embedder, iid, a.k)
+    except LlmUnavailable:
+        found = None
+    if found is None:
+        raise ToolRefused("o'xshashlik indeksi yo'q va embedding xizmati ishlamayapti")
+    by_id = {s.incident_id: s for s in found}
+    rs = await _incident_rows(ctx, "i.id = ANY(:ids)", {"ids": list(by_id)}) if by_id else []
+    order = {s.incident_id: n for n, s in enumerate(found)}
+    rs.sort(key=lambda r: order[r.id])
+    times = [t for r in rs for t in (r.detected_at, r.resolved_at)]
+    y = _fmt(times)
+    cols, rows, common = table(
+        [*INCIDENT_COLS, "oxshashlik"],
+        [_incident_values(r, y, f"{by_id[r.id].cosine:.2f}") for r in rs],
+    )
+    return await _emit(
+        ctx,
+        "find_similar_incidents",
+        {"incident_id": ref("i", iid), "k": a.k},
+        cols,
+        rows,
+        times,
+        common,
+    )
+
+
+async def propose_action(ctx: ToolContext, a: ProposeAction) -> ToolResult:
+    if ctx.propose is None:
+        raise ToolRefused("bu foydalanuvchi (viewer) amal taklif qila olmaydi")
+    header, rows_ = await ctx.propose(a)
+    rows = [row(*r.values()) for r in rows_]
+    return await _emit(
+        ctx, "propose_action", header, "|".join(rows_[0]) if rows_ else "-", rows, []
+    )
+
+
+RUNNERS: dict[str, Callable[[ToolContext, Any], Awaitable[ToolResult]]] = {
+    "get_server_status": get_server_status,
+    "list_alerts": list_alerts,
+    "list_incidents": list_incidents,
+    "get_incident": get_incident,
+    "get_metric_summary": get_metric_summary,
+    "find_similar_incidents": find_similar_incidents,
+    "propose_action": propose_action,
+}
+
+
+async def run_tool(ctx: ToolContext, tool: str, args: ToolArgs) -> ToolResult:
+    """Runs one validated tool call. `cannot_do` is terminal and handled by the orchestrator."""
+    return await RUNNERS[tool](ctx, args)

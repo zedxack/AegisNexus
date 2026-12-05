@@ -47,6 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.analyzer.messages import fmt_duration, short_id
 from app.api.v1.ingest import hash_token
+from app.assistant.cli import register as register_assistant
 from app.auth.passwords import hash_password
 from app.auth.sessions import delete_user_sessions
 from app.core.config import get_settings
@@ -978,6 +979,7 @@ def build_parser() -> argparse.ArgumentParser:
     ud = users.add_parser("disable")
     ud.add_argument("--username", required=True)
     ud.set_defaults(fn=cmd_users_disable)
+    register_assistant(top)
     return parser
 
 
