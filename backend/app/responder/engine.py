@@ -166,24 +166,41 @@ class _AlertRow:
     role: str | None
 
 
+async def firing_alerts(conn: AsyncConnection, server_id: UUID | None = None) -> list[_AlertRow]:
+    """Firing alerts that belong to an incident (only those can be remediated), oldest first."""
+    rows = await conn.execute(
+        text(
+            "SELECT a.id, a.server_id, a.rule_key, a.detector, a.label, a.severity, a.message, "
+            "a.started_at, a.incident_id, s.hostname, s.role FROM alerts a "
+            "JOIN servers s ON s.id = a.server_id "
+            "WHERE a.state = 'firing' AND a.incident_id IS NOT NULL "
+            "AND (CAST(:srv AS uuid) IS NULL OR a.server_id = CAST(:srv AS uuid)) "
+            "ORDER BY a.started_at"
+        ),
+        {"srv": server_id},
+    )
+    return [_AlertRow(**dict(r._mapping)) for r in rows]
+
+
+def playbook_eligible(alert: _AlertRow, pb: DbPlaybook) -> bool:
+    """May this playbook act on this alert at all? The single place for these rules: the
+    automatic matcher and an accepted assistant proposal (ADR 0011 s.5) both go through it."""
+    p = pb.playbook
+    if not p.trigger.matches(alert.rule_key, alert.label, alert.severity):
+        return False
+    # Statistical alerts may be false positives: read-only playbooks only (ADR 0008).
+    if alert.detector in STATISTICAL_DETECTORS and not p.statistically_safe:
+        return False
+    return p.applies_to(alert.role)
+
+
 async def match_alerts(engine: AsyncEngine, settings: Settings, now: datetime) -> TickResult:
     """Create an action (or a recorded `skipped` one) for every (firing alert, matching enabled
     playbook) that has none yet. Idempotent: unique index on (alert_id, playbook_id)."""
     result = TickResult()
     async with engine.connect() as conn:
         playbooks = await enabled_playbooks(conn)
-        alerts = [
-            _AlertRow(**dict(r._mapping))
-            for r in await conn.execute(
-                text(
-                    "SELECT a.id, a.server_id, a.rule_key, a.detector, a.label, a.severity, "
-                    "a.message, "
-                    "a.started_at, a.incident_id, s.hostname, s.role FROM alerts a "
-                    "JOIN servers s ON s.id = a.server_id "
-                    "WHERE a.state = 'firing' AND a.incident_id IS NOT NULL ORDER BY a.started_at"
-                )
-            )
-        ]
+        alerts = await firing_alerts(conn)
         have = {
             (r.alert_id, r.playbook_id)
             for r in await conn.execute(
@@ -196,12 +213,7 @@ async def match_alerts(engine: AsyncEngine, settings: Settings, now: datetime) -
             p = pb.playbook
             if (alert.id, pb.id) in have:
                 continue
-            if not p.trigger.matches(alert.rule_key, alert.label, alert.severity):
-                continue
-            # Statistical alerts may be false positives: read-only playbooks only (ADR 0008).
-            if alert.detector in STATISTICAL_DETECTORS and not p.statistically_safe:
-                continue
-            if not p.applies_to(alert.role):
+            if not playbook_eligible(alert, pb):
                 continue
             try:
                 async with engine.begin() as conn:
