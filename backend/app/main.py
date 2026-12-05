@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,8 +18,21 @@ from app.services.maintenance import run_maintenance
 from app.web import mount_dashboard
 
 
+def _app_logging() -> None:
+    """The application's own INFO lines (e.g. the assistant warm-up) next to uvicorn's: uvicorn
+    configures only its own loggers, so `aegisnexus.*` INFO records were dropped."""
+    log = logging.getLogger("aegisnexus")
+    if not log.handlers:
+        h = logging.StreamHandler()
+        h.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        log.addHandler(h)
+        log.setLevel(logging.INFO)
+        log.propagate = False
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    _app_logging()
     settings = get_settings()
     tasks = []
     if settings.maintenance_enabled:
