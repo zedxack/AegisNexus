@@ -30,6 +30,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
+      # The migration creates the read-only aegis_assistant role with this password (ADR 0011).
+      ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy
@@ -53,6 +55,11 @@ services:
       AUTOREMEDIATION_ENABLED: ${AUTOREMEDIATION_ENABLED:-true}
       # true when the dashboard is served over HTTPS (reverse proxy); false on plain localhost.
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # Assistant (ADR 0011): off by default; the model containers run only with
+      # `make assistant-up` (profile "assistant"). Tools use the read-only aegis_assistant role.
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_NAME: ${ASSISTANT_NAME:-Sardor}
+      ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}
     volumes:
       - ./rules:/etc/aegis/rules:ro
       - ../experiments/results:/var/lib/aegis/experiments:ro
@@ -63,6 +70,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    # default: database + host port; assistant: the internal network of the model containers.
+    networks: [default, assistant]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/v1/health').status == 200 else 1)"]
       interval: 10s
@@ -124,6 +133,65 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  # Assistant model server (ADR 0011): llama-server pinned by digest, Qwen3.5-4B Q4_K_M read-only,
+  # on an INTERNAL network (no route out), read-only root, no capabilities, memory capped.
+  # Profile "assistant": `make up` never starts it; `make assistant-up` does (after checking the
+  # model file). Fetch the model once: experiments/assistant-spike/fetch-models.sh qwen35-4b
+  assistant-llm:
+    profiles: ["assistant"]
+    image: ghcr.io/ggml-org/llama.cpp@sha256:6b0fd6310fcc703a1a28159848a4c34f4342b739c0bbe3d6ad681ed9b561faca
+    command: ["-m", "/models/qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf", "--host", "0.0.0.0", "--port", "8080",
+              "-c", "4096", "-t", "4", "--parallel", "1", "--load-mode", "none", "--jinja", "--no-webui",
+              "--cache-ram", "1024"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 6g
+    memswap_limit: 6g
+    cpus: 4
+    volumes:
+      - ./models/qwen35-4b:/models/qwen35-4b:ro
+    networks: [assistant]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # Embeddings for similar-incident search (ADR 0011 s.6): same image, nomic-embed-text-v2 q8_0.
+  assistant-embed:
+    profiles: ["assistant"]
+    image: ghcr.io/ggml-org/llama.cpp@sha256:6b0fd6310fcc703a1a28159848a4c34f4342b739c0bbe3d6ad681ed9b561faca
+    command: ["-m", "/models/nomic-embed-v2/nomic-embed-text-v2-moe-q8_0.gguf", "--host", "0.0.0.0",
+              "--port", "8080", "--embedding", "--pooling", "mean", "-c", "512", "-b", "512",
+              "-ub", "512", "-t", "2", "--load-mode", "none", "--no-webui"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 2
+    volumes:
+      - ./models/nomic-embed-v2:/models/nomic-embed-v2:ro
+    networks: [assistant]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+networks:
+  default: {}
+  # No route to the outside world: the model containers can only be reached by the backend.
+  assistant:
+    internal: true
 
 volumes:
   pgdata:
