@@ -199,6 +199,37 @@ async def restore_responder_defaults() -> None:
         log.error("could not restore responder defaults: %s", p.stderr.strip()[-300:])
 
 
+# --------------------------------------------------------------------------------- assistant
+
+# The local LLM assistant (ADR 0011) shares the CPU with the analyzer/responder: it must not run
+# during a measured experiment (its model would steal CPU and distort MTTD/MTTR).
+ASSISTANT_CONTAINERS = ("aegisnexus-assistant-llm-1", "aegisnexus-assistant-embed-1")
+
+
+async def stop_assistant() -> list[str]:
+    """Stops the running assistant containers; returns the ones that were running (to restore)."""
+    stopped = []
+    for name in ASSISTANT_CONTAINERS:
+        if await container_running(name):
+            p = await run("docker", "stop", name, max_seconds=60)
+            if p.returncode != 0:
+                raise InfraError(f"cannot stop {name}: {p.stderr.strip()[-300:]}")
+            stopped.append(name)
+    if stopped:
+        log.info("assistant stopped for the experiment: %s", ", ".join(stopped))
+    return stopped
+
+
+async def restore_assistant(names: list[str]) -> None:
+    """Starts again exactly the containers stop_assistant() stopped (no others)."""
+    for name in names:
+        p = await run("docker", "start", name, max_seconds=60)
+        if p.returncode != 0:
+            log.error("could not restart %s: %s", name, p.stderr.strip()[-300:])
+        else:
+            log.info("assistant restored: %s (run `make assistant-up` to warm it up)", name)
+
+
 async def container_env_value(name: str, key: str) -> str | None:
     p = await run(
         "docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", name, max_seconds=20
