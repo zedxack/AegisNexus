@@ -11,6 +11,7 @@
 #      analyzer/responder are restored and the test users removed (or DISABLED if they approved an
 #      action: actions.approved_by keeps the audit link). Draining adds ~5-10 min.
 # Screenshots of every screen land in docs/thesis/10-dashboard/ (SHOTS=0 to skip).
+# On a Playwright failure its test-results/ (trace.zip, error-context.md) are kept in experiments/logs/e2e-<ts>-<project>/.
 # PHASES="desktop phone" (default) or one of them, e.g. PHASES=phone to repeat only the phone flow.
 # Needs: `make up` (image built with the frontend), `make testbed-up`, `make frontend-install`.
 # Takes ~15-25 min (tests ~5 min + draining). The kill_* playbooks allow 2 runs/hour and a 10 min cooldown: wait between runs.
@@ -144,9 +145,22 @@ run_pw() { # $1 = Playwright project
     mkdir -p "$SHOTS_DIR"
     shots=(-e E2E_SHOTS=/shots -v "$PWD/$SHOTS_DIR:/shots")
   fi
+  local rc=0
   docker run --rm --network host --ipc host -u "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 \
     -e E2E_OPERATOR -e E2E_VIEWER -e E2E_PASSWORD "${shots[@]}" \
-    -v "$PWD/frontend:/work" -w /work "$PW_IMAGE" npx playwright test --project="$1"
+    -v "$PWD/frontend:/work" -w /work "$PW_IMAGE" npx playwright test --project="$1" || rc=$?
+  if ((rc != 0)); then
+    # Playwright wipes frontend/test-results/ on its next start: keep this failure's evidence
+    # (trace.zip, error-context.md, failure screenshot) in experiments/logs/ (gitignored). A trace records
+    # the login form, so it may hold this run's throwaway password: owner-only, never commit or share it.
+    local keep
+    keep="experiments/logs/e2e-$(date -u +%Y%m%dT%H%M%S)-$1"
+    mkdir -p "$keep"
+    cp -a frontend/test-results/. "$keep/" 2>/dev/null || true
+    chmod -R go-rwx "$keep"
+    log "playwright ($1) failed (exit $rc); test-results kept in $keep/ (npx playwright show-trace <trace.zip>)"
+  fi
+  return "$rc"
 }
 
 PHASES=${PHASES:-desktop phone}
