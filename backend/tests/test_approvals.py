@@ -256,8 +256,11 @@ async def test_poller_end_to_end_with_getupdates_long_polling(engine: AsyncEngin
         async with client:
             task = asyncio.create_task(run_poller(engine, s, tg, key))
             try:
-                for _ in range(50):
-                    if (await one_action(engine)).status == "running":
+                for _ in range(100):
+                    # Wait for BOTH effects: the decision, and the next poll that confirms the
+                    # update (offset 2). Cancelling between the two was a load-dependent race.
+                    offsets_now = [p.get("offset") for p in stub.of("getUpdates")]
+                    if (await one_action(engine)).status == "running" and 2 in offsets_now:
                         break
                     await asyncio.sleep(0.1)
             finally:

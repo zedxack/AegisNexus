@@ -1,0 +1,16 @@
+# Build context = repo root (the image also builds the frontend). Allow-list style.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/.python-version
+!backend/alembic.ini
+!backend/alembic/**
+!backend/app/**
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig*.json
+!frontend/vite.config.ts
+!frontend/src/**
+!frontend/public/**
+**/__pycache__

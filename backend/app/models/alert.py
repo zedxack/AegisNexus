@@ -5,7 +5,7 @@ from sqlalchemy import CheckConstraint, DateTime, Double, ForeignKey, Index, fun
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.models._common import in_check, uuid_pk
+from app.models._common import in_check, updated_at_col, uuid_pk
 from app.models.incident import SEVERITIES
 
 DETECTORS = ("static", "adaptive", "ml", "forecast")
@@ -47,3 +47,4 @@ class Alert(Base):
     incident_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("incidents.id", ondelete="SET NULL")
     )
+    updated_at: Mapped[datetime] = updated_at_col()

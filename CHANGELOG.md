@@ -7,6 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Fixed
+- Tests: `test_poller_end_to_end_with_getupdates_long_polling` cancelled the poller as soon as the action was `running`, which
+  could be before the poller's confirming `getUpdates(offset=2)`; it failed once in a full run (0/8 in isolation). It now waits
+  for both effects.
 - Experiments: the `disk` fault was invisible to the injector's own `pgrep -f aegis-fault` check (the shell
   `exec`s the last command of `sh -c`, losing the marker comment), so every `web_disk_full` injection was rejected.
   The marker is now an argv element of a long-lived python holder; regression test reproduces the race.
@@ -17,6 +20,61 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 10c (V2 "operator desk" re-skin, ADR 0010 s.10.2, spec `docs/design/v2/Desk*.dc.html`): skeuomorphic materials in CSS
+  gradients only (linen, stitched leather sidebar, brushed steel with screws, brass keys, paper, sticky notes, Dymo labels, rubber
+  stamps, LCD, CRT oscilloscope, greenbar printout, cork board, lined ledger, graph-paper notebook); fonts via `@fontsource`
+  (Playfair Display, Inter, Caveat, Courier Prime, VT323; latin + latin-ext). New components: `AnalogGauge` (SVG; needle = latest
+  sample, adaptive band + expected marker, static warn/crit arcs), `Oscilloscope`, `RackUnit`, `GuardedButton` (L3 approve under a
+  cover, keyboard: Tab, Enter, Tab, Enter), `KillSwitch` with a red safety cover (admin only; lock plate + reason when the env forces
+  it off), `StickyNote`, `Ledger`, `GreenbarPrintout`, `CorkBoard`. Screens: overview desk (notes derived from real state, KPI cards
+  with source, server rack, disk forecast gauge with "no rise" state, oscilloscope, active incident sheet, actions ledger), `/servers`
+  (rack picker + gauge cluster: all detectors on one dial), incident sheet (manila header, paper-clipped summary, greenbar
+  diagnostics, ledger timeline with collapsed cooldown/rate-limit skips) and 390 px pager card, incidents cork board (active /
+  pending / resolved today, median recovery today), experiments lab notebook (run IDs of the committed results). Polish: sigma
+  capped at ">10σ", short incident titles with numbers in the subtitle, human server roles. Vitest: gauge geometry, sticky-note
+  derivation and "N+" lower bounds, sigma cap, title shortening, skip collapsing (46 tests). Backend: `/servers/{h}/series`
+  returns `thresholds[]` (static rules watching the series, read from `RULES_FILE` and cached per file version; a broken file
+  logs one warning and yields none; the backend service now gets `RULES_FILE` in compose). Review fixes: "today" counts only
+  executed actions and show "N+" when the page does not reach midnight; accessible names contain the visible text (WCAG 2.5.3);
+  guarded covers close on Escape and return focus; no loopback NET dial. E2E: guarded approval by keyboard (desktop) and tap
+  (phone, buttons above the fold), pending-approval poll below uvicorn's 5 s keep-alive; screenshots over the 500 KiB
+  pre-commit limit are re-encoded to a 256-colour octree palette (`scripts/shrink-screenshots.py`); on a Playwright failure the
+  e2e script keeps `test-results/` (trace.zip, error-context.md) in `experiments/logs/e2e-<ts>-<project>/`. The opened guard
+  cover folds flat into a hinge strip inside its housing (the 3D flip projected its focus ring as a line past the panel edges);
+  thesis screenshots come from the final passing e2e run (2026-12-05 06:04 UTC). JS 133 791 B gzip (43.6 %
+  of the budget); fonts reported separately (23 woff2, 532 996 B, all fetched on a first visit).
+- Stage 10b (dashboard frontend, ADR 0010 s.10/10.1): `frontend/` — React 19 + Vite + TypeScript (strict), TanStack Query
+  with SSE invalidation, hand-written SVG charts, self-hosted fonts (`@fontsource`, works offline), all UI text in
+  `src/strings.ts` (Uzbek). Screens: login, overview (KPIs from committed experiments, server cards with sparklines, the
+  focused series with the adaptive band labelled "joriy baza bo'yicha", fleet disk forecast), server detail (metric/range
+  picker, anomaly markers, Theil–Sen ETA), incidents + incident detail (deterministic "Avtomatik xulosa" — not AI, real
+  diagnostics from the agent, audit timeline, approve / watch / reject offered to operator+ only, CSRF), actions + action detail,
+  playbooks (read-only), protections (kill switch: admin only, locked with the reason when the env forces it off),
+  experiments (summary.md rendered without HTML). Phone layout follows `docs/design/Mobile.dc.html` at 390 px.
+  Backend: `app/web.py` serves `dist/` at `/` (SPA fallback, hashed assets immutable, unknown `/api/*` stays a JSON 404,
+  strict CSP without `'unsafe-inline'`); the image is multi-stage (Node only in the build stage; build context = repo root).
+  `make frontend-*` (Node in a container), `make lint|typecheck|test` include the frontend; CI job `frontend`
+  (eslint incl. jsx-a11y, tsc, Vitest, build, offline-URL check, 300 KB gzip budget) and `npm audit` in `security`;
+  Dependabot for npm. `scripts/e2e-frontend.sh` (`make frontend-e2e`): Playwright against the real stack — real faults on
+  web-01, real L3 approvals in the browser (desktop with the keyboard, phone by tap), axe WCAG 2.1 AA on every screen,
+  console/CSP errors fail the run; Telegram is off during the run (`deploy/docker-compose.e2e.yml`) and the run is drained
+  before it is switched back on (left-over L3 approvals rejected, post-checks finished, the node quiet, the run's queued
+  notifications disabled), so nothing of it reaches the real chat. Screenshots in `docs/thesis/10-dashboard/`.
+- Stage 10a (auth + dashboard API, ADR 0010): users with roles viewer/operator/admin (argon2id, server-side sessions in an
+  `HttpOnly; SameSite=Strict` cookie, per-session CSRF token + `Origin` check, login rate limit counted from `audit_logs`);
+  CLI `users add|list|set-role|disable`; read API (`/overview`, `/servers`, `/servers/{h}/series` with the adaptive
+  expected band and Theil-Sen disk ETA, `/incidents` with timeline, `/actions`, `/playbooks`, `/protections`, `/experiments`);
+  write API `POST /actions/{id}/approve|reject|watch` (operator+, through the SAME `decide()` as Telegram/CLI) and
+  `PUT /autoremediation` (admin); SSE `GET /stream`. Every login and state change is audited (user + IP). Migration `0008`
+  (`user_sessions`, `runtime_settings`, `incidents.watch_until`, `audit_logs(action, ts)` index).
+  Kill switch is now `env AND db` (the env can never be overridden from the web); "watch only" pauses auto-actions for a
+  server's open incident for 30 min (`skipped: watch_only`). The web can switch auto-remediation off any time but is refused
+  (409, audited as `autoremediation.set_refused`) when the env says false. Migration `0009`: `updated_at` on `alerts`/`actions` +
+  a trigger on incidents/alerts/actions, so the SSE stream sees EVERY raw-SQL writer (incl. `dry_run -> approval`).
+  Review fixes: login throttle serialised per username (parallel guesses), argon2 off the event loop, open SSE streams end when
+  the session/user is no longer valid, 10 s re-read window for late commits, malformed `Last-Event-ID` no longer a 500,
+  expired sessions purged at login, watch-only scoped to the action's incident (ADR 0010 s.13). Design reference copied to `docs/design/`. Docs: `docs/api.md`,
+  thesis 10. 86 new tests (real DB; role matrix, CSRF, rate limit, Telegram parity, SSE over real HTTP).
 - Stage 9 phase 2b (live holdout): one live `holdout.yml` run (REPEAT=5, detection, frozen v1/ML params, 40/40, 11.7 h) and
   `python -m app.experiments holdout-report RUN` (arms A/B/C by filtering one run's alerts by detector, Wilson / bootstrap
   median / McNemar exact / exact Poisson FP per hour from the negatives, forecast lead time + ETA error, post-hoc ML score replay).

@@ -1,8 +1,12 @@
 from fastapi import APIRouter
 
-from app.api.v1 import agent_commands, health, ingest
+from app.api.v1 import agent_commands, auth, control, dashboard, health, ingest, stream
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health.router)
 api_router.include_router(ingest.router)
 api_router.include_router(agent_commands.router)
+api_router.include_router(auth.router)
+api_router.include_router(dashboard.router)
+api_router.include_router(control.router)
+api_router.include_router(stream.router)

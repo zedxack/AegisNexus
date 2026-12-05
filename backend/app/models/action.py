@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.models._common import in_check, uuid_pk
+from app.models._common import in_check, updated_at_col, uuid_pk
 
 ACTION_STATUSES = (
     "pending_approval",
@@ -70,3 +70,4 @@ class Action(Base):
     decided_by: Mapped[str | None]
     steps_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     post_check_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = updated_at_col()

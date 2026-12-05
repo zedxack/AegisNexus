@@ -22,17 +22,22 @@ playbook asosida avtomatik javob choralarini ko'radi.
 cp .env.example .env        # va POSTGRES_PASSWORD ni o'zgartiring
 make up                     # postgres + backend (deploy/.env -> ../.env symlink yaratiladi)
 curl -s localhost:8000/api/v1/health
+# dashboard: http://localhost:8000/ (foydalanuvchi: `... exec backend python -m app.cli users add ...`)
 make test                   # haqiqiy compose bazasiga qarshi testlar
 make lint                   # ruff tekshiruvi
 make down
 ```
 
 Barcha buyruqlar: `up`, `down`, `logs`, `test`, `lint`, `fmt`, `migrate`.
+Frontend (Node faqat konteynerda): `frontend-install`, `frontend-dev` (http://127.0.0.1:5173, `/api` backend'ga proksi),
+`frontend-lint|typecheck|test|build|audit`, `frontend-e2e` (haqiqiy stek + testbed, skrinshotlar). `make lint|typecheck|test`
+frontendni ham tekshiradi.
 
 ## Tuzilma
 
 ```
 backend/   FastAPI ilovasi (app/api, core, db, models, schemas, services) + Alembic + testlar
+frontend/  dashboard: React + Vite + TypeScript (src/strings.ts — barcha matnlar), e2e/ (Playwright)
 deploy/    docker-compose.yml
 docs/      arxitektura, yo'l xaritasi, qarorlar (ADR)
 scripts/   yordamchi skriptlar

@@ -31,6 +31,7 @@ from app.responder.playbooks import (
 )
 from app.services.command_types import CommandValidationError
 from app.services.commands import ServerNotFoundError, create_command, truncate_utf8
+from app.services.runtime import autoremediation_enabled
 
 log = logging.getLogger("aegisnexus.responder")
 
@@ -216,11 +217,26 @@ async def match_alerts(engine: AsyncEngine, settings: Settings, now: datetime) -
     return result
 
 
+async def watch_only_active(conn: AsyncConnection, server_id: UUID, now: datetime | None) -> bool:
+    """An operator chose "watch only" (ADR 0010) on this server's open incident and it has not
+    run out. `now=None` uses the database clock."""
+    return bool(
+        await conn.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM incidents WHERE server_id = :s AND "
+                "status IN ('open', 'acknowledged', 'mitigating') "
+                "AND watch_until > COALESCE(CAST(:now AS timestamptz), now()))"
+            ),
+            {"s": server_id, "now": now},
+        )
+    )
+
+
 async def blocked_reason(conn: AsyncConnection, settings: Settings, server_id: UUID) -> str | None:
     """Conditions that must stop an action EVEN AFTER it was created (kill switch pulled,
     server put into maintenance / deactivated / paused while an approval or a later step was
     pending). Checked again before every real step and before an approval is honoured."""
-    if not settings.autoremediation_enabled:
+    if not await autoremediation_enabled(conn, settings):
         return "kill_switch"
     srv = (
         await conn.execute(
@@ -234,6 +250,8 @@ async def blocked_reason(conn: AsyncConnection, settings: Settings, server_id: U
         return "maintenance"
     if srv.auto_remediation_paused:
         return "circuit_breaker"
+    if await watch_only_active(conn, server_id, None):
+        return "watch_only"
     return None
 
 
@@ -251,7 +269,7 @@ async def _skip_reason(
             {"id": alert.server_id},
         )
     ).one()
-    if not settings.autoremediation_enabled:
+    if not await autoremediation_enabled(conn, settings):
         return "kill_switch"
     if (now - alert.started_at).total_seconds() > settings.responder_alert_max_age_seconds:
         return "alert_stale"
@@ -263,6 +281,8 @@ async def _skip_reason(
         return "circuit_breaker"
     if srv.status == "offline":
         return "server_offline"  # no agent to deliver the command to
+    if await watch_only_active(conn, alert.server_id, now):
+        return "watch_only"
     last = await conn.scalar(
         text(
             "SELECT max(x.requested_at) FROM actions x JOIN alerts al ON al.id = x.alert_id "

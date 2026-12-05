@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>AegisNexus — Umumiy holat</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0E13}
+a{color:#8C97AA;text-decoration:none}a:hover{color:#E7ECF3}
+.mono{font-family:'JetBrains Mono',monospace}
+.h{font-family:'Space Grotesk',sans-serif}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height:100vh;background:#0B0E13;color:#E7ECF3;font-family:Inter,system-ui,sans-serif;font-size:14px;display:flex;flex-wrap:wrap">
+
+<nav aria-label="Asosiy menyu" style="flex:1 1 220px;max-width:240px;box-sizing:border-box;padding:24px 16px;border-right:1px solid #1E2533;display:flex;flex-direction:column;gap:28px;background:#0D1118">
+<div style="display:flex;align-items:center;gap:10px;padding:0 8px">
+<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2 25 7v7c0 6.5-4.6 10.8-11 12-6.4-1.2-11-5.5-11-12V7z" fill="none" stroke="{{accent}}" stroke-width="2"/><path d="M8 15h3l2-5 3 9 2-4h2" fill="none" stroke="{{accent}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span class="h" style="font-size:18px;font-weight:600;letter-spacing:-0.01em">AegisNexus</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:2px">
+<a href="#" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:#161D2A;color:#E7ECF3;min-height:24px">Umumiy holat</a>
+<a href="#" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;min-height:24px">Serverlar <span class="mono" style="font-size:12px">3</span></a>
+<a href="Incident.dc.html" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;min-height:24px">Hodisalar <span class="mono" style="font-size:12px;color:#0B0E13;background:#FBBF24;border-radius:10px;padding:1px 7px">1</span></a>
+<a href="#" style="display:flex;padding:10px 12px;border-radius:8px;min-height:24px">Amallar</a>
+<a href="#" style="display:flex;padding:10px 12px;border-radius:8px;min-height:24px">Playbooklar</a>
+<a href="#" style="display:flex;padding:10px 12px;border-radius:8px;min-height:24px">Tajribalar</a>
+<a href="#" style="display:flex;padding:10px 12px;border-radius:8px;min-height:24px">Audit jurnali</a>
+</div>
+<div style="margin-top:auto;border:1px solid #232B3A;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;background:#121721">
+<span style="font-size:12px;color:#8C97AA">Avtomatik tuzatish</span>
+<button onClick="{{toggleAuto}}" aria-pressed="{{autoOn}}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-radius:10px;border:1px solid #2A3446;background:#0D1118;color:#E7ECF3;padding:0 12px">
+<span>{{autoLabel}}</span>
+<span style="width:38px;height:22px;border-radius:11px;background:{{autoTrack}};display:flex;align-items:center;padding:2px;box-sizing:border-box;justify-content:{{autoJustify}}"><span style="width:18px;height:18px;border-radius:9px;background:#0B0E13"></span></span>
+</button>
+<span style="font-size:12px;color:#8C97AA;line-height:1.4">Oʻchirilsa, faqat ogohlantirish va diagnostika ishlaydi.</span>
+</div>
+</nav>
+
+<main style="flex:999 1 560px;min-width:0;box-sizing:border-box;padding:28px clamp(16px,3vw,40px) 48px;display:flex;flex-direction:column;gap:24px;max-width:1240px">
+
+<header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:10px"><span style="width:8px;height:8px;border-radius:4px;background:{{accent}}"></span><span style="font-size:12px;color:#8C97AA">Jonli · oxirgi maʼlumot 12 s oldin</span></div>
+<h1 class="h" style="margin:0;font-size:30px;font-weight:600;letter-spacing:-0.02em">3 serverdan 2 tasi sogʻlom</h1>
+<p style="margin:0;color:#B4BDCB">db-01 da xotira asta oʻsmoqda — adaptiv detektor 18 daqiqa oldin sezdi, operator tasdigʻi kutilmoqda.</p>
+</div>
+<div role="group" aria-label="Vaqt oraligʻi" style="display:flex;gap:4px;background:#121721;border:1px solid #232B3A;border-radius:10px;padding:4px">
+<sc-for list="{{ranges}}" as="r" hint-placeholder-count="3">
+<button onClick="{{r.pick}}" aria-pressed="{{r.on}}" style="min-height:36px;min-width:64px;border:0;border-radius:7px;background:{{r.bg}};color:{{r.fg}}">{{r.label}}</button>
+</sc-for>
+</div>
+</header>
+
+<section aria-label="Asosiy koʻrsatkichlar" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
+<div style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;color:#8C97AA">Aniqlash vaqti (MTTD, mediana)</span><span class="mono" style="font-size:28px">47<span style="font-size:15px;color:#8C97AA"> s</span></span><span style="font-size:12px;color:#8C97AA">aniq nosozliklar, 7-bosqich</span></div>
+<div style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;color:#8C97AA">Tiklash vaqti (MTTR, mediana)</span><span class="mono" style="font-size:28px">108<span style="font-size:15px;color:#8C97AA"> s</span></span><span style="font-size:12px;color:#8C97AA">xizmat toʻxtashi, avtomatik</span></div>
+<div style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;color:#8C97AA">Nozik nosozliklar topildi</span><span class="mono" style="font-size:28px">20<span style="font-size:15px;color:#8C97AA">/20</span></span><span style="font-size:12px;color:#8C97AA">statik qoidalar: 0/20</span></div>
+<div style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;color:#8C97AA">Xato signal / soat</span><span class="mono" style="font-size:28px">0</span><span style="font-size:12px;color:#8C97AA">5,5 soat nosozliksiz kuzatuv</span></div>
+</section>
+
+<section aria-label="Serverlar" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
+<sc-for list="{{servers}}" as="s" hint-placeholder-count="3">
+<article style="background:#121721;border:1px solid {{s.border}};border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+<div style="display:flex;flex-direction:column;gap:2px"><span class="h" style="font-size:18px;font-weight:600">{{s.name}}</span><span style="font-size:12px;color:#8C97AA">{{s.role}}</span></div>
+<span style="font-size:12px;font-weight:500;padding:4px 10px;border-radius:999px;background:{{s.chipBg}};color:{{s.chipFg}}">{{s.state}}</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px">
+<sc-for list="{{s.metrics}}" as="m" hint-placeholder-count="4">
+<div style="display:flex;flex-direction:column;gap:4px">
+<div style="display:flex;justify-content:space-between;font-size:12px"><span style="color:#8C97AA">{{m.k}}</span><span class="mono" style="color:{{m.c}}">{{m.v}}</span></div>
+<svg viewBox="0 0 100 24" preserveAspectRatio="none" style="width:100%;height:24px" aria-hidden="true"><polyline points="{{m.pts}}" fill="none" stroke="{{m.c}}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+</div>
+</sc-for>
+</div>
+<p style="margin:0;font-size:13px;color:#B4BDCB;line-height:1.45;border-top:1px solid #1E2533;padding-top:12px">{{s.note}}</p>
+</article>
+</sc-for>
+</section>
+
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:stretch">
+<section aria-label="db-01 xotira" style="flex:3 1 520px;min-width:0;background:#121721;border:1px solid #1E2533;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline">
+<h2 class="h" style="margin:0;font-size:18px;font-weight:600">db-01 · xotira, %</h2>
+<div style="display:flex;gap:16px;font-size:12px;color:#8C97AA;flex-wrap:wrap">
+<span style="display:flex;align-items:center;gap:6px"><span style="width:14px;height:8px;background:rgba(94,234,212,0.16);border:1px solid rgba(94,234,212,0.5)"></span>kutilgan oraliq</span>
+<span style="display:flex;align-items:center;gap:6px"><span style="width:14px;border-top:2px solid #E7ECF3"></span>haqiqiy</span>
+<span style="display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:4px;background:#FBBF24"></span>anomaliya</span>
+</div>
+</div>
+<svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Xotira kutilgan oraliqdan 09:41 dan boshlab chiqib ketgan" style="width:100%;height:220px">
+<line x1="0" y1="50" x2="600" y2="50" stroke="#1E2533" vector-effect="non-scaling-stroke"/><line x1="0" y1="100" x2="600" y2="100" stroke="#1E2533" vector-effect="non-scaling-stroke"/><line x1="0" y1="150" x2="600" y2="150" stroke="#1E2533" vector-effect="non-scaling-stroke"/>
+<polygon points="0,86 100,82 200,88 300,84 400,86 500,82 600,85 600,109 500,106 400,110 300,108 200,112 100,106 0,110" fill="rgba(94,234,212,0.14)" stroke="rgba(94,234,212,0.45)" vector-effect="non-scaling-stroke"/>
+<polyline points="0,98 100,94 200,100 300,96 400,98 500,94 600,97" fill="none" stroke="#5EEAD4" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+<line x1="430" y1="0" x2="430" y2="200" stroke="#FBBF24" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>
+<polyline points="0,100 50,95 100,92 150,99 200,101 250,97 300,95 350,90 400,84 430,78 460,72 490,66 520,61 550,57 580,53 600,50" fill="none" stroke="#E7ECF3" stroke-width="2" vector-effect="non-scaling-stroke"/>
+</svg>
+<div style="display:flex;justify-content:space-between;font-size:12px;color:#8C97AA" class="mono"><span>09:00</span><span>09:15</span><span>09:30</span><span style="color:#FBBF24">09:41 aniqlandi</span><span>10:00</span></div>
+<p style="margin:0;color:#B4BDCB;line-height:1.5">Statik chegara (90 %) hali kesilmagan. Adaptiv detektor shu server uchun oʻrgangan “normal” oraliqdan chiqishni sezdi: 74 % — kutilgan 53 % dan <span class="mono">+3,4σ</span> yuqori, CUSUM drift 18 daqiqa davom etmoqda.</p>
+</section>
+
+<section aria-label="Disk prognozi" style="flex:2 1 300px;min-width:0;background:#121721;border:1px solid #1E2533;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px">
+<h2 class="h" style="margin:0;font-size:18px;font-weight:600">Disk prognozi · file-01</h2>
+<div style="display:flex;align-items:center;gap:18px">
+<svg width="104" height="104" viewBox="0 0 104 104" role="img" aria-label="Disk 38 daqiqada 95 foizga yetadi"><circle cx="52" cy="52" r="44" fill="none" stroke="#1E2533" stroke-width="8"/><circle cx="52" cy="52" r="44" fill="none" stroke="#FBBF24" stroke-width="8" stroke-linecap="round" stroke-dasharray="197 276" transform="rotate(-90 52 52)"/><text x="52" y="52" text-anchor="middle" font-family="JetBrains Mono" font-size="24" fill="#E7ECF3">38</text><text x="52" y="72" text-anchor="middle" font-family="Inter" font-size="11" fill="#8C97AA">daqiqa</text></svg>
+<div style="display:flex;flex-direction:column;gap:4px"><span style="color:#8C97AA;font-size:12px">Hozir</span><span class="mono" style="font-size:22px">71 %</span><span style="color:#8C97AA;font-size:12px">95 % ga taxminan 10:37 da yetadi</span></div>
+</div>
+<svg viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="Disk toʻlishi trendi va prognoz" style="width:100%;height:90px">
+<line x1="0" y1="10" x2="300" y2="10" stroke="#FF7A66" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+<polyline points="0,70 30,68 60,64 90,61 120,58 150,54 170,51" fill="none" stroke="#E7ECF3" stroke-width="2" vector-effect="non-scaling-stroke"/>
+<polyline points="170,51 300,10" fill="none" stroke="#FBBF24" stroke-width="2" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"/>
+</svg>
+<p style="margin:0;font-size:13px;color:#B4BDCB;line-height:1.45">Theil–Sen trendi · sinovda 6/6 toʻlish oʻrtacha 9 daqiqa oldin ogohlantirilgan, xato prognoz yoʻq.</p>
+</section>
+</div>
+
+<section aria-label="Faol hodisa" style="background:#121721;border:1px solid #3A3020;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center">
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;color:#FBBF24">Faol hodisa · #128</span><h2 class="h" style="margin:0;font-size:20px;font-weight:600">db-01: xotira sizishi gumoni</h2></div>
+<a href="Incident.dc.html" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #2A3446;color:#E7ECF3">Hodisani ochish →</a>
+</div>
+<ol style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+<li style="display:flex;flex-direction:column;gap:4px;border-top:2px solid {{accent}};padding-top:10px"><span class="mono" style="font-size:12px;color:#8C97AA">09:41:12</span><span>Aniqlandi</span><span style="font-size:12px;color:#8C97AA">adaptiv · mem_drift</span></li>
+<li style="display:flex;flex-direction:column;gap:4px;border-top:2px solid {{accent}};padding-top:10px"><span class="mono" style="font-size:12px;color:#8C97AA">09:41:27</span><span>Diagnostika yigʻildi</span><span style="font-size:12px;color:#8C97AA">L1 · avtomatik · 2,1 s</span></li>
+<li style="display:flex;flex-direction:column;gap:4px;border-top:2px solid #FBBF24;padding-top:10px"><span class="mono" style="font-size:12px;color:#8C97AA">09:42:05</span><span>Tasdiq kutilmoqda</span><span style="font-size:12px;color:#8C97AA">L3 · postgres xizmatini qayta ishga tushirish</span></li>
+<li style="display:flex;flex-direction:column;gap:4px;border-top:2px dashed #2A3446;padding-top:10px"><span class="mono" style="font-size:12px;color:#8C97AA">—</span><span style="color:#8C97AA">Natijani tekshirish</span><span style="font-size:12px;color:#8C97AA">amal bajarilgach</span></li>
+</ol>
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+<sc-if value="{{pending}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{approve}}" style="min-height:44px;padding:0 20px;border-radius:10px;border:0;background:#FBBF24;color:#1A1405;font-weight:600">Tasdiqlash</button>
+<button onClick="{{reject}}" style="min-height:44px;padding:0 20px;border-radius:10px;border:1px solid #2A3446;background:transparent;color:#E7ECF3">Rad etish</button>
+<span style="font-size:12px;color:#8C97AA">Tasdiq imzolanadi va audit jurnaliga yoziladi.</span>
+</sc-if>
+<sc-if value="{{decided}}" hint-placeholder-val="{{ false }}">
+<span style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:#161D2A;color:{{decisionColor}}">{{decisionText}}</span>
+</sc-if>
+</div>
+</section>
+
+<section aria-label="Soʻnggi amallar" style="background:#121721;border:1px solid #1E2533;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px">
+<h2 class="h" style="margin:0;font-size:18px;font-weight:600">Soʻnggi amallar</h2>
+<div style="overflow-x:auto">
+<table style="width:100%;min-width:620px;border-collapse:collapse;font-size:13px">
+<thead><tr style="color:#8C97AA;text-align:left"><th style="font-weight:500;padding:8px 0">Vaqt</th><th style="font-weight:500">Server</th><th style="font-weight:500">Amal</th><th style="font-weight:500">Daraja</th><th style="font-weight:500">Natija</th></tr></thead>
+<tbody>
+<sc-for list="{{actions}}" as="a" hint-placeholder-count="4">
+<tr style="border-top:1px solid #1E2533"><td class="mono" style="padding:12px 0;color:#8C97AA">{{a.t}}</td><td>{{a.host}}</td><td class="mono">{{a.act}}</td><td><span style="font-size:12px;padding:3px 8px;border-radius:6px;background:#161D2A;color:#B4BDCB">{{a.lvl}}</span></td><td style="color:{{a.rc}}">{{a.res}}</td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#5EEAD4","options":["#5EEAD4","#7DD3FC","#A78BFA","#86EFAC"]},"$preview":{"width":1440,"height":1600}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { range: '1 soat', auto: true, decision: null }; }
+  renderVals() {
+    const accent = this.props.accent ?? '#5EEAD4';
+    const ok = { chipBg: 'rgba(94,234,212,0.12)', chipFg: '#5EEAD4', border: '#1E2533' };
+    const warn = { chipBg: 'rgba(251,191,36,0.14)', chipFg: '#FBBF24', border: '#3A3020' };
+    const servers = [
+      { name: 'web-01', role: 'Veb-server · nginx', state: 'Sogʻlom', ...ok, note: 'Barcha koʻrsatkichlar kutilgan oraliqda.', metrics: [
+        { k: 'CPU', v: '34 %', c: '#E7ECF3', pts: '0,16 15,14 30,17 45,12 60,15 75,13 90,15 100,14' },
+        { k: 'Xotira', v: '41 %', c: '#E7ECF3', pts: '0,13 20,13 40,12 60,13 80,12 100,13' },
+        { k: 'Disk', v: '38 %', c: '#E7ECF3', pts: '0,15 50,15 100,14' },
+        { k: 'Tarmoq', v: '2,4 MB/s', c: '#E7ECF3', pts: '0,18 12,10 25,16 40,8 55,14 70,9 85,15 100,11' } ] },
+      { name: 'db-01', role: 'Maʼlumotlar bazasi · PostgreSQL', state: 'Ogohlantirish', ...warn, note: 'Xotira kutilganidan +3,4σ yuqori va oʻsishda davom etmoqda.', metrics: [
+        { k: 'CPU', v: '22 %', c: '#E7ECF3', pts: '0,17 20,16 40,18 60,16 80,17 100,16' },
+        { k: 'Xotira', v: '74 %', c: '#FBBF24', pts: '0,16 20,15 40,14 55,12 70,9 85,6 100,3' },
+        { k: 'Disk', v: '52 %', c: '#E7ECF3', pts: '0,12 50,12 100,11' },
+        { k: 'Tarmoq', v: '0,8 MB/s', c: '#E7ECF3', pts: '0,15 20,13 40,16 60,12 80,14 100,13' } ] },
+      { name: 'file-01', role: 'Fayl serveri', state: 'Kuzatuvda', ...warn, note: 'Disk barqaror oʻsmoqda: prognoz boʻyicha 38 daqiqada 95 %.', metrics: [
+        { k: 'CPU', v: '9 %', c: '#E7ECF3', pts: '0,20 30,19 60,20 100,19' },
+        { k: 'Xotira', v: '28 %', c: '#E7ECF3', pts: '0,16 50,16 100,15' },
+        { k: 'Disk', v: '71 %', c: '#FBBF24', pts: '0,18 25,15 50,12 75,9 100,6' },
+        { k: 'Tarmoq', v: '5,1 MB/s', c: '#E7ECF3', pts: '0,10 15,6 30,12 45,5 60,9 75,4 100,8' } ] } ];
+    const ranges = ['15 daq', '1 soat', '24 soat'].map((label) => ({ label, on: this.state.range === label,
+      bg: this.state.range === label ? '#232B3A' : 'transparent', fg: this.state.range === label ? '#E7ECF3' : '#8C97AA',
+      pick: () => this.setState({ range: label }) }));
+    const actions = [
+      { t: '09:41:27', host: 'db-01', act: 'diagnostics.collect', lvl: 'L1', res: 'Bajarildi · 2,1 s', rc: '#5EEAD4' },
+      { t: '08:12:40', host: 'web-01', act: 'service.restart nginx', lvl: 'L2', res: 'Tiklandi · 1 daq 48 s', rc: '#5EEAD4' },
+      { t: '07:55:03', host: 'file-01', act: 'disk.cleanup /var/tmp', lvl: 'L2', res: 'Tozalandi · 3,2 GB', rc: '#5EEAD4' },
+      { t: '06:30:19', host: 'web-01', act: 'process.kill_top', lvl: 'L3', res: 'Operator rad etdi', rc: '#8C97AA' } ];
+    const d = this.state.decision;
+    return { accent, servers, ranges, actions,
+      autoOn: this.state.auto, autoLabel: this.state.auto ? 'Yoqilgan' : 'Oʻchirilgan',
+      autoTrack: this.state.auto ? accent : '#2A3446', autoJustify: this.state.auto ? 'flex-end' : 'flex-start',
+      toggleAuto: () => this.setState({ auto: !this.state.auto }),
+      pending: d === null, decided: d !== null,
+      decisionText: d === 'ok' ? 'Tasdiqlandi · amal navbatga qoʻyildi' : 'Rad etildi · faqat kuzatish davom etadi',
+      decisionColor: d === 'ok' ? accent : '#8C97AA',
+      approve: () => this.setState({ decision: 'ok' }), reject: () => this.setState({ decision: 'no' }) };
+  }
+}
+</script>
+</body>
+</html>

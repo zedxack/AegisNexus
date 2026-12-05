@@ -1,0 +1,22 @@
+import { defineConfig } from "@playwright/test";
+
+// Runs against the REAL stack (scripts/e2e-frontend.sh starts faults, users, Telegram-off profile).
+export default defineConfig({
+  testDir: "./e2e",
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 12 * 60_000, // waiting for a real detection + dry-run takes minutes
+  expect: { timeout: 15_000 },
+  reporter: [["list"]],
+  use: {
+    baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:8000",
+    trace: "retain-on-failure",
+    locale: "uz-UZ",
+    timezoneId: "Asia/Tashkent",
+  },
+  projects: [
+    { name: "desktop", testMatch: /desktop\.spec\.ts/, use: { viewport: { width: 1440, height: 900 } } },
+    { name: "phone", testMatch: /phone\.spec\.ts/, use: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
+  ],
+});

@@ -3,7 +3,12 @@ UV = uv run --directory backend
 UV_AGENT = uv run --directory agent
 TESTBED = docker compose -p aegisnexus-testbed --env-file testbed/.env -f deploy/docker-compose.testbed.yml
 
+# Frontend (Stage 10b): Node runs in a container (the host has no Node; the runtime image has none).
+NODE_IMAGE = node:24-alpine
+NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v $(CURDIR)/frontend:/app -w /app
+
 .PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report
+.PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e
 
 up: deploy/.env
 	$(COMPOSE) up -d --build
@@ -19,10 +24,12 @@ logs:
 test:
 	$(UV) pytest -v --cov=app --cov-report=term --cov-report=xml
 	$(UV_AGENT) pytest -v --cov=aegis_agent --cov-report=term --cov-report=xml
+	$(MAKE) frontend-test
 
 typecheck:
 	$(UV) mypy
 	$(UV_AGENT) mypy
+	$(MAKE) frontend-typecheck
 
 # Installs the git pre-commit hook (needs `uv tool install pre-commit` or pipx once).
 hooks:
@@ -31,6 +38,7 @@ hooks:
 lint:
 	$(UV) ruff check . && $(UV) ruff format --check .
 	$(UV_AGENT) ruff check . && $(UV_AGENT) ruff format --check .
+	$(MAKE) frontend-lint
 
 fmt:
 	$(UV) ruff check --fix . && $(UV) ruff format .
@@ -89,3 +97,35 @@ experiment-baseline:
 RUN ?=
 experiment-report:
 	$(EXPERIMENTS) report $(RUN)
+
+# --- frontend (Stage 10b) ------------------------------------------------------------------
+frontend/node_modules: frontend/package-lock.json
+	$(NODE_RUN) $(NODE_IMAGE) npm ci --no-audit --no-fund
+	@touch $@
+
+frontend-install:
+	$(NODE_RUN) $(NODE_IMAGE) npm ci --no-audit --no-fund
+
+# Dev server on http://127.0.0.1:5173; /api (and the SSE stream) is proxied to the running
+# backend (`make up`), so the browser sees one origin exactly like production.
+frontend-dev: frontend/node_modules
+	$(NODE_RUN) -it --network host $(NODE_IMAGE) npm run dev
+
+frontend-lint: frontend/node_modules
+	$(NODE_RUN) $(NODE_IMAGE) npm run lint
+
+frontend-typecheck: frontend/node_modules
+	$(NODE_RUN) $(NODE_IMAGE) npm run typecheck
+
+frontend-test: frontend/node_modules
+	$(NODE_RUN) $(NODE_IMAGE) npm test
+
+frontend-build: frontend/node_modules
+	$(NODE_RUN) $(NODE_IMAGE) npm run build
+
+frontend-audit: frontend/node_modules
+	$(NODE_RUN) $(NODE_IMAGE) npm audit --audit-level=high
+
+# Real-stack browser test + screenshots (needs make up + make testbed-up; ~15-25 min).
+frontend-e2e: frontend/node_modules
+	./scripts/e2e-frontend.sh
