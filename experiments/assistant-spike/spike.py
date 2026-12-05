@@ -366,9 +366,11 @@ def snapshot(out_dir: Path) -> None:
         "playbook_keys": [p["key"] for p in playbooks if p["enabled"]],
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "contexts.json").write_text(json.dumps(contexts, ensure_ascii=False, indent=1))
+    (out_dir / "contexts.json").write_text(
+        json.dumps(contexts, ensure_ascii=False, indent=1) + "\n"
+    )
     (out_dir / "truth.json").write_text(
-        json.dumps({"taken_at": now.isoformat(), **truth}, ensure_ascii=False, indent=1)
+        json.dumps({"taken_at": now.isoformat(), **truth}, ensure_ascii=False, indent=1) + "\n"
     )
     print(f"snapshot -> {out_dir}")
     print(json.dumps(truth, ensure_ascii=False))
@@ -813,7 +815,9 @@ def run(model: str, snap: Path, speed_only: bool = False) -> None:
             meta["mem_peak_cgroup_mib"] = round((cgroup_file(cid, "memory.peak") or 0) / 2**20)
             meta["rss_peak_mib"] = round((vm_hwm_kib(cid) or 0) / 1024)
             meta["loadavg_after"] = Path("/proc/loadavg").read_text().split()[:3]
-            (out_dir / "speed.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
+            (out_dir / "speed.json").write_text(
+                json.dumps(meta, ensure_ascii=False, indent=1) + "\n"
+            )
             print(json.dumps(meta, ensure_ascii=False))
             return
 
@@ -894,8 +898,8 @@ def run(model: str, snap: Path, speed_only: bool = False) -> None:
         meta["rss_peak_mib"] = round((vm_hwm_kib(cid) or 0) / 1024)
         meta["finished_at"] = datetime.now(UTC).isoformat()
         meta["loadavg_after"] = Path("/proc/loadavg").read_text().split()[:3]
-        (out_dir / "rows.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1))
-        (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
+        (out_dir / "rows.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n")
+        (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1) + "\n")
         summarize(model, meta, rows)
     finally:
         logs = subprocess.run(
@@ -967,7 +971,7 @@ def table(snap: Path) -> None:
                     meta[k] = clean[k]
                 meta["speed_source"] = "speed.json"
             out.append(summarize(model, meta, rows))
-    (snap / "summary.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    (snap / "summary.json").write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
 
 
 def main() -> None:
