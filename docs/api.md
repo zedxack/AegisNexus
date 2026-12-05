@@ -74,17 +74,35 @@ Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa 
 | `POST /assistant/ask` `{question, session_id?}` | viewer+ (CSRF) | SSE oqimi (quyida). Yangi sessiya yoki o'zingizniki. |
 | `GET /assistant/sessions/{id}` | egasi yoki admin | Xabarlar (qadamlar, iqtiboslar, belgilar, o'lchovlar) va takliflar. |
 | `POST /assistant/feedback` `{message_id, rating: up\|down, correction?}` | viewer+ (CSRF) | Faqat o'z javobingizga; qayta yuborish yangilaydi. |
-| `POST /assistant/proposals/{id}/accept` | operator+ (CSRF) | Responder'ning o'sha yo'li: mos yonib turgan alert + `_skip_reason` + `_create_action`; L3 → `pending_approval`, tasdiq faqat `/actions/{id}/approve` (ya'ni `decide()`). Javob: `outcome` (`created` / `already_exists` / skip sababi), `action_id`, `action_status`, `risk_level`. |
+| `POST /assistant/proposals/{id}/accept` | operator+ (CSRF) | Responder'ning o'sha yo'li: mos yonib turgan alert + `_skip_reason` + `_create_action`; L3 → `pending_approval`, tasdiq faqat `/actions/{id}/approve` (ya'ni `decide()`). Javob: `outcome` (`created` / `already_exists` / skip sababi), `action_id`, `action_status`, `risk_level` (amal bo'lsa — amalning o'z darajasi; `already_exists` da responder oldinroq yaratgan **mavjud** amal), `note` (`pending_approval` bo'lsa: tasdiq faqat `decide()` yo'li — Telegram, `/actions/{id}/approve` yoki CLI; taklifni qabul qilish tasdiq emas). |
 | `POST /assistant/proposals/{id}/reject` | operator+ (CSRF) | |
 
 **SSE hodisalari** (`text/event-stream`): `status` (`{state: queued|started, label}`), `step` (`{n, tool, label, args,
-duplicate}` — masalan `label: "alertlar o'qilyapti"`), `token` (`{text}` — javob matni generatsiya paytida), oxirida `done`
+duplicate, auto?}` — masalan `label: "alertlar o'qilyapti"`; `auto: true` — orkestrator o'zi qo'shgan qadam, pastga
+qarang), `token` (`{text, provisional: true}` — javob matni generatsiya paytida; **vaqtinchalik**: post-tekshiruv uni rad
+etishi yoki to'ldirishi mumkin, UI yakuniy matnni faqat `done.answer` dan oladi), oxirida `done`
 (`{message_id, session_id, status: ok|refused|timeout|error, answer, citations[], flags[], insufficient_data, hypotheses?,
-missing_data?, steps[], metrics{ttft_s, first_step_s, total_s, queue_wait_s, model_steps, tool_calls, tool_tokens},
-proposals[]}`). `flags`: `unknown_citation`, `unverified_number` ("tekshirilmagan son"), `truncated`, `prompt_leak`,
-`llm_unavailable`, `queue_timeout`, `aborted`, `invalid_step`, `invalid_final`, `internal_error`. Iqtibos sifatida faqat
+missing_data?, steps[{n, tool, args, outcome, note, block, rows, tokens}], metrics{ttft_s, first_step_s, total_s,
+queue_wait_s, model_steps, tool_calls, tool_tokens, prompt_version, prompt_sha256}, proposals[]}`). `hypotheses[]` =
+`{cause_class, confidence, evidence[{block, fact}]}`: har gipotezada kamida bitta dalil va u **shu savolda** qaytgan
+blokka ishora qilishi shart; dalilsiz gipoteza olib tashlanadi, `missing_data` ga "dalil yetarli emas (…)" qo'shiladi,
+hech biri qolmasa `insufficient_data: true` (Stage 11a-3 A2). `flags`: `unknown_citation`, `unverified_number` ("tekshirilmagan son"), `truncated`, `prompt_leak`,
+`llm_unavailable`, `queue_timeout`, `aborted`, `invalid_step`, `invalid_final`, `internal_error`,
+`hypothesis_without_evidence`, `unasked_filter_retry` (Stage 11a-3 A1: `list_alerts`/`list_incidents` dagi
+`state`/`status` filtri savolda asossiz bo'lsa — kodda qotirilgan kalit so'zlar ro'yxati — va 0 qator bersa, orkestrator
+xuddi shu chaqiruvni filtrsiz qayta bajaradi; ikkala qadam ham `step` hodisasi va auditda, javob oxirida qaysi filtr
+ishlatilgani yoziladi). Javobdagi son savolda yozilgan bo'lsa, "tekshirilmagan" hisoblanmaydi. Iqtibos sifatida faqat
 **shu savolda** qaytgan bloklar (`dN`) qabul qilinadi; sana/vaqt butun birlik sifatida tekshiriladi (`06:08:05` dan 6, 8,
 5 sonlari "ma'lum" bo'lib qolmaydi).
+
+**Tool'lar (ADR 0011 + T1)**: `get_server_status`, `list_alerts` / `list_incidents` (`since_hours` **yoki**
+`from_date`/`to_date` — UTC kunlar, ikkalasi ham kiradi, ≤ 31 kun), `list_actions(hostname?, playbook_key?, status?,
+from_date?, to_date?)` (sana berilmasa oxirgi 7 kun), `get_incident`, `get_metric_summary`, `find_similar_incidents`,
+`propose_action`, `cannot_do`. Har ro'yxat sarlavhasida `qatorlar` = **jami** mos qatorlar (qisqartirilgan bo'lsa ham).
+
+**Prompt keshi**: backend model konteynerining `/health` holatini kuzatadi va har qayta ishga tushishdan keyin tizim
+promptini isitadi (`INFO: aegisnexus.assistant.warm: assistant warm-up after (re)start …`); eksperiment runner'i
+tiklagandan keyin ham isitadi. `ASSISTANT_WARM_WATCH=false` — o'chirish.
 
 **Cheklovlar**: foydalanuvchiga bir vaqtda 1 savol (aks holda 429), 10 savol / 10 daqiqa (429), global navbat 1 (model
 band bo'lsa `queued` hodisasi, 120 s dan keyin `queue_timeout`). Butun savolga 180 s; tool natijalari jami ≤ 600 token.
@@ -97,7 +115,8 @@ tekshiriladi); taklif o'zi tayangan bloklarni `citations` da saqlaydi.
 **CLI**: `python -m app.cli assistant ask "SAVOL" [--as USER] [--session ID] [--json]`, `assistant proposals list
 [--status S]`, `assistant proposals accept|reject ID [--as USER]`, `assistant warmup`, `assistant db-role` (parolni
 `ASSISTANT_DB_PASSWORD` dan rolga qayta qo'llaydi; SQL'ga faqat SCRAM-SHA-256 verifikatori yoziladi, parolning o'zi
-hech qachon — migratsiya ham shunday; parol berilmasa mavjud rol o'zgartirilmaydi). Indeks: `python -m app.assistant index`. `--as`siz CLI host operatori
+hech qachon — migratsiya ham shunday; parol berilmasa mavjud rol o'zgartirilmaydi). Indeks: `python -m app.assistant index`. Baholash: `make assistant-eval
+SPLIT=dev|test [OUT=…]` (`python -m app.assistant eval run|score|human`, docs/assistant/eval). `--as`siz CLI host operatori
 (`cli`, admin) sifatida ishlaydi.
 
 **Sozlamalar (env)**: `ASSISTANT_ENABLED` (false), `ASSISTANT_NAME` (Sardor), `ASSISTANT_DB_PASSWORD` (majburiy; o'qish
