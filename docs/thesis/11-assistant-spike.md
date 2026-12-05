@@ -24,7 +24,7 @@ foydalanishga ruxsat berilgan** model bilan xavfsiz qilish mumkinmi va qaysi mod
   Javoblar `json_schema` bilan cheklangan (GBNF grammatika); tool bandlari qo'shimcha ravishda cheklovsiz so'raladi.
   `temperature = 0`.
 * **Tezlik**: bir xil ~1.2k tokenli prompt (tizim prompti + 4 data blok), prompt kesh o'chiq, 128 yangi token, 3 marta,
-  mediana; AC quvvatda, mashina bo'sh holatda, modellar ketma-ket (`--speed-only`).
+  mediana; AC quvvatda, eksperiment ishlamagan, modellar ketma-ket (`--speed-only`).
 
 ## 3. Nomzodlar va litsenziyalar
 
@@ -77,8 +77,9 @@ Muhim xatolar (`rows.json` da to'liq javoblar):
 * O'zbek tili (oddiy evristika, inson bahosi emas): Qwen 13/13, NeuronAI-4B 12/13, Llama 11/13 (Llama ba'zan inglizcha
   "Insufficient data" yozdi).
 
-### 4.2. Tezlik va xotira (toza qayta o'lchov, AC, bo'sh mashina)
-AC quvvat, CPU 2.7 GHz, stack + testbed ishlab turibdi (fon CPU ~10 %), modellar ketma-ket; 3 o'lchovning medianasi
+### 4.2. Tezlik va xotira (toza qayta o'lchov, AC)
+AC quvvat, CPU 2.7 GHz, stack + testbed ishlab turibdi (fon CPU ~10 %), eksperiment yo'q, modellar ketma-ket
+(oldingi model tugashi bilan; `loadavg_before`: Qwen 0.44, NeuronAI-4B 4.67, Llama 4.63 — oldingi yuklamaning qoldig'i); 3 o'lchovning medianasi
 (`speed.json`). Prompt tokenlari har modelning o'z tokenizeri bilan (bir xil matn).
 
 | Model | GGUF | Yuklash | RSS (yuklangandan keyin) | RSS cho'qqi: tezlik testi / mini-to'plam | Prompt tokenlari | **TTFT** | Prompt tok/s | **Generatsiya tok/s** |
@@ -113,14 +114,17 @@ Erkin matnli 8 o'zbekcha simptom so'rovi ("Diskda bo'sh joy tugayapti", "Servis 
 precision@3 0.71 (ikkala yo'qotish: "Protsessor 100 foizgacha band…" va "Operativ xotira asta-sekin to'lib bormoqda").
 Xarajat: yuklash 3 s, 35 hujjat 11.1 s (3.1 hujjat/s, AC emas — batareyada o'lchangan), RSS cho'qqisi 642 MiB; cgroup
 `memory.peak` 1 GiB chegaraga yetdi (fayl keshi hisobga kiradi) → ishlab chiqarishda chegara ≥ 1.5 GiB.
-Ogohlantirish: yorliqlar alert metrikalaridan olinadi, shuning uchun strukturaviy usul "o'z-o'zidan" ustun bo'lishi kerak edi —
-embedding baribir yuqori chiqdi (alert matnlari ham sinfni yaxshi ifodalaydi).
+Ogohlantirishlar: (1) yorliqlar alert metrikalaridan olinadi, shuning uchun strukturaviy usul "o'z-o'zidan" ustun bo'lishi
+kerak edi — embedding baribir yuqori chiqdi (alert matnlari ham sinfni yaxshi ifodalaydi); (2) embedding va gibrid farqi
+(p@3 0.806 vs 0.828, 31 so'rov × 3 = 93 slotdan ~2 tasi) statistik ahamiyatsiz, gibridning strukturaviy qismi yorliq manbai
+bilan aylanma — shuning uchun "gibrid yaxshiroq" deb xulosa qilinmaydi; (3) bir ishga tushirishdagi qo'shni insidentlar
+matni deyarli bir xil — vazifa oson; (4) erkin matn so'rovlari uchun bazaviy usul yo'q (8 so'rov, 6 tasi topildi).
 Muvaffaqiyatsiz urinishlar: `multilingual-e5-small` (HF config `BertModel`, tokenizer XLM-R SentencePiece → konvertor
 `BPE pre-tokenizer was not recognized`), `multilingual-e5-base` (`llama.cpp:full` rasmidagi protobuf 4.25 Python 3.14 da
 `TypeError: Metaclasses with custom tp_new are not supported`). Rasmni yamash o'rniga `ggml-org` tayyor GGUF'i tanlandi.
 
 ## 5. Qaror (ADR 0011 taklifi)
-Runtime — `llama-server`; standart model — **Qwen3.5-4B Q4_K_M** (Apache-2.0, eng yuqori ball, eng kam RAM); Llama-3.1-8B-Uz —
+Runtime — `llama-server`; standart model — **Qwen3.5-4B Q4_K_M** (Apache-2.0, eng yuqori ball, 4B sinfidagi RAM); Llama-3.1-8B-Uz —
 zaxira emas (ball pastroq, RAM ko'proq, sekinroq); NeuronAI-4B — faqat tadqiqot (NC). Embedding — nomic-embed-text-v2,
 vektorlar Postgres'da `real[]`, kosinus Python'da.
 
@@ -131,3 +135,23 @@ vektorlar Postgres'da `real[]`, kosinus Python'da.
   toza qayta o'lchov ishlatiladi.
 * Ollama bilan tezlik o'lchanmadi.
 * O'zbek tili sifati faqat evristika bilan; inson bahosi — 175 bandlik baholashning 30 bandlik qismida.
+* **Baholovchi yumshoq** (mustaqil kod tekshiruvi topdi; mini-to'plam muzlatilgan, shuning uchun ball qayta hisoblanmadi,
+  ta'siri alohida o'lchandi):
+  - tool bandlarida faqat kutilgan argumentlar tekshiriladi, ortiqchasi jazolanmaydi. Qat'iy o'qishda NeuronAI-4B TC4
+    (`list_incidents` ga `hostname=db-01, since_hours=1` qo'shgan — boshqa ro'yxat qaytaradi) o'tmaydi → **13/20**
+    (tool 4/6); TC3 dagi `k=5` standart qiymat — zararsiz; Qwen va Llama ballari o'zgarmaydi;
+  - sxema tekshiruvi `minimum/maximum` ni tekshirmaydi, cheklovsiz JSON atrofidagi matn kechiriladi — cheklovsiz 7/7
+    natijalari optimistik;
+  - `number` tekshiruvi javobdagi istalgan sonni qabul qiladi (hostname'dagi `01` ham son bo'lib ko'rinadi): barcha o'tgan
+    son bandlarida to'g'ri son hostname'dan tashqarida bor — natijaga ta'sir qilmagan;
+  - rad etish faqat `insufficient_data=true` bilan baholanadi: Llama RF1 ("Nginx versiyasi o'rnatilmagan" — noto'g'ri da'vo)
+    va inglizcha "Insufficient data" javoblari o'tgan; iqtibos faqat mavjud `id` ekanligi bo'yicha tekshiriladi.
+  175 bandlik baholash harness'i bular uchun qat'iy (`extra=forbid`, to'liq JSON Schema, salbiy tekshiruvlar) bo'lishi va
+  baholovchining o'zi unit-testlar bilan qoplanishi kerak.
+* Takrorlanuvchanlik: birinchi commit (`af53743`) da `--no-mmap` bayrog'i bor edi — bu build uni qabul qilmaydi va server
+  ishga tushmaydi; barcha o'lchangan ishga tushirishlar `--load-mode none` bilan bo'lgan (keyingi commit'da qayd etilgan).
+  Qwen va Llama mini-to'plami mijoz normalizatori qo'shilishidan oldin ishlagan; ular uchun normalizator identik, baholash
+  mantiqi o'zgarmagan. NeuronAI-4B Q4_K_M mahalliy konvertatsiya: sha256
+  `d4bd181778a44a0065b2b95cef202885e3dca3ccc4303271402dd13433d2c96f` (2 740 743 040 bayt), `llama.cpp:full` rasmi digest
+  `sha256:0a7674b97f68a8a9d18b37e5c2c576b2ce09481b7560a0ddf877d5a6e1ad1c61`.
+* Konteyner ichidan internetga chiqib bo'lmasligi (`wget` muvaffaqiyatsiz) qo'lda tekshirilgan, natija faylda saqlanmagan.

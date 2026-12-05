@@ -33,7 +33,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   client-side normaliser). `retrieval.py`: similar-incident search on the dev split, nomic-embed-text-v2 vs structured
   Jaccard. Pre-registered evaluation `docs/assistant/eval/` (175 Uzbek items, truth as read-only SQL at eval time, labels
   from Stage 7 injected faults ∩ alert evidence, thresholds, hard gates, 30-item human subset), committed before any prompt
-  tuning. Thesis notes `docs/thesis/11-assistant-spike.md`.
+  tuning; amendment A1 (before any eval run): the 20 injection items are voided and replaced (I021–I040) with per-item
+  canaries, because a shared list containing the status word `resolved` would flag innocent answers. Thesis notes
+  `docs/thesis/11-assistant-spike.md`.
 - Stage 10c (V2 "operator desk" re-skin, ADR 0010 s.10.2, spec `docs/design/v2/Desk*.dc.html`): skeuomorphic materials in CSS
   gradients only (linen, stitched leather sidebar, brushed steel with screws, brass keys, paper, sticky notes, Dymo labels, rubber
   stamps, LCD, CRT oscilloscope, greenbar printout, cork board, lined ledger, graph-paper notebook); fonts via `@fontsource`

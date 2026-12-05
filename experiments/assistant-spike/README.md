@@ -17,15 +17,17 @@ Mahsulot kodi emas: faqat o'lchov skriptlari. Natijalar va qaror — ADR 0011, `
 
 ## Qayta ishlab chiqarish
 ```bash
-experiments/assistant-spike/fetch-models.sh                # bir marta, internet kerak; keyin hammasi oflayn
+experiments/assistant-spike/fetch-models.sh                # bir marta, internet kerak (~20 GB); keyin hammasi oflayn
+experiments/assistant-spike/fetch-models.sh qwen35-4b      # yoki faqat bitta model (dest prefiksi bo'yicha)
 # NeuronAI-4B: rasmiy safetensors -> tokenizer mosligi -> GGUF f16 -> Q4_K_M (oflayn, llama.cpp:full; thesis 11 §3.1)
 M="-v $PWD/deploy/models:/models -v $PWD/experiments/assistant-spike:/spike:ro -v $PWD/docs/assistant/eval:/eval:ro"
-docker run --rm --network none -u $(id -u):$(id -g) -e HOME=/tmp $M --entrypoint python3 ghcr.io/ggml-org/llama.cpp:full \
+docker run --rm --network none -u $(id -u):$(id -g) -e HOME=/tmp $M --entrypoint python3 ghcr.io/ggml-org/llama.cpp@sha256:0a7674b97f68a8a9d18b37e5c2c576b2ce09481b7560a0ddf877d5a6e1ad1c61 \
   /spike/tokfid.py neuronai-4b-hf llama-bpe                                   # 212/212 bo'lishi shart
-docker run --rm --network none -u $(id -u):$(id -g) -e HOME=/tmp $M --entrypoint python3 ghcr.io/ggml-org/llama.cpp:full \
+docker run --rm --network none -u $(id -u):$(id -g) -e HOME=/tmp $M --entrypoint python3 ghcr.io/ggml-org/llama.cpp@sha256:0a7674b97f68a8a9d18b37e5c2c576b2ce09481b7560a0ddf877d5a6e1ad1c61 \
   /spike/tokfid.py neuronai-4b-hf llama-bpe /models/neuronai-4b/NeuronAI-4B-f16.gguf
 docker run --rm --network none -u $(id -u):$(id -g) -v $PWD/deploy/models:/models --entrypoint /app/llama-quantize \
-  ghcr.io/ggml-org/llama.cpp:full /models/neuronai-4b/NeuronAI-4B-f16.gguf /models/neuronai-4b/NeuronAI-4B-Q4_K_M.gguf Q4_K_M 4
+  ghcr.io/ggml-org/llama.cpp@sha256:0a7674b97f68a8a9d18b37e5c2c576b2ce09481b7560a0ddf877d5a6e1ad1c61 /models/neuronai-4b/NeuronAI-4B-f16.gguf /models/neuronai-4b/NeuronAI-4B-Q4_K_M.gguf Q4_K_M 4
+sha256sum deploy/models/neuronai-4b/NeuronAI-4B-Q4_K_M.gguf   # kutilgan: d4bd181778a44a0065b2b95cef202885e3dca3ccc4303271402dd13433d2c96f
 cd backend
 uv run python ../experiments/assistant-spike/spike.py snapshot
 uv run python ../experiments/assistant-spike/spike.py run --model qwen35-4b
