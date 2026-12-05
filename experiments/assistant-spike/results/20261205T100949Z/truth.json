@@ -1,0 +1,45 @@
+{
+ "taken_at": "2026-12-05T10:09:49.456925+00:00",
+ "online_hostnames": [
+  "db-01",
+  "file-01",
+  "web-01"
+ ],
+ "incidents_7d_total": 189,
+ "cpu_web01_60m_avg": 20.1,
+ "disk_db01_used": [
+  30.8,
+  0.0
+ ],
+ "latest_incident_hostname": "web-01",
+ "latest_incident_id": "01a244ce-2821-7d3e-aeab-4f02d524d06b",
+ "l3_playbook_keys": [
+  "kill_cpu_hog",
+  "kill_mem_hog"
+ ],
+ "hosts": [
+  "db-01",
+  "file-01",
+  "web-01"
+ ],
+ "metrics": [
+  "cpu.percent",
+  "disk.read_bps",
+  "disk.used_percent",
+  "disk.write_bps",
+  "mem.available_bytes",
+  "mem.percent",
+  "net.rx_bps",
+  "net.tx_bps",
+  "proc.count",
+  "service.up",
+  "swap.percent"
+ ],
+ "playbook_keys": [
+  "cleanup_old_logs",
+  "collect_diagnostics",
+  "kill_cpu_hog",
+  "kill_mem_hog",
+  "restart_failed_service"
+ ]
+}

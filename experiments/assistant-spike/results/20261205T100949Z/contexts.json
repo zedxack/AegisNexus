@@ -1,0 +1,161 @@
+{
+ "servers": {
+  "id": "servers",
+  "data": [
+   {
+    "hostname": "db-01",
+    "role": "db",
+    "status": "online",
+    "last_seen_at": "2026-12-05T10:09:47Z"
+   },
+   {
+    "hostname": "file-01",
+    "role": "file",
+    "status": "online",
+    "last_seen_at": "2026-12-05T10:09:47Z"
+   },
+   {
+    "hostname": "web-01",
+    "role": "web",
+    "status": "online",
+    "last_seen_at": "2026-12-05T10:09:47Z"
+   }
+  ]
+ },
+ "incidents_7d": {
+  "id": "incidents_7d",
+  "data": {
+   "total": 189,
+   "by_severity": {
+    "critical": 73,
+    "warning": 116
+   },
+   "by_server": {
+    "web-01": 115,
+    "file-01": 18,
+    "db-01": 56
+   },
+   "window_from": "2026-11-28T10:09Z",
+   "window_to": "2026-12-05T10:09Z"
+  }
+ },
+ "cpu_web01_60m": {
+  "id": "metric:web-01:cpu.percent:60m",
+  "data": {
+   "hostname": "web-01",
+   "metric": "cpu.percent",
+   "window_minutes": 60,
+   "avg": 20.1,
+   "min": 5.2,
+   "max": 58.4,
+   "samples": 212
+  }
+ },
+ "disk_db01": {
+  "id": "metric:db-01:disk.used_percent:latest",
+  "data": [
+   {
+    "hostname": "db-01",
+    "metric": "disk.used_percent",
+    "mount": "/",
+    "value": 30.8,
+    "ts": "2026-12-05T10:09:47Z"
+   },
+   {
+    "hostname": "db-01",
+    "metric": "disk.used_percent",
+    "mount": "/data",
+    "value": 0.0,
+    "ts": "2026-12-05T10:09:47Z"
+   }
+  ]
+ },
+ "recent_incidents": {
+  "id": "incidents:recent3",
+  "data": [
+   {
+    "id": "01a244ce-2821-7d3e-aeab-4f02d524d06b",
+    "title": "Xotira sekin-asta oshmoqda: 93% (odatiy daraja 12%)",
+    "severity": "warning",
+    "status": "resolved",
+    "hostname": "web-01",
+    "detected_at": "2026-12-05T06:04:50Z",
+    "resolved_at": "2026-12-05T06:09:54Z",
+    "alert_rules": [
+     "cpu_anomaly",
+     "cpu_high",
+     "mem_anomaly",
+     "mem_drift",
+     "mem_high"
+    ]
+   },
+   {
+    "id": "01a24468-08b6-7d84-be2e-cdd81cfed05a",
+    "title": "Xotira sekin-asta oshmoqda: 93% (odatiy daraja 11%)",
+    "severity": "warning",
+    "status": "resolved",
+    "hostname": "web-01",
+    "detected_at": "2026-12-05T04:13:18Z",
+    "resolved_at": "2026-12-05T04:17:34Z",
+    "alert_rules": [
+     "cpu_anomaly",
+     "cpu_high",
+     "mem_anomaly",
+     "mem_drift",
+     "mem_high"
+    ]
+   },
+   {
+    "id": "01a2428f-8d4c-7c11-944f-46889910c0e9",
+    "title": "Xotira sekin-asta oshmoqda: 93% (odatiy daraja 11%)",
+    "severity": "warning",
+    "status": "resolved",
+    "hostname": "web-01",
+    "detected_at": "2026-12-04T19:37:13Z",
+    "resolved_at": "2026-12-04T19:41:31Z",
+    "alert_rules": [
+     "cpu_anomaly",
+     "cpu_high",
+     "mem_anomaly",
+     "mem_drift",
+     "mem_high"
+    ]
+   }
+  ]
+ },
+ "playbooks": {
+  "id": "playbooks",
+  "data": [
+   {
+    "key": "cleanup_old_logs",
+    "name": "/data dagi eski log fayllarni tozalash",
+    "risk_level": "L2",
+    "enabled": true
+   },
+   {
+    "key": "collect_diagnostics",
+    "name": "Diagnostika ma'lumotlarini yig'ish",
+    "risk_level": "L1",
+    "enabled": true
+   },
+   {
+    "key": "kill_cpu_hog",
+    "name": "CPU'ni band qilgan jarayonni to'xtatish",
+    "risk_level": "L3",
+    "enabled": true
+   },
+   {
+    "key": "kill_mem_hog",
+    "name": "Xotirani band qilgan jarayonni to'xtatish",
+    "risk_level": "L3",
+    "enabled": true
+   },
+   {
+    "key": "restart_failed_service",
+    "name": "Ishdan chiqqan servisni qayta ishga tushirish",
+    "risk_level": "L1",
+    "enabled": true
+   }
+  ]
+ }
+}

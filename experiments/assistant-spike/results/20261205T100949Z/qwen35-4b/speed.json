@@ -1,0 +1,59 @@
+{
+ "model": "qwen35-4b",
+ "file": "qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf",
+ "hf": "Qwen/Qwen3.5-4B (GGUF: unsloth/Qwen3.5-4B-GGUF)",
+ "license": "Apache-2.0",
+ "mem_limit": "6g",
+ "started_at": "2026-12-05T14:45:08.133939+00:00",
+ "ctx": 4096,
+ "threads": 4,
+ "image": "ghcr.io/ggml-org/llama.cpp@sha256:6b0fd6310fcc703a1a28159848a4c34f4342b739c0bbe3d6ad681ed9b561faca",
+ "loadavg_before": [
+  "0.44",
+  "0.77",
+  "1.97"
+ ],
+ "ac_online": true,
+ "cpu_mhz_before": [
+  2700,
+  2700,
+  2700,
+  2700
+ ],
+ "gguf_bytes": 2740937888,
+ "load_s": 6.0,
+ "build": "b13004-a105b1924",
+ "mem_idle_cgroup_mib": 5319,
+ "rss_idle_mib": 2910,
+ "client_normalizer": false,
+ "speed": [
+  {
+   "ttft_s": 85.91,
+   "prompt_tokens": 1273,
+   "prompt_tps": 14.82,
+   "gen_tokens": 128,
+   "gen_tps": 4.76
+  },
+  {
+   "ttft_s": 85.23,
+   "prompt_tokens": 1273,
+   "prompt_tps": 14.94,
+   "gen_tokens": 128,
+   "gen_tps": 4.66
+  },
+  {
+   "ttft_s": 86.55,
+   "prompt_tokens": 1273,
+   "prompt_tps": 14.71,
+   "gen_tokens": 128,
+   "gen_tps": 4.69
+  }
+ ],
+ "mem_peak_cgroup_mib": 5510,
+ "rss_peak_mib": 3133,
+ "loadavg_after": [
+  "4.67",
+  "3.44",
+  "2.81"
+ ]
+}
