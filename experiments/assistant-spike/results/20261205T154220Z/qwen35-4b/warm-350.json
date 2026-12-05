@@ -1,0 +1,222 @@
+{
+ "model": "qwen35-4b",
+ "file": "qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf",
+ "started_at": "2026-12-05T16:24:38.666312+00:00",
+ "ctx": 4096,
+ "threads": 4,
+ "server_extra_args": [
+  "--cache-ram",
+  "1024"
+ ],
+ "image": "ghcr.io/ggml-org/llama.cpp@sha256:6b0fd6310fcc703a1a28159848a4c34f4342b739c0bbe3d6ad681ed9b561faca",
+ "loadavg_before": [
+  "3.50",
+  "4.27",
+  "3.85"
+ ],
+ "ac_online": true,
+ "load_s": 5.0,
+ "build": "b13004-a105b1924",
+ "system_tokens": 1329,
+ "question_tokens": [
+  85,
+  80,
+  74
+ ],
+ "cold_first_request": {
+  "ttft_s": 90.12,
+  "wall_s": 91.53,
+  "prompt_processed": 1364,
+  "prompt_cached": 0,
+  "prompt_tps": 15.14,
+  "gen_tokens": 8,
+  "gen_tps": 4.96,
+  "finish": "length"
+ },
+ "tool_result_tokens": {
+  "350": 200
+ },
+ "results": {
+  "a_warm_question": [
+   {
+    "q": 0,
+    "warmup": {
+     "ttft_s": 3.07,
+     "wall_s": 4.47,
+     "prompt_processed": 25,
+     "prompt_cached": 1334,
+     "prompt_tps": 8.18,
+     "gen_tokens": 8,
+     "gen_tps": 4.98,
+     "finish": "length"
+    },
+    "ttft_s": 7.04,
+    "wall_s": 14.3,
+    "prompt_processed": 97,
+    "prompt_cached": 1334,
+    "prompt_tps": 13.79,
+    "gen_tokens": 36,
+    "gen_tps": 4.82,
+    "finish": "stop",
+    "text": "{\"tool\": \"list_alerts\", \"args\": {\"hostname\": \"web-01\", \"state\": \"firing\", \"since_hours\": 24}}"
+   },
+   {
+    "q": 1,
+    "warmup": {
+     "ttft_s": 2.55,
+     "wall_s": 4.24,
+     "prompt_processed": 25,
+     "prompt_cached": 1334,
+     "prompt_tps": 9.82,
+     "gen_tokens": 8,
+     "gen_tps": 4.14,
+     "finish": "length"
+    },
+    "ttft_s": 7.26,
+    "wall_s": 13.27,
+    "prompt_processed": 92,
+    "prompt_cached": 1334,
+    "prompt_tps": 12.69,
+    "gen_tokens": 28,
+    "gen_tps": 4.49,
+    "finish": "stop",
+    "text": "{\"tool\": \"list_incidents\", \"args\": {\"hostname\": \"db-01\", \"since_hours\": 1}}"
+   },
+   {
+    "q": 2,
+    "warmup": {
+     "ttft_s": 2.99,
+     "wall_s": 4.47,
+     "prompt_processed": 25,
+     "prompt_cached": 1334,
+     "prompt_tps": 8.39,
+     "gen_tokens": 8,
+     "gen_tps": 4.72,
+     "finish": "length"
+    },
+    "ttft_s": 6.53,
+    "wall_s": 14.47,
+    "prompt_processed": 86,
+    "prompt_cached": 1334,
+    "prompt_tps": 13.2,
+    "gen_tokens": 39,
+    "gen_tps": 4.78,
+    "finish": "stop",
+    "text": "{\"tool\": \"get_metric_summary\", \"args\": {\"hostname\": \"file-01\", \"metric\": \"disk.used_percent\", \"window_minutes\": 1440}}"
+   }
+  ],
+  "loop_350": [
+   {
+    "q": 0,
+    "total_s": 47.8,
+    "step1": {
+     "ttft_s": 7.36,
+     "wall_s": 14.76,
+     "prompt_processed": 97,
+     "prompt_cached": 1334,
+     "prompt_tps": 13.2,
+     "gen_tokens": 36,
+     "gen_tps": 4.73,
+     "finish": "stop",
+     "text": "{\"tool\": \"list_alerts\", \"args\": {\"hostname\": \"web-01\", \"state\": \"firing\", \"since_hours\": 24}}"
+    },
+    "step2": {
+     "ttft_s": 19.28,
+     "wall_s": 33.04,
+     "prompt_processed": 265,
+     "prompt_cached": 1427,
+     "prompt_tps": 13.75,
+     "gen_tokens": 67,
+     "gen_tps": 4.8,
+     "finish": "stop",
+     "text": "{\"answer\": \"Bugun ertalabdan beri web-01 serverida CPU va xotira bo'yicha hech qanday yonib turibdigan alert yo'q. CPU alerti yopildi.\", \"citations\": [\"tool:list_alerts\"], \"insufficient_data\": true}"
+    }
+   },
+   {
+    "q": 1,
+    "total_s": 46.47,
+    "step1": {
+     "ttft_s": 7.01,
+     "wall_s": 12.68,
+     "prompt_processed": 92,
+     "prompt_cached": 1334,
+     "prompt_tps": 13.14,
+     "gen_tokens": 28,
+     "gen_tps": 4.76,
+     "finish": "stop",
+     "text": "{\"tool\": \"list_incidents\", \"args\": {\"hostname\": \"db-01\", \"since_hours\": 1}}"
+    },
+    "step2": {
+     "ttft_s": 18.6,
+     "wall_s": 33.79,
+     "prompt_processed": 257,
+     "prompt_cached": 1422,
+     "prompt_tps": 13.83,
+     "gen_tokens": 72,
+     "gen_tps": 4.67,
+     "finish": "stop",
+     "text": "{\"answer\": \"db-01 uchun so'nggi insident haqida ma'lumot yo'q. Berilgan ma'lumotlar faqat web-01 serveridagi CPU alertini ko'rsatadi.\", \"citations\": [\"tool:list_alerts\"], \"insufficient_data\": true}"
+    }
+   },
+   {
+    "q": 2,
+    "total_s": 52.77,
+    "step1": {
+     "ttft_s": 6.53,
+     "wall_s": 14.75,
+     "prompt_processed": 86,
+     "prompt_cached": 1334,
+     "prompt_tps": 13.19,
+     "gen_tokens": 39,
+     "gen_tps": 4.62,
+     "finish": "stop",
+     "text": "{\"tool\": \"get_metric_summary\", \"args\": {\"hostname\": \"file-01\", \"metric\": \"disk.used_percent\", \"window_minutes\": 1440}}"
+    },
+    "step2": {
+     "ttft_s": 19.51,
+     "wall_s": 38.02,
+     "prompt_processed": 268,
+     "prompt_cached": 1416,
+     "prompt_tps": 13.74,
+     "gen_tokens": 86,
+     "gen_tps": 4.59,
+     "finish": "stop",
+     "text": "{\"answer\": \"file-01 serveri uchun disk to'ldirish prognozi va operator amaliyotlari haqida ma'lumot yo'q. Faqat web-01 serveri uchun yechilgan CPU xavfsizligi xabari mavjud.\", \"citations\": [\"tool:list_alerts\"], \"insufficient_data\": true}"
+    }
+   }
+  ]
+ },
+ "mem_peak_cgroup_mib": 3266,
+ "rss_peak_mib": 3274,
+ "loadavg_after": [
+  "4.52",
+  "4.35",
+  "4.01"
+ ],
+ "finished_at": "2026-12-05T16:29:50.739329+00:00",
+ "summary": {
+  "a_ttft_s_median": 7.04,
+  "a_prompt_processed": [
+   97,
+   92,
+   86
+  ],
+  "a_prompt_cached": [
+   1334,
+   1334,
+   1334
+  ],
+  "loop_350_tool_tokens": 200,
+  "loop_350_total_s_median": 47.8,
+  "loop_350_step2_processed": [
+   265,
+   257,
+   268
+  ],
+  "loop_350_answer_tokens": [
+   67,
+   72,
+   86
+  ]
+ }
+}

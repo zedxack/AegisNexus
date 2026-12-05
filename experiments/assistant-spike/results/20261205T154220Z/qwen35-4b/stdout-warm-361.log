@@ -1,0 +1,8 @@
+qwen35-4b cold {'ttft_s': 94.71, 'wall_s': 96.09, 'prompt_processed': 1364, 'prompt_cached': 0, 'prompt_tps': 14.41, 'gen_tokens': 8, 'gen_tps': 5.05, 'finish': 'length'}
+qwen35-4b a 0 {'ttft_s': 7.04, 'wall_s': 13.59, 'prompt_processed': 97, 'prompt_cached': 1334, 'prompt_tps': 13.79, 'gen_tokens': 36, 'gen_tps': 5.35, 'finish': 'stop'}
+qwen35-4b loop_361 0 total 59.81 {'ttft_s': 30.01, 'wall_s': 44.8, 'prompt_processed': 426, 'prompt_cached': 1427, 'prompt_tps': 14.2, 'gen_tokens': 73, 'gen_tps': 4.87, 'finish': 'stop'}
+qwen35-4b a 1 {'ttft_s': 6.54, 'wall_s': 12.25, 'prompt_processed': 92, 'prompt_cached': 1334, 'prompt_tps': 14.09, 'gen_tokens': 28, 'gen_tps': 4.72, 'finish': 'stop'}
+qwen35-4b loop_361 1 total 56.78 {'ttft_s': 28.52, 'wall_s': 44.17, 'prompt_processed': 418, 'prompt_cached': 1422, 'prompt_tps': 14.66, 'gen_tokens': 75, 'gen_tps': 4.73, 'finish': 'stop'}
+qwen35-4b a 2 {'ttft_s': 6.57, 'wall_s': 13.83, 'prompt_processed': 86, 'prompt_cached': 1334, 'prompt_tps': 13.1, 'gen_tokens': 39, 'gen_tps': 5.23, 'finish': 'stop'}
+qwen35-4b loop_361 2 total 60.06 {'ttft_s': 29.25, 'wall_s': 46.04, 'prompt_processed': 429, 'prompt_cached': 1416, 'prompt_tps': 14.67, 'gen_tokens': 84, 'gen_tps': 4.95, 'finish': 'stop'}
+{"a_ttft_s_median": 6.57, "a_prompt_processed": [97, 92, 86], "a_prompt_cached": [1334, 1334, 1334], "loop_361_tool_tokens": 361, "loop_361_total_s_median": 59.81, "loop_361_step2_processed": [426, 418, 429], "loop_361_answer_tokens": [73, 75, 84]}

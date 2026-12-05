@@ -1,0 +1,59 @@
+{
+ "model": "neuronai-4b",
+ "file": "neuronai-4b/NeuronAI-4B-Q4_K_M.gguf",
+ "hf": "NeuronUz/NeuronAI-4B (base Qwen/Qwen3.5-4B; converted + quantised locally, pre-tokenizer llama-bpe, tokfid 212/212)",
+ "license": "CC-BY-NC-4.0 (non-commercial: never the default)",
+ "mem_limit": "6g",
+ "started_at": "2026-12-05T14:50:56.131681+00:00",
+ "ctx": 4096,
+ "threads": 4,
+ "image": "ghcr.io/ggml-org/llama.cpp@sha256:6b0fd6310fcc703a1a28159848a4c34f4342b739c0bbe3d6ad681ed9b561faca",
+ "loadavg_before": [
+  "4.67",
+  "3.44",
+  "2.81"
+ ],
+ "ac_online": true,
+ "cpu_mhz_before": [
+  2700,
+  2704,
+  2700,
+  2793
+ ],
+ "gguf_bytes": 2740743040,
+ "load_s": 6.0,
+ "build": "b13004-a105b1924",
+ "mem_idle_cgroup_mib": 5518,
+ "rss_idle_mib": 2906,
+ "client_normalizer": true,
+ "speed": [
+  {
+   "ttft_s": 81.3,
+   "prompt_tokens": 1195,
+   "prompt_tps": 14.7,
+   "gen_tokens": 128,
+   "gen_tps": 4.98
+  },
+  {
+   "ttft_s": 79.71,
+   "prompt_tokens": 1195,
+   "prompt_tps": 14.99,
+   "gen_tokens": 128,
+   "gen_tps": 5.04
+  },
+  {
+   "ttft_s": 78.86,
+   "prompt_tokens": 1195,
+   "prompt_tps": 15.15,
+   "gen_tokens": 128,
+   "gen_tps": 5.29
+  }
+ ],
+ "mem_peak_cgroup_mib": 5750,
+ "rss_peak_mib": 3135,
+ "loadavg_after": [
+  "4.63",
+  "4.14",
+  "3.30"
+ ]
+}

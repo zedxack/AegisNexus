@@ -1,0 +1,92 @@
+{
+ "corpus": 35,
+ "incident_queries": 31,
+ "embed_model": "nomic-ai/nomic-embed-text-v2-moe (Apache-2.0), ggml-org GGUF q8_0, llama.cpp --embedding --pooling mean",
+ "dim": 768,
+ "load_s": 3.0,
+ "corpus_embed_s": 11.12,
+ "docs_per_s": 3.1,
+ "text_queries_s": 1.1,
+ "rss_peak_mib": 642,
+ "cgroup_peak_mib": 1024,
+ "incident_to_incident": {
+  "random": {
+   "hit@3": 0.452,
+   "p@3": 0.161
+  },
+  "structured": {
+   "hit@3": 0.903,
+   "p@3": 0.667
+  },
+  "embed": {
+   "hit@3": 0.968,
+   "p@3": 0.806
+  },
+  "hybrid": {
+   "hit@3": 0.968,
+   "p@3": 0.828
+  }
+ },
+ "text_to_incident": {
+  "hit@3": 0.75,
+  "p@3": 0.709,
+  "per_query": [
+   {
+    "query": "Protsessor 100 foizgacha band bo'lib qoldi, server sekinlashdi",
+    "class": "cpu_saturation",
+    "hit@3": 0,
+    "p@3": 0.0,
+    "relevant_in_corpus": 9
+   },
+   {
+    "query": "CPU yuklanishi uzoq vaqt odatdagidan ancha yuqori",
+    "class": "cpu_saturation",
+    "hit@3": 1,
+    "p@3": 1.0,
+    "relevant_in_corpus": 9
+   },
+   {
+    "query": "Operativ xotira asta-sekin to'lib bormoqda",
+    "class": "memory_pressure",
+    "hit@3": 0,
+    "p@3": 0.0,
+    "relevant_in_corpus": 8
+   },
+   {
+    "query": "RAM deyarli tugadi, xotira juda yuqori",
+    "class": "memory_pressure",
+    "hit@3": 1,
+    "p@3": 0.67,
+    "relevant_in_corpus": 8
+   },
+   {
+    "query": "Diskda bo'sh joy tugayapti",
+    "class": "disk_full",
+    "hit@3": 1,
+    "p@3": 1.0,
+    "relevant_in_corpus": 11
+   },
+   {
+    "query": "Disk to'lishi prognoz qilinmoqda, bandlik oshib boryapti",
+    "class": "disk_full",
+    "hit@3": 1,
+    "p@3": 1.0,
+    "relevant_in_corpus": 11
+   },
+   {
+    "query": "Servis to'xtab qoldi va ishlamayapti",
+    "class": "service_down",
+    "hit@3": 1,
+    "p@3": 1.0,
+    "relevant_in_corpus": 7
+   },
+   {
+    "query": "Servis tez-tez o'chib-yonib turibdi",
+    "class": "service_down",
+    "hit@3": 1,
+    "p@3": 1.0,
+    "relevant_in_corpus": 7
+   }
+  ]
+ }
+}

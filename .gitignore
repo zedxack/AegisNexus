@@ -30,3 +30,6 @@ experiments/logs/
 # ML models (ADR 0009): trained locally, versioned; a frozen model is committed explicitly with `git add -f`
 deploy/ml/*
 !deploy/ml/.gitkeep
+
+# Stage 11 assistant spike: local LLM weights (GGUF / HF), fetched by experiments/assistant-spike/fetch-models.sh
+deploy/models/

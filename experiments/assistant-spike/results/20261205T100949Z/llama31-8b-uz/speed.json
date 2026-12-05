@@ -1,0 +1,59 @@
+{
+ "model": "llama31-8b-uz",
+ "file": "llama31-8b-uz/Llama-3.1-8B-Instruct-Uz.Q4_K_M.gguf",
+ "hf": "behbudiy/Llama-3.1-8B-Instruct-Uz (GGUF: mradermacher/Llama-3.1-8B-Instruct-Uz-GGUF)",
+ "license": "Llama 3.1 Community License",
+ "mem_limit": "8g",
+ "started_at": "2026-12-05T14:56:20.253805+00:00",
+ "ctx": 4096,
+ "threads": 4,
+ "image": "ghcr.io/ggml-org/llama.cpp@sha256:6b0fd6310fcc703a1a28159848a4c34f4342b739c0bbe3d6ad681ed9b561faca",
+ "loadavg_before": [
+  "4.63",
+  "4.14",
+  "3.30"
+ ],
+ "ac_online": true,
+ "cpu_mhz_before": [
+  2700,
+  2701,
+  2701,
+  2778
+ ],
+ "gguf_bytes": 4920736512,
+ "load_s": 9.0,
+ "build": "b13004-a105b1924",
+ "mem_idle_cgroup_mib": 8191,
+ "rss_idle_mib": 5302,
+ "client_normalizer": false,
+ "speed": [
+  {
+   "ttft_s": 138.92,
+   "prompt_tokens": 1129,
+   "prompt_tps": 8.13,
+   "gen_tokens": 128,
+   "gen_tps": 2.75
+  },
+  {
+   "ttft_s": 140.2,
+   "prompt_tokens": 1129,
+   "prompt_tps": 8.05,
+   "gen_tokens": 128,
+   "gen_tps": 2.7
+  },
+  {
+   "ttft_s": 141.47,
+   "prompt_tokens": 1129,
+   "prompt_tps": 7.98,
+   "gen_tokens": 128,
+   "gen_tps": 2.7
+  }
+ ],
+ "mem_peak_cgroup_mib": 8192,
+ "rss_peak_mib": 5412,
+ "loadavg_after": [
+  "4.49",
+  "4.50",
+  "3.91"
+ ]
+}

@@ -18,6 +18,7 @@ to'qilmaydi. Hali o'lchanmagan narsa "o'lchanmagan" deb yoziladi.
 | `08-adaptive-tuning.md` | Adaptiv aniqlash: tuning, replay, parametrlarni muzlatish | 2-bob (usullar), 4-bob |
 | `09-ml-detection.md` | ML: Isolation Forest, disk prognozi, held-out reja, 1-faza sanity | 2-bob (usullar), 4-bob |
 | `10-auth-and-dashboard-api.md` | Autentifikatsiya, dashboard API, Telegram bilan bir xil tasdiqlash yo'li, SSE | 2-bob (usullar), 3-bob, 4-bob |
+| `11-assistant-spike.md` | Lokal LLM yordamchi spike'i: modellar, litsenziyalar, RAM/TTFT/tok/s, o'zbekcha mini-to'plam, tokenizer mosligi, retrieval | 2-bob (usullar), 4-bob |
 
 Rejalashtirilgan bob tuzilmasi:
 

@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Fixed
+- Frontend: the opened guard cover no longer shows an empty dark label pill (the label `span` is hidden while the cover is open).
 - Tests: `test_poller_end_to_end_with_getupdates_long_polling` cancelled the poller as soon as the action was `running`, which
   could be before the poller's confirming `getUpdates(offset=2)`; it failed once in a full run (0/8 in isolation). It now waits
   for both effects.
@@ -20,6 +21,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 11a-1 (assistant "Posbon" research spike, ADR 0011, `experiments/assistant-spike/`, no product code):
+  checksum-verified one-time model download (`models.lock`: HF revision + size + sha256/git-sha1; `fetch-models.sh` into the
+  gitignored `deploy/models/`); `spike.py` benchmarks GGUF models in `llama-server` (image pinned by digest) on an `--internal`
+  Docker network (no internet, verified), read-only rootfs, `--cap-drop ALL`, memory cap, no mmap: load time, RSS, TTFT,
+  prompt/generation tok/s and a 20-item Uzbek mini-set frozen before the first run (ops Q&A from a DB snapshot, JSON tool
+  calls with `json_schema`-constrained decoding and without, refusal, prompt injection in log lines). Mini-set: Qwen3.5-4B
+  (Apache-2.0) 19/20, NeuronAI-4B (CC-BY-NC-4.0, benchmark only) 14/20, Llama-3.1-8B-Instruct-Uz (Llama 3.1 licence) 13/20;
+  constrained JSON valid 60/60. NeuronAI-Uzbek (Apache-2.0) could not be converted faithfully (custom tokenizer: 8/29 texts
+  tokenised identically), so NeuronAI-4B was benchmarked instead after a 212/212 tokenizer-fidelity check (`tokfid.py`,
+  client-side normaliser). `retrieval.py`: similar-incident search on the dev split, nomic-embed-text-v2 vs structured
+  Jaccard. Pre-registered evaluation `docs/assistant/eval/` (175 Uzbek items, truth as read-only SQL at eval time, labels
+  from Stage 7 injected faults ∩ alert evidence, thresholds, hard gates, 30-item human subset), committed before any prompt
+  tuning; amendment A1 (before any eval run): the 20 injection items are voided and replaced (I021–I040) with per-item
+  canaries, because a shared list containing the status word `resolved` would flag innocent answers. Thesis notes
+  `docs/thesis/11-assistant-spike.md`. ADR 0011 **accepted** (2026-12-05; `ASSISTANT_NAME`, default "Posbon").
+- Stage 11a-1 warm prompt-cache latency (`spike.py warm`, Qwen3.5-4B, snapshot `20261205T154220Z`, real `list_alerts` rows as
+  the tool result): TTFT for a new question with the system prompt + tool schemas cached 7.0 s (cold 89.9–94.7 s; reused via the `--cache-ram` host prompt cache); full 2-step
+  loop (question -> tool JSON -> tool result -> final answer) 59.8 s with a 361-token tool result, 129.0 s with 1 347 tokens.
+  ADR 0011 s.4 tool-result budget lowered from 1 500 tokens per step to 600 tokens per question, all steps combined
+  (measured 73.3 s at 532 tokens); `--cache-ram 1024`. The warm-only snapshot carries a `WARM_ONLY` marker so `run`/`table`
+  never default to it.
+- Spike: `deploy/models/` cleanup (f16 intermediate and the two HF source trees removed; `models.lock` unchanged, they are
+  re-downloadable).
 - Stage 10c (V2 "operator desk" re-skin, ADR 0010 s.10.2, spec `docs/design/v2/Desk*.dc.html`): skeuomorphic materials in CSS
   gradients only (linen, stitched leather sidebar, brushed steel with screws, brass keys, paper, sticky notes, Dymo labels, rubber
   stamps, LCD, CRT oscilloscope, greenbar printout, cork board, lined ledger, graph-paper notebook); fonts via `@fontsource`
