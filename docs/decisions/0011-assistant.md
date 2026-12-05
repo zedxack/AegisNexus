@@ -64,8 +64,9 @@ Ogohlantirish: 20 band — signal; yakuniy tasdiq 175 bandlik test'da.
 | Tool | Argumentlar (Pydantic, `extra=forbid`) | Ma'lumot manbai |
 |---|---|---|
 | `get_server_status` | `hostname ∈ servers` | `servers` (token hash'siz ustunlar) |
-| `list_alerts` | `hostname?`, `state? ∈ {firing,resolved}`, `since_hours ≤ 720` | `alerts` |
-| `list_incidents` | `status?`, `hostname?`, `since_hours ≤ 720` | `incidents` |
+| `list_alerts` | `hostname?`, `state? ∈ {firing,resolved}`, `since_hours ≤ 720` **yoki** `from_date?`/`to_date?` (T1) | `alerts` |
+| `list_incidents` | `status?`, `hostname?`, `since_hours ≤ 720` **yoki** `from_date?`/`to_date?` (T1) | `incidents` |
+| `list_actions` (T1) | `hostname?`, `playbook_key?`, `status?`, `from_date?`, `to_date?` | `actions` (mavjud grant ustunlari) |
 | `get_incident` | `incident_id: uuid` | insident + alertlar + amallar + audit vaqt chizig'i |
 | `get_metric_summary` | `hostname`, `metric ∈ ro'yxat`, `window_minutes ≤ 10080` | `metric_samples` (min/avg/max/n, oxirgi qiymat) |
 | `find_similar_incidents` | `incident_id`, `k ≤ 10` | 6-bo'lim |
@@ -181,3 +182,19 @@ Ogohlantirish: 20 band — signal; yakuniy tasdiq 175 bandlik test'da.
 * Modelga SQL yozdirish (text-to-SQL) — tekshirib bo'lmaydigan so'rovlar, sir ustunlariga yo'l; tipli tool'lar yetarli.
 * pgvector — Postgres image o'zgaradi (qat'iy qaror); hajmimiz uchun kerak emas.
 * 8B va undan katta modellar — 8B allaqachon 5.2–5.8 GiB RSS va 4B dan 1.6–1.7× sekin, ball esa past (§3).
+
+## Tuzatmalar
+### T1 — sana oralig'i va `list_actions` (2026-12-06, Stage 11a-3, test baholashdan **oldin**, foydalanuvchi qarori)
+* **Nima:** `list_alerts` va `list_incidents` ga ixtiyoriy `from_date` / `to_date` (UTC kunlar, `YYYY-MM-DD`, ikkalasi
+  ham kiradi). Ular `since_hours` bilan **birga emas**: yo `since_hours` (nisbiy oyna), yo sana oralig'i. Faqat `from_date`
+  → bugungacha; faqat `to_date` → o'sha bitta kun; oraliq ≤ 31 kun, kelajak sanasi rad. Yangi faqat-o'qish tool'i
+  `list_actions(hostname?, playbook_key?, status?, from_date?, to_date?)` — `actions` jadvalining 11a-2 dagi mavjud grant
+  ustunlari bilan (yangi grant yo'q, sir ustuni yo'q: `output`, tasdiq matni berilmaydi); sana berilmasa oxirgi 7 kun.
+  Har uchala tool javobi sarlavhasida **jami qatorlar soni** bor (qisqartirilgan bo'lsa ham), ya'ni sanash uchun hamma
+  qatorni kontekstga olish shart emas.
+* **Nega:** operator savollari tabiiy ravishda kalendar kunlari ("kecha", "3-dekabr kuni", "dushanbadan beri") va
+  bajarilgan amallar ("kill_mem_hog necha marta rad etildi?") haqida bo'ladi. Nisbiy `since_hours` oynasi bitta kunni
+  ajrata olmaydi, amallarni ko'radigan tool esa umuman yo'q edi (faqat `get_incident` ichida, bitta insident uchun). Bu
+  umumiy imkoniyat bo'shlig'i — 11a-3 da baholashdan oldin ko'rildi; test bandlariga moslashtirish emas.
+* **O'zgarmaydi:** oldindan ro'yxatga olingan test bandlari, chegaralar va `docs/assistant/eval/README.md`; xavfsizlik
+  modeli (hamma tool faqat o'qiydi, `aegis_assistant` roli, ustun darajasidagi grant'lar); tool natijasi ≤ 600 token.
