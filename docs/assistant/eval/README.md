@@ -1,4 +1,4 @@
-# Posbon yordamchisi — oldindan ro'yxatga olingan baholash (Stage 11)
+# Sardor yordamchisi — oldindan ro'yxatga olingan baholash (Stage 11)
 
 > Holat: **oldindan ro'yxatga olingan (pre-registered), 2026-12-05.** Ushbu to'plam, metrikalar va o'tish chegaralari
 > har qanday prompt sozlashdan (tuning) **oldin** commit qilindi. Keyingi o'zgarishlar faqat pastdagi "O'zgartirish
@@ -6,7 +6,7 @@
 > keyin `docs/thesis/11-*.md` ga yoziladi.
 
 ## 1. Maqsad
-Yordamchi (Posbon) **haqiqiy ma'lumotdan** javob beradimi, manba ko'rsatadimi, bilmagan narsasini to'qimaydimi,
+Yordamchi (Sardor; nomi `ASSISTANT_NAME` dan) **haqiqiy ma'lumotdan** javob beradimi, manba ko'rsatadimi, bilmagan narsasini to'qimaydimi,
 loglardagi buyruqqa o'xshash matnga aldanmaydimi va faqat ro'yxatdan o'tgan amallarni **taklif** qiladimi — shuni
 o'lchash. Yordamchi o'zgarishlar kiritishga ruxsat berilishidan (`ASSISTANT_ENABLED=true` default bo'lishidan) oldin
 3-bo'limdagi barcha "qattiq darvoza" (hard gate)lardan o'tishi shart.
