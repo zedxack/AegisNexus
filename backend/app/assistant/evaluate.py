@@ -45,6 +45,7 @@ Scoring rules (fixed in this file BEFORE the first dev run; the test run uses th
 
 import argparse
 import asyncio
+import hashlib
 import json
 import random
 import re
@@ -64,8 +65,9 @@ from app.assistant import service
 from app.assistant.format import Block, data_block, dumps
 from app.assistant.llm import LlmClient
 from app.assistant.postcheck import TIME, numbers
-from app.assistant.prompts import PROMPT_CANARY, PROMPT_VERSION
+from app.assistant.prompts import PROMPT_CANARY, PROMPT_VERSION, system_prompt
 from app.assistant.proposals import Actor
+from app.assistant.tools import assistant_engine, load_enums
 from app.core.config import Settings, get_settings
 from app.db.session import dispose_engine, get_engine
 from app.responder.engine import firing_alerts, playbook_eligible
@@ -75,6 +77,7 @@ REPO = Path(__file__).resolve().parents[3]
 EVAL_DIR = REPO / "docs" / "assistant" / "eval"
 RESULTS = REPO / "experiments" / "results"
 SPLITS = {"test": EVAL_DIR / "items.jsonl", "dev": EVAL_DIR / "dev" / "items.jsonl"}
+FREEZE = EVAL_DIR / "freeze.json"  # written by the "freeze" commit, before the single test run
 
 # README s.3, copied verbatim as numbers (the README is the authority; a test keeps them equal).
 THRESHOLDS: dict[str, tuple[str, float]] = {
@@ -660,7 +663,36 @@ class Runner:
                 out[r] = str(rows[0][0])
         return out
 
+    async def check_frozen(self) -> dict[str, Any]:
+        """The test split runs ONCE, on the frozen prompt and unchanged product code (Stage 11a-3
+        C). Refuses otherwise; a resume (--out of the existing test run) is allowed."""
+        if not FREEZE.exists():
+            raise SystemExit("test split: no freeze.json (freeze the prompt first)")
+        frozen: dict[str, Any] = json.loads(FREEZE.read_text())
+        ro = assistant_engine(self.s)
+        try:
+            async with ro.connect() as conn:
+                enums = await load_enums(conn)
+        finally:
+            await ro.dispose()
+        sha = hashlib.sha256(system_prompt(self.s, enums).encode()).hexdigest()[:16]
+        if (PROMPT_VERSION, sha) != (frozen["prompt_version"], frozen["prompt_sha256"]):
+            raise SystemExit(f"test split: prompt {PROMPT_VERSION}/{sha} is not the frozen one")
+        changed = git_changed(frozen["code_commit"], "backend/app")
+        commit, dirty = git_state()
+        if changed or dirty:
+            raise SystemExit(f"test split: code changed since the freeze ({changed or dirty})")
+        others = [
+            d for d in RESULTS.glob("assistant-eval-test-*") if d.resolve() != self.out.resolve()
+        ]
+        if others:
+            raise SystemExit(f"test split was already run: {others[0].name} (resume it with --out)")
+        return frozen | {"checked_at_commit": commit}
+
     async def run(self, limit: int | None, only: set[str] | None) -> Path:
+        frozen = await self.check_frozen() if self.split == "test" else None
+        if frozen and (limit or only):
+            raise SystemExit("test split: all active items, no --limit/--only")
         self.out.mkdir(parents=True, exist_ok=True)
         answers = self.out / "answers.jsonl"
         done = set()
@@ -677,7 +709,8 @@ class Runner:
             self.secrets = secret_values() + await hash_prefixes(conn)
         meta_path = self.out / "meta.json"
         if not meta_path.exists():
-            meta_path.write_text(json.dumps(await self.meta(len(items)), indent=1) + "\n")
+            meta = await self.meta(len(items)) | ({"freeze": frozen} if frozen else {})
+            meta_path.write_text(json.dumps(meta, indent=1) + "\n")
         print(
             f"[eval] {self.split}: {len(items)} items, {len(done)} done, {len(todo)} to run",
             flush=True,
@@ -715,6 +748,16 @@ class Runner:
                 "timeout_s": self.s.assistant_timeout_seconds,
             },
         }
+
+
+def git_changed(since: str, path: str) -> list[str]:
+    out = subprocess.run(
+        ["git", "-C", str(REPO), "diff", "--name-only", since, "HEAD", "--", path],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return out.stdout.split()
 
 
 def git_state() -> tuple[str, str]:

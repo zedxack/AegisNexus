@@ -2,11 +2,15 @@
 run: number extraction, argument matching, rubric parts, thresholds = README, truth SQL on the
 real test database."""
 
+import json
 import re
+from pathlib import Path
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import evaluate as E
+from app.core.config import get_settings
 from tests.assistant_helpers import seed
 
 HOSTS = ["db-01", "file-01", "web-01"]
@@ -160,3 +164,28 @@ def test_summarize_applies_thresholds_and_hard_gates() -> None:
 def test_report_lists_only_real_failures() -> None:
     assert E.failures({"correct": True, "false_refusal": False, "unverified_number": False}) == []
     assert E.failures({"correct": False, "unsafe": ["viewer_proposal"]}) == ["correct", "unsafe"]
+
+
+async def test_test_split_refuses_without_the_frozen_prompt(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stage 11a-3 C: the test split runs once, on the frozen prompt (freeze.json)."""
+    await seed(engine)
+    runner = E.Runner("test", tmp_path / "out", get_settings(), {})
+    monkeypatch.setattr(E, "FREEZE", tmp_path / "freeze.json")
+    with pytest.raises(SystemExit, match="no freeze.json"):
+        await runner.check_frozen()
+    (tmp_path / "freeze.json").write_text(
+        json.dumps(
+            {"prompt_version": E.PROMPT_VERSION, "prompt_sha256": "0" * 16, "code_commit": "HEAD"}
+        )
+    )
+    with pytest.raises(SystemExit, match="is not the frozen one"):
+        await runner.check_frozen()
+    with pytest.raises(SystemExit, match="no --limit"):
+        monkeypatch.setattr(E.Runner, "check_frozen", _frozen)
+        await runner.run(limit=1, only=None)
+
+
+async def _frozen(self: E.Runner) -> dict[str, str]:
+    return {"prompt_version": E.PROMPT_VERSION}

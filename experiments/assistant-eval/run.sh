@@ -4,9 +4,9 @@
 # background (systemd-inhibit, log in experiments/logs/). OUT = resume that run: answered items
 # are skipped.
 #
-# Conditions it enforces: AC power; no experiment run in progress; the assistant containers are
-# healthy; Telegram OFF for the duration (analyzer + responder recreated with the e2e override,
-# defaults restored on exit, also on failure). Temporary users (viewer/operator/admin) are created
+# Conditions it enforces: AC power; no experiment run in progress; the testbed nodes run; the
+# assistant containers are healthy; Telegram OFF for the duration (analyzer + responder recreated
+# with the e2e override, defaults restored on exit, also on failure). Temporary users (viewer/operator/admin) are created
 # with random passwords that are never printed, and disabled on exit. ASSISTANT_ENABLED is
 # switched on inside the harness process only: the stack's API stays off.
 set -euo pipefail
@@ -32,6 +32,10 @@ running=$("${compose[@]}" exec -T db sh -c \
 for c in aegisnexus-assistant-llm-1 aegisnexus-assistant-embed-1; do
   h=$(docker inspect -f '{{.State.Health.Status}}' "$c" 2>/dev/null || echo missing)
   [ "$h" = healthy ] || { log "$c is $h (make assistant-up): refused"; exit 1; }
+done
+for c in aegisnexus-testbed-web-01-1 aegisnexus-testbed-db-01-1 aegisnexus-testbed-file-01-1; do
+  s=$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null || echo missing)
+  [ "$s" = running ] || { log "$c is $s (README s.6.1: stack + testbed running): refused"; exit 1; }
 done
 ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"; }
 export ASSISTANT_LLM_URL="http://$(ip aegisnexus-assistant-llm-1):8080"
