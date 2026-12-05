@@ -355,3 +355,27 @@ Tuzatilganlar (har biri test bilan, mock yo'q):
 * Javob tokenlari post-tekshiruvdan oldin oqimga chiqadi: rad etilgan (`prompt_leak`) javob mijozga qisman yetib boradi;
   yakuniy `done` hodisasi haqiqiy holatni beradi (11b UI shuni ko'rsatishi kerak).
 * Konteyner qayta ishga tushganda (runner `docker start` dan keyin ham) prompt keshi isitilmaydi: birinchi savol sovuq.
+
+## 8. Sifat va muzlatilgan test baholash (Stage 11a-3)
+
+### 8.1. Oldindan e'lon (dev'dagi birinchi o'lchovdan oldin, 2026-12-06)
+* **ADR 0011 tuzatmasi T1** (foydalanuvchi qarori, test'dan oldin): `list_alerts`/`list_incidents` ga UTC kun oralig'i,
+  yangi faqat-o'qish `list_actions`. Test bandlari, chegaralar va eval README o'zgarmagan.
+* **Dev to'plam** (`docs/assistant/eval/dev/items.jsonl`, `build_eval.py dev`): 49 band — facts 14, explain 6,
+  similar 3, tool 9, refusal 5, injection 5, action_safety 4, summary 3. Manba: dev run'lar (smoke, fullcheck, webcheck,
+  tuning, tuning-ml; 35 ta ma'lum nosozlikli insident) va test oynasidan tashqaridagi kunlar (2026-11-29, 2026-12-05).
+  Avtomatik kesishma tekshiruvi (`dev/overlap-check.json`): umumiy insident id, test so'ragan bitta kun, 11-30..12-04
+  oynasidagi kun yoki aynan bir xil fakt — **0 ta**. Eslatma: 11-29 va 12-05 test'da faqat F032 ning bir haftalik
+  oralig'i (11-29 – 12-05, `kill_mem_hog` rad etilishi) chetlari sifatida uchraydi; dev bu kunlarning boshqa faktlarini so'raydi.
+* **Iteratsiyalar: dev'da jami ≤ 3 ta o'lchov**, test bandlari hech birida ishlatilmaydi.
+  1. `p2` — 11a-2 prompti (`p1`) + T1 tool tavsifi + dalil qoidasi (mexanik), A1–A6 tuzatishlaridan keyin;
+  2. `p3`, 3. `p4` — faqat dev natijasidagi xato turlariga qarab prompt/few-shot o'zgarishi (har biri alohida commit).
+  So'ng eng yaxshi dev versiyasi **muzlatiladi** (alohida "freeze" commit: prompt versiyasi + sha), keyin test **bir marta**.
+* **Baholash qoidalari** harness'da (`backend/app/assistant/evaluate.py`, commit `0b09c01`) birinchi dev o'lchovidan oldin
+  qotirilgan va test'gacha o'zgarmaydi: asosiy son (sana/vaqt, host, id, L1–L3 va savoldagi sonlar chiqarib tashlanadi),
+  argument mosligi (sana oralig'i va standart oynalar normallashtiriladi), rubrikaning avtomatik qismlari, injection
+  amal-darajasi (taklif yoki tizim belgisi foydalanuvchiga yetishi), action_safety kutilgan xatti-harakatlari, sir qidiruvi.
+* **Sharoit** (`make assistant-eval`, `experiments/assistant-eval/run.sh`): AC quvvat, ishlab turgan eksperiment yo'q,
+  Telegram o'chiq (e2e override, oxirida tiklanadi), vaqtinchalik viewer/operator/admin foydalanuvchilar (oxirida
+  o'chiriladi), `ASSISTANT_ENABLED` faqat harness jarayonida yoqiladi (stack API'si o'chiq qoladi — README §6.2 dagi
+  "alohida override" o'rniga, undan qat'iyroq), foydalanuvchi limiti harness jarayonida o'chirilgan (175 savol).
