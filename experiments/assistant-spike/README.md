@@ -42,6 +42,7 @@ uv run python ../experiments/assistant-spike/spike.py run --model neuronai-4b
 uv run python ../experiments/assistant-spike/spike.py run --model <M> --speed-only   # toza tezlik o'lchovi (hamma narsa bo'sh, AC quvvat)
 uv run python ../experiments/assistant-spike/spike.py table
 uv run python ../experiments/assistant-spike/spike.py snapshot                      # iliq kesh o'lchovi uchun yangi snapshot
+# so'ng snapshot papkasiga WARM_ONLY fayli qo'yiladi: `run`/`table` standart holda uni tanlamaydi (ballar 20261205T100949Z da)
 uv run python ../experiments/assistant-spike/spike.py warm --model qwen35-4b --budgets 300,1500,600   # iliq kesh + 2 qadamli sikl
 uv run python ../experiments/assistant-spike/retrieval.py
 ```

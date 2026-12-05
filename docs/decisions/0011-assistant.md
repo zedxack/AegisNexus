@@ -76,8 +76,9 @@ Ogohlantirish: 20 band — signal; yakuniy tasdiq 175 bandlik test'da.
   metrikalar, playbook kalitlari DB'dan olinadi). Server tomonida xuddi shu sxema **Pydantic bilan qayta tekshiriladi** —
   model chiqishiga hech qachon ishonilmaydi.
 * **Deterministik orkestrator**: holat mashinasi `plan → tool → observe → … → answer`; **maks. 4 qadam**, har qadamda
-  bitta tool; tool natijasi **≤ 600 token** (data blok o'rami bilan; butun qatorlar bo'yicha qisqartiriladi,
-  `truncated` va qatorlar soni bilan). Sabab — o'lchov (thesis 11 §4.4): 2 qadamli sikl 1 347 tokenli natija bilan
+  bitta tool; tool natijalari **bitta savol uchun jami ≤ 600 token** (barcha qadamlar yig'indisi, data blok o'rami bilan;
+  butun qatorlar bo'yicha qisqartiriladi, `truncated` va qatorlar soni bilan). 90 s maqsadi — savoldan yakuniy javob
+  oxirigacha butun sikl uchun; qadam qo'shilsa ham umumiy byudjet oshmaydi (har bir qo'shimcha tool JSON ≈ 14 s). Sabab — o'lchov (thesis 11 §4.4): 2 qadamli sikl 1 347 tokenli natija bilan
   129.0 s, 532 token bilan 73.3 s; jami ≈ 34.6 s + 0.070 s × token, ya'ni 90 s ≈ 790 token (75 tokenli javob) yoki ≈ 650
   (120 tokenli javob); 600 — zaxira bilan. Tool natijalari ixcham formatlanadi (vaqt belgilari soniyagacha, keraksiz
   maydonlarsiz): hozirgi alert qatori ≈ 160 token; umumiy vaqt chegarasi; muddat o'tsa —
@@ -129,7 +130,9 @@ Ogohlantirish: 20 band — signal; yakuniy tasdiq 175 bandlik test'da.
   | c′) xuddi shu, yangi chegara | 532 token (≤ 600) | **73.3 s** |
 
   Natija: tool natijasi chegarasi 1 500 → **600** token (§4); tizim prompti keshda saqlanadi, ishga tushganda isitish
-  so'rovi; streaming; bir vaqtda 1 so'rov.
+  so'rovi; streaming; bir vaqtda 1 so'rov. Faqat 2 qadamli sikl o'lchangan; 3–4 qadamli sikl va keshning boshqa suhbat
+  tomonidan siqib chiqarilishi 11a-2 baholashida o'lchanadi. Sovuq start 89.9–94.7 s; kesh `--cache-ram` host prompt keshi
+  orqali qayta ishlatildi (bitta yozuv ≈ 443 MiB), shuning uchun `--cache-ram 0` qilinmaydi.
 * **Retrieval** (dev, 35 insident): embedding hit@3 0.968 / p@3 0.806, strukturaviy 0.903 / 0.667, gibrid 0.968 / 0.828,
   erkin matn 0.75 / 0.71 (8 so'rov). Embedding va gibrid orasidagi farq (p@3 0.806 vs 0.828 ≈ 93 slotdan 2 tasi) **ahamiyatsiz**,
   va strukturaviy qism yorliqlar manbai bilan bir xil (alert qoidalari) — gibrid ustunligi isbotlanmagan. Qaror: embedding

@@ -1244,7 +1244,12 @@ def main() -> None:
     a = ap.parse_args()
 
     def latest() -> Path:
-        runs = sorted(p for p in RESULTS.glob("*") if (p / "truth.json").is_file())
+        # a WARM_ONLY snapshot holds latency data only: never the default for scoring (`run`/`table`)
+        runs = sorted(
+            p
+            for p in RESULTS.glob("*")
+            if (p / "truth.json").is_file() and not (p / "WARM_ONLY").is_file()
+        )
         if not runs:
             sys.exit("no snapshot; run `snapshot` first")
         return runs[-1]

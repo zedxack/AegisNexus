@@ -125,8 +125,12 @@ Muvaffaqiyatsiz urinishlar: `multilingual-e5-small` (HF config `BertModel`, toke
 
 ### 4.4. Iliq kesh va to'liq 2 qadamli sikl (faqat Qwen3.5-4B)
 Snapshot `results/20261205T154220Z/` (yangi, faqat o'qiladigan), `spike.py warm --budgets …`; AC quvvat, eksperiment yo'q,
-stack + testbed ishlab turibdi (`loadavg_before` 0.73–0.95; 350-byudjetli takroriy o'lchovda 3.50), har stsenariy 3 marta, 3 xil **yangi**
-savol (74–85 token), mediana. `cache_prompt=true`, `--cache-ram 1024`, kontekst checkpoint'lari (standart, 32/slot).
+stack + testbed ishlab turibdi (1 daqiqalik `loadavg_before` 0.64–0.95, asosiy o'lchovda 5/15 daqiqalik 2.74/2.67 —
+mashina yaqinda band bo'lgan; 350-byudjetli takroriy o'lchovda 3.50). Har stsenariy 3 marta = 3 xil **yangi** savol
+(74–85 token; bir savolning 3 takrori emas — mediana savol farqini ham o'z ichiga oladi). `cache_prompt=true`,
+`--cache-ram 1024`; prefiksni qayta ishlatish server'ning host prompt keshi orqali bo'ldi (logda "prompt cache entry",
+bitta yozuv 442.8 MiB). b) (361 token) va b′) ning takrori alohida ishga tushirishlarda o'lchangan; "c, birinchi ishga
+tushirish" qatori skriptning oldingi versiyasidan (o'ram byudjetdan tashqarida hisoblangan, kalitlar `b_loop_300`/`c_loop_1500`).
 Sikl tizim prompti = tool ro'yxati + javob qoidalari + tool JSON sxemasi (**1 329 token**). O'lchovdan oldin keshda boshqa
 (oldingi) suhbat turadi — tizim prompti umumiy prefiks; bu tayyorlov vaqtga kirmaydi. Tool natijasi — **haqiqiy**
 `list_alerts` qatorlari (snapshot vaqtigacha oxirgi 200 alert, `tool_rows.json`), ADR §4 dagidek **butun qatorlar** bo'yicha
@@ -135,7 +139,7 @@ mikrosekundli vaqt belgilari qimmat), shuning uchun haqiqiy token soni byudjetda
 
 | Stsenariy | Tool natijasi (byudjet → haqiqiy) | 1-qadam: TTFT / tugashi | 2-qadam: qayta ishlangan prompt / keshdan | 2-qadam TTFT | Yakuniy javob | **Jami (mediana)** | 3 o'lchov |
 |---|---:|---:|---:|---:|---:|---:|---|
-| sovuq start (taqqoslash uchun) | — | **89.9 s** (1 364 token noldan) | — | — | — | — | 1 o'lchov |
+| sovuq start (taqqoslash uchun) | — | **89.9–94.7 s** (1 364 token noldan; har ishga tushirishda 1 ta o'lchov) | — | — | — | — | 1 o'lchov |
 | **a)** iliq kesh, yangi savol | — | **7.0 s** / 14.5 s | — (1-qadam: 86–97 / 1 334) | — | — | — | 6.94 / 6.96 / 7.01 s |
 | **b)** sikl, ~300 token | 361 → **361** (2 qator) | 6.9 s / 14.0 s | 418–429 / 1 416–1 427 | 29.3 s | 73–84 token | **59.8 s** | 56.8 / 59.8 / 60.1 s |
 | b′) sikl, 1 qator | 300 → 200 | 7.1 s / 14.5 s | 257–268 / 1 416–1 427 | 19.1 s | 67–86 token | 47.2 s | 46.9 / 47.2 / 52.9 s |
@@ -143,15 +147,18 @@ mikrosekundli vaqt belgilari qimmat), shuning uchun haqiqiy token soni byudjetda
 | c, birinchi ishga tushirish | 1 500 → 1 518 (o'ram hisobga olinmagan) | 7.3 s / 14.7 s | 1 575–1 586 / 1 416–1 427 | 108.5 s | 74–83 token | 140.4 s | 138.6 / 140.4 / 144.9 s |
 | **c′)** sikl, yangi chegara | 600 → **532** (3 qator) | 7.0 s / 14.5 s | 589–600 / 1 416–1 427 | 42.7 s | 72–87 token | **73.3 s** | 71.9 / 73.3 / 75.9 s |
 
-* **Kesh ishlaydi** (gibrid Gated DeltaNet modelida ham): a) da 1 426 tokendan 1 334 tasi keshdan, faqat yangi savol
-  (86–97 token) qayta ishlanadi → TTFT **89.9 s → 7.0 s** (12.8×). 2-qadamda 1-qadam (savol + tool JSON) to'liq keshdan,
+* **Kesh ishlaydi** (gibrid Gated DeltaNet modelida ham): a) da 1 420–1 431 tokendan 1 334 tasi keshdan, faqat yangi savol
+  (86–97 token) qayta ishlanadi → TTFT **~90 s → 7.0 s** (sovuq 89.9–94.7 s bo'yicha 12.8–13.5×). 2-qadamda 1-qadam (savol + tool JSON) to'liq keshdan,
   faqat tool natijasi + o'ram qayta ishlanadi.
 * Jami vaqt tool natijasiga chiziqli bog'liq: 6 nuqta bo'yicha **jami ≈ 34.6 s + 0.070 s × token** (prompt ≈ 14.3 tok/s;
-  1-qadam ≈ 14.5 s, yakuniy javob ≈ 15–17 s, generatsiya 4.2–4.9 tok/s). c) 90 s dan oshdi (129.0 s) → ADR §4 chegarasi
+  1-qadam ≈ 14.5 s, yakuniy javob generatsiyasi 13.6–18.7 s, generatsiya 4.15–4.95 tok/s). c) 90 s dan oshdi (129.0 s) → ADR §4 chegarasi
   **1 500 → 600 token** ga tushirildi; c′) o'lchandi: 73.3 s (eng yomoni 75.9 s).
 * Yakuniy javoblar o'z-o'zidan 67–87 token bo'ldi, talab qilingan ~120 emas (grammatika bilan uzunlikni majburlab bo'lmaydi).
   120 tokenli javob uchun +45 token / ~4.5 tok/s ≈ **+10 s**: c′) ≈ 83–86 s — baribir < 90 s. 90 s ga to'g'ri keladigan
   chegara chiziqli moslik bo'yicha ≈ 790 token (75 tokenli javob) yoki ≈ 650 token (120 tokenli javob); 600 — zaxira bilan.
+* Tool natijasi `user` xabari sifatida yuborildi ("Tool natijasi: … Endi savolga javob ber." o'rami ≈ 65 token qo'shimcha,
+  byudjetdan tashqari; chiziqli moslikning ozod hadiga kiradi). Faqat 2 qadamli sikl o'lchangan: 3–4 qadamli sikl, chat
+  tarixi va boshqa foydalanuvchi savoli keshni siqib chiqarishi o'lchanmagan.
 * 350-byudjet takroriy o'lchovi (`warm-350.json`, 1 qator = 200 token) b′) ni takrorladi: 47.8 s (yuklama 3.5 bo'lsa ham).
 * Xotira: RSS cho'qqisi 3 274–4 122 MiB (`--cache-ram 1024`). `--cache-ram` standarti 8 192 MiB — konteyner chegarasidan
   katta, shuning uchun ishlab chiqarishda aniq beriladi.

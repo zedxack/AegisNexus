@@ -37,9 +37,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   canaries, because a shared list containing the status word `resolved` would flag innocent answers. Thesis notes
   `docs/thesis/11-assistant-spike.md`. ADR 0011 **accepted** (2026-12-05; `ASSISTANT_NAME`, default "Posbon").
 - Stage 11a-1 warm prompt-cache latency (`spike.py warm`, Qwen3.5-4B, snapshot `20261205T154220Z`, real `list_alerts` rows as
-  the tool result): TTFT for a new question with the system prompt + tool schemas cached 7.0 s (cold 89.9 s); full 2-step
+  the tool result): TTFT for a new question with the system prompt + tool schemas cached 7.0 s (cold 89.9–94.7 s; reused via the `--cache-ram` host prompt cache); full 2-step
   loop (question -> tool JSON -> tool result -> final answer) 59.8 s with a 361-token tool result, 129.0 s with 1 347 tokens.
-  ADR 0011 s.4 tool-result budget lowered from 1 500 to 600 tokens (measured 73.3 s at 532 tokens); `--cache-ram 1024`.
+  ADR 0011 s.4 tool-result budget lowered from 1 500 tokens per step to 600 tokens per question, all steps combined
+  (measured 73.3 s at 532 tokens); `--cache-ram 1024`. The warm-only snapshot carries a `WARM_ONLY` marker so `run`/`table`
+  never default to it.
 - Spike: `deploy/models/` cleanup (f16 intermediate and the two HF source trees removed; `models.lock` unchanged, they are
   re-downloadable).
 - Stage 10c (V2 "operator desk" re-skin, ADR 0010 s.10.2, spec `docs/design/v2/Desk*.dc.html`): skeuomorphic materials in CSS
