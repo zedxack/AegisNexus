@@ -256,9 +256,13 @@ a.brass:hover { color: #2a1a05; }
 }
 /* the cover is translucent over the brass key: the label gets its own dark backing so its contrast never depends on what is below */
 .guard .cover span { font: 700 11px var(--type); letter-spacing: 0.2em; color: #f4f7fa; background: rgba(20, 22, 26, 0.85); padding: 2px 8px; border-radius: 4px; }
-.guard .cover[aria-expanded="true"] { transform: perspective(360px) rotateX(80deg); pointer-events: none; }
 .guard .cover:focus-visible { outline-color: var(--focus-dark); }
 .guard.sm { height: 80px; } .guard.sm .brass { height: 56px; left: 10px; right: 10px; top: 10px; } .guard.sm .cover { height: 70px; left: 5px; right: 5px; top: 5px; }
+/* open: the cover folds flat into a hinge strip along the housing's top edge, no 3D transform (a perspective
+   rotateX projected the cover and its focus ring as a line far past the panel edges, 2026-12-05); it stays a
+   focusable button (Esc / Enter closes it) and never swallows a tap on the key */
+.guard .cover[aria-expanded="true"], .guard.sm .cover[aria-expanded="true"] { top: 3px; height: 7px; padding: 0; border-radius: 4px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(235, 245, 255, 0.75), rgba(190, 210, 230, 0.5)); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
 
 /* kill switch: lever under a red safety cover */
 .ks { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -497,7 +501,8 @@ select.input { padding-right: 28px; }
   .lift { transition: transform 0.25s ease, box-shadow 0.25s ease; }
   .lift:hover { transform: translateY(-3px) rotate(0deg); }
   .press:active, .key:active, .brass:active { transform: translateY(2px); }
-  .guard .cover, .redcover { transition: transform 0.35s cubic-bezier(0.3, 0.7, 0.3, 1); }
+  .guard .cover { transition: top 0.3s ease, height 0.3s cubic-bezier(0.3, 0.7, 0.3, 1); }
+  .redcover { transition: transform 0.35s cubic-bezier(0.3, 0.7, 0.3, 1); }
   .skel { animation: shimmer 1.4s linear infinite; }
 }
 @keyframes ledpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
