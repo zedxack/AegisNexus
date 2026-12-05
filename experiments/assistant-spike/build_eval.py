@@ -1216,7 +1216,9 @@ def build_dev_explain_similar(
                         "{id} insidentiga eng yaqin 3 ta eski insidentni ko'rsat."][i % 2].format(id=x["id"]),
             incident_id=x["id"],
             truth={"accepted_causes": sorted(cls), "relevant_ids": relevant, "k": 3,
-                   "corpus": "incidents detected before the query incident, itself excluded"})  # fmt: skip
+                   "corpus": "incidents detected before the query incident, itself excluded"},
+            # no earlier incident of the same cause: hit@3 can never be 1 (found by dev run 1)
+            **({} if relevant else {"void": "no relevant earlier incident: hit@3 undefined"}))  # fmt: skip
     return chosen, sims[3]["id"]
 
 

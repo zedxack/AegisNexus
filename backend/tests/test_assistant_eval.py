@@ -21,6 +21,20 @@ def test_main_number_skips_dates_hosts_ids_and_question_numbers() -> None:
     assert E.answer_numbers("CPU 97,5% va 3 ta.", "x", HOSTS) == [97.5, 3.0]
 
 
+def test_orchestrator_notes_question_hosts_and_echoed_windows_are_not_the_answer() -> None:
+    """Corrections found by dev run 1 (DF002, DF004, DF014)."""
+    q = "2026-11-29 sanasida db-01 da qancha insident qayd etilgan?"
+    a = (
+        "2026-11-29 sanasida db-01 serverida 1 ta insident qayd etilgan.\n(Eslatma: d1 "
+        "`status=open` filtri bilan 0 qator qaytardi; savolda bu filtr so'ralmagan.)"
+    )
+    assert E.main_number(a, q, HOSTS) == 1
+    note = "Jami 189 ta.\n(Eslatma: d2: 189 ta qatordan 8 tasi ko'rsatildi.)"
+    assert E.answer_numbers(note, "x", HOSTS) == [189.0]
+    steps = [{"tool": "get_metric_summary", "args": {"window_minutes": 60}}]
+    assert E.main_number("file-01 diski oxirgi 60 daqiqada 35.5% band.", "?", HOSTS, steps) == 35.5
+
+
 def test_exact_args_normalises_dates_defaults_and_filters() -> None:
     today = "2026-12-06"
     assert E.exact_args(
