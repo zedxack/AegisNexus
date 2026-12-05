@@ -1,4 +1,7 @@
-# 11 — Lokal LLM yordamchi "Posbon": tadqiqot spike'i (Stage 11a-1)
+# 11 — Lokal LLM yordamchi "Sardor": tadqiqot spike'i (Stage 11a-1)
+
+> Nom: yordamchi "Sardor" deb ataladi (`ASSISTANT_NAME`, sozlanadi). Spike o'lchovlarida promptlar hali "Posbon" nomini
+> ishlatgan (`spike.py` dagi `PROMPT_V0`/`TOOL_PROMPT_V0` — tarixiy yozuv, natijalar o'sha prompt bilan olingan).
 
 > Holat: **spike bajarildi, mahsulot kodi yo'q.** Qaror: ADR 0011 (qabul qilingan, 2026-12-05). Barcha raqamlar shu noutbukda (i5-6200U, 2 yadro /
 > 4 oqim, AVX2, 14 GB RAM, GPU yo'q) 2026-12-05 da o'lchangan; xom natijalar `experiments/assistant-spike/results/20261205T100949Z/`.

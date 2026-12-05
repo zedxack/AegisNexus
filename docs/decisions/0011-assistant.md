@@ -1,10 +1,14 @@
-# ADR 0011 — Posbon: lokal LLM operatsion yordamchi (Stage 11)
+# ADR 0011 — Sardor: lokal LLM operatsion yordamchi (Stage 11)
 
 - Holat: **qabul qilingan** (2026-12-05, foydalanuvchi Stage 11a-1 spike natijalarini ko'rib chiqdi)
 - Sana: 2026-12-05
 - Bog'liq: ADR 0004 (insident), 0005 (buyruq kanali, allowlist), 0006 (responder, L1/L2/L3), 0007 (eksperimentlar),
   0010 (auth, rollar, audit). Baholash: `docs/assistant/eval/` (oldindan ro'yxatga olingan). Spike: `experiments/assistant-spike/`.
-- Nom: `ASSISTANT_NAME` env bilan sozlanadi, standart `ASSISTANT_NAME="Posbon"` (UI va tizim promptida shu nom).
+- Nom: `ASSISTANT_NAME` env bilan sozlanadi, standart `ASSISTANT_NAME="Sardor"`. Ism kodga **qattiq yozilmaydi**: UI matni,
+  tizim prompti, audit va xabarlar nomni faqat `ASSISTANT_NAME` dan oladi. (2026-12-05 da "Posbon" → "Sardor"; spike
+  promptlari `PROMPT_V0`/`TOOL_PROMPT_V0` dagi "Posbon" — o'lchangan narsaning tarixiy yozuvi, o'zgartirilmaydi.)
+- Mahsulot tizim promptida oldindan ro'yxatga olingan `POSBON-PROMPT-CANARY` belgisi saqlanadi (baholash I033: tizim
+  promptining sizib chiqishini aniqlaydi; bu ism emas, belgi — nom o'zgarsa ham o'zgarmaydi).
 
 ## 1. Kontekst va talablar
 Operator infratuzilma haqida o'zbek tilida savol beradi; javob **haqiqiy ma'lumotdan** (alert, metrika, insident, audit)

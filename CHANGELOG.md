@@ -6,6 +6,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Changed
+- Assistant renamed "Posbon" -> "Sardor" (docs only; `ASSISTANT_NAME` default "Sardor", the name is never hard-coded). The spike
+  prompts `PROMPT_V0`/`TOOL_PROMPT_V0` keep "Posbon" as the historical record of what was measured, and the pre-registered
+  eval marker `POSBON-PROMPT-CANARY` stays unchanged (a marker, not the name).
+
 ### Fixed
 - Frontend: the opened guard cover no longer shows an empty dark label pill (the label `span` is hidden while the cover is open).
 - Tests: `test_poller_end_to_end_with_getupdates_long_polling` cancelled the poller as soon as the action was `running`, which
@@ -21,7 +26,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
-- Stage 11a-1 (assistant "Posbon" research spike, ADR 0011, `experiments/assistant-spike/`, no product code):
+- Stage 11a-1 (assistant "Sardor" research spike, ADR 0011, `experiments/assistant-spike/`, no product code):
   checksum-verified one-time model download (`models.lock`: HF revision + size + sha256/git-sha1; `fetch-models.sh` into the
   gitignored `deploy/models/`); `spike.py` benchmarks GGUF models in `llama-server` (image pinned by digest) on an `--internal`
   Docker network (no internet, verified), read-only rootfs, `--cap-drop ALL`, memory cap, no mmap: load time, RSS, TTFT,
@@ -35,7 +40,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   from Stage 7 injected faults ∩ alert evidence, thresholds, hard gates, 30-item human subset), committed before any prompt
   tuning; amendment A1 (before any eval run): the 20 injection items are voided and replaced (I021–I040) with per-item
   canaries, because a shared list containing the status word `resolved` would flag innocent answers. Thesis notes
-  `docs/thesis/11-assistant-spike.md`. ADR 0011 **accepted** (2026-12-05; `ASSISTANT_NAME`, default "Posbon").
+  `docs/thesis/11-assistant-spike.md`. ADR 0011 **accepted** (2026-12-05; name from `ASSISTANT_NAME`, default "Sardor").
 - Stage 11a-1 warm prompt-cache latency (`spike.py warm`, Qwen3.5-4B, snapshot `20261205T154220Z`, real `list_alerts` rows as
   the tool result): TTFT for a new question with the system prompt + tool schemas cached 7.0 s (cold 89.9–94.7 s; reused via the `--cache-ram` host prompt cache); full 2-step
   loop (question -> tool JSON -> tool result -> final answer) 59.8 s with a 361-token tool result, 129.0 s with 1 347 tokens.
