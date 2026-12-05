@@ -1,0 +1,224 @@
+"""Assistant API: gates (404 off, 503 during experiments), RBAC, CSRF, rate limits, queue, SSE,
+persistence + audit. The model is NOT needed here: the LLM URL points at a closed port, so a
+question runs the real path and ends with the real `llm_unavailable` outcome (no fake model).
+Answers from the real model: tests/test_assistant_model.py (`make test-assistant`)."""
+
+import json
+from collections.abc import AsyncIterator, Iterator
+from typing import Any
+
+import httpx
+import pytest
+import pytest_asyncio
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.assistant.service import GLOBAL_KEY, LOCK_CLASS
+from app.core.config import get_settings
+from tests.api_helpers import audit_rows, logged_in
+from tests.assistant_helpers import playbooks, seed
+
+BASE = "/api/v1/assistant"
+CLOSED_PORT = "http://127.0.0.1:9"
+
+
+@pytest.fixture
+def enabled(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("ASSISTANT_ENABLED", "true")
+    monkeypatch.setenv("ASSISTANT_LLM_URL", CLOSED_PORT)
+    monkeypatch.setenv("ASSISTANT_EMBED_URL", CLOSED_PORT)
+    monkeypatch.setenv("ASSISTANT_QUEUE_WAIT_SECONDS", "1")
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
+def events(body: str) -> list[tuple[str, dict[str, Any]]]:
+    out = []
+    for chunk in body.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in chunk.split("\n"))
+        out.append((lines["event"], json.loads(lines["data"])))
+    return out
+
+
+@pytest_asyncio.fixture
+async def seeded(engine: AsyncEngine) -> AsyncIterator[None]:
+    await seed(engine)
+    await playbooks(engine)
+    yield
+
+
+async def test_disabled_means_404_everywhere(api: httpx.AsyncClient, engine: AsyncEngine) -> None:
+    assert get_settings().assistant_enabled is False  # the default
+    _, h = await logged_in(engine, api, "admin")
+    rid = "00000000-0000-7000-8000-000000000000"
+    for method, url, body in [
+        ("POST", f"{BASE}/ask", {"question": "salom"}),
+        ("GET", f"{BASE}/sessions/{rid}", None),
+        ("POST", f"{BASE}/feedback", {"message_id": rid, "rating": "up"}),
+        ("POST", f"{BASE}/proposals/{rid}/accept", None),
+    ]:
+        r = await api.request(method, url, json=body, headers=h)
+        assert r.status_code == 404, (url, r.text)
+
+
+async def test_ask_needs_login_and_csrf(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    assert (await api.post(f"{BASE}/ask", json={"question": "salom"})).status_code == 401
+    await logged_in(engine, api, "viewer")
+    r = await api.post(f"{BASE}/ask", json={"question": "salom"})  # no X-CSRF-Token
+    assert r.status_code == 403
+
+
+async def test_experiment_run_in_progress_is_503(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    _, h = await logged_in(engine, api, "operator")
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("INSERT INTO experiment_runs (name, mode, plan_sha256) VALUES ('t', 'full', 'x')")
+        )
+    r = await api.post(f"{BASE}/ask", json={"question": "salom"}, headers=h)
+    assert r.status_code == 503 and "experiment" in r.json()["detail"]
+
+
+async def test_ask_streams_persists_and_audits(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None, seeded: None
+) -> None:
+    user, h = await logged_in(engine, api, "viewer")
+    r = await api.post(f"{BASE}/ask", json={"question": "web-01 holati?"}, headers=h)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    evs = events(r.text)
+    assert [k for k, _ in evs] == ["status", "status", "done"]
+    assert evs[0][1]["label"] == "navbatda"
+    done = evs[-1][1]
+    assert done["status"] == "error" and done["flags"][0]["flag"] == "llm_unavailable"
+    assert done["answer"].startswith("Javob bera olmadim")
+
+    s = await api.get(f"{BASE}/sessions/{done['session_id']}")
+    assert s.status_code == 200
+    msgs = s.json()["messages"]
+    assert [(m["role"], m["status"]) for m in msgs] == [("user", "ok"), ("assistant", "error")]
+    assert msgs[0]["content"] == "web-01 holati?"
+    assert await audit_rows(engine, "assistant.ask", actor_id=user)
+    assert await audit_rows(engine, "assistant.answer", actor_id=user)
+
+    # another user does not see it; an admin does
+    _, h2 = await logged_in(engine, api, "operator")
+    assert (await api.get(f"{BASE}/sessions/{done['session_id']}")).status_code == 404
+    await logged_in(engine, api, "admin")
+    assert (await api.get(f"{BASE}/sessions/{done['session_id']}")).status_code == 200
+
+
+async def test_feedback_only_on_own_answers(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    user, h = await logged_in(engine, api, "viewer")
+    done = events((await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h)).text)[-1][1]
+    body = {"message_id": done["message_id"], "rating": "down", "correction": "noto'g'ri"}
+    r = await api.post(f"{BASE}/feedback", json=body, headers=h)
+    assert r.status_code == 200 and r.json()["rating"] == "down"
+    r = await api.post(f"{BASE}/feedback", json=body | {"rating": "up"}, headers=h)  # upsert
+    assert r.status_code == 200
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text("SELECT rating FROM assistant_feedback"))).scalars().all()
+    assert rows == ["up"]
+    assert await audit_rows(engine, "assistant.feedback", actor_id=user)
+    _, h2 = await logged_in(engine, api, "operator")
+    assert (await api.post(f"{BASE}/feedback", json=body, headers=h2)).status_code == 404
+
+
+async def test_rate_limit_per_user(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    user, h = await logged_in(engine, api, "viewer")
+    async with engine.begin() as conn:
+        sid = await conn.scalar(
+            text(
+                "INSERT INTO assistant_sessions (actor, role, channel) "
+                "VALUES (:a, 'viewer', 'api') RETURNING id"
+            ),
+            {"a": f"user:{user}"},
+        )
+        for k in range(10):  # 10 questions in the last 10 minutes
+            await conn.execute(
+                text(
+                    "INSERT INTO assistant_messages (session_id, role, content) "
+                    "VALUES (:s, 'user', :c)"
+                ),
+                {"s": sid, "c": f"q{k}"},
+            )
+    r = await api.post(f"{BASE}/ask", json={"question": "yana"}, headers=h)
+    assert r.status_code == 429 and "rate limit" in r.json()["detail"]
+    _, h2 = await logged_in(engine, api, "viewer")  # someone else is not affected
+    assert (await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h2)).status_code == 200
+
+
+async def test_one_question_at_a_time_per_user(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    user, h = await logged_in(engine, api, "viewer")
+    async with engine.connect() as holder:  # a question of this user is in progress
+        await holder.execute(
+            text("SELECT pg_advisory_lock(:c, hashtext(:k))"),
+            {"c": LOCK_CLASS, "k": f"user:{user}"},
+        )
+        await holder.commit()
+        r = await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h)
+        assert r.status_code == 429 and "in progress" in r.json()["detail"]
+    r = await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h)  # released
+    assert r.status_code == 200
+
+
+async def test_global_queue_of_one(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    _, h = await logged_in(engine, api, "viewer")
+    async with engine.connect() as holder:  # someone else's question is on the model
+        await holder.execute(
+            text("SELECT pg_advisory_lock(:c, :k)"), {"c": LOCK_CLASS, "k": GLOBAL_KEY}
+        )
+        await holder.commit()
+        r = await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h)
+    evs = events(r.text)
+    assert [k for k, _ in evs] == ["status", "done"]  # waited (1 s here), never started
+    assert evs[-1][1]["flags"] == [{"flag": "queue_timeout"}]
+
+
+async def test_proposal_decisions_need_operator(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None, seeded: None
+) -> None:
+    async with engine.begin() as conn:
+        sid = await conn.scalar(
+            text(
+                "INSERT INTO assistant_sessions (actor, role, channel) "
+                "VALUES ('user:x', 'operator', 'api') RETURNING id"
+            )
+        )
+        srv = await conn.scalar(text("SELECT id FROM servers WHERE hostname = 'web-01'"))
+        # the API uses the real clock: a fresh alert (the responder skips stale ones)
+        await conn.execute(text("UPDATE alerts SET started_at = now(), first_breach_at = now()"))
+        pid = await conn.scalar(
+            text(
+                "INSERT INTO assistant_proposals (session_id, requested_by, playbook_key, hostname,"
+                " "
+                "server_id, reason, expires_at) VALUES (:s, 'x', 'kill_cpu_hog', 'web-01', :srv, "
+                "'r', now() + interval '30 minutes') RETURNING id"
+            ),
+            {"s": sid, "srv": srv},
+        )
+    _, hv = await logged_in(engine, api, "viewer")
+    assert (await api.post(f"{BASE}/proposals/{pid}/accept", headers=hv)).status_code == 403
+    op, ho = await logged_in(engine, api, "operator")
+    assert (await api.post(f"{BASE}/proposals/{pid}/accept")).status_code == 403  # no CSRF
+    r = await api.post(f"{BASE}/proposals/{pid}/accept", headers=ho)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "accepted" and body["risk_level"] == "L3"
+    assert (body["outcome"], body["action_status"]) == ("created", "pending_approval")
+    assert (await api.post(f"{BASE}/proposals/{pid}/reject", headers=ho)).status_code == 409
+    assert await audit_rows(engine, "assistant.proposal.accepted", actor_id=op)
