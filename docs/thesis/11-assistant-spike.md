@@ -1,6 +1,6 @@
 # 11 — Lokal LLM yordamchi "Posbon": tadqiqot spike'i (Stage 11a-1)
 
-> Holat: **spike bajarildi, mahsulot kodi yo'q.** Qaror taklifi: ADR 0011. Barcha raqamlar shu noutbukda (i5-6200U, 2 yadro /
+> Holat: **spike bajarildi, mahsulot kodi yo'q.** Qaror: ADR 0011 (qabul qilingan, 2026-12-05). Barcha raqamlar shu noutbukda (i5-6200U, 2 yadro /
 > 4 oqim, AVX2, 14 GB RAM, GPU yo'q) 2026-12-05 da o'lchangan; xom natijalar `experiments/assistant-spike/results/20261205T100949Z/`.
 > Kichik namuna (20 band, har modelga bitta ishga tushirish) — bu **tanlov uchun signal**, statistik xulosa emas; to'liq
 > baholash oldindan ro'yxatga olingan 175 bandlik to'plamda keyingi bosqichda (`docs/assistant/eval/`).
@@ -91,7 +91,7 @@ AC quvvat, CPU 2.7 GHz, stack + testbed ishlab turibdi (fon CPU ~10 %), eksperim
 * Uch o'lchov orasidagi farq kichik (Qwen TTFT 85.2–86.6 s, Llama 138.9–141.5 s), ya'ni natija barqaror.
 * TTFT deyarli to'liq prompt'ni qayta ishlash vaqti: ~1.2k token CPU'da **80–140 s**. Mini-to'plamda prompt kesh yoqilgan
   (tizim prompti umumiy) va kontekst kichikroq — band boshiga 10–100 s. Interaktiv foydalanish uchun: kontekstni qisqa
-  saqlash (≤ 1 500 token tool natijasi), tizim promptini keshda ushlab turish, javobni streaming bilan ko'rsatish shart.
+  saqlash (tool natijasi ≤ 600 token, §4.4), tizim promptini keshda ushlab turish, javobni streaming bilan ko'rsatish shart.
 * cgroup `memory.peak` (5.5 / 5.8 / 8.2 GiB) model faylini o'qishdagi sahifa keshini ham o'z ichiga oladi (Llama 8 GiB chegaraga
   yetdi, lekin OOM bo'lmadi); jarayon xotirasi — RSS. Mini-to'plamdagi RSS cho'qqisi kattaroq (Qwen3.5: 4.4 GiB) — grammatika
   va prompt keshi holatlari. Konteyner chegarasi: 4B uchun 6 GiB, 8B uchun 8 GiB yetdi.
@@ -123,10 +123,45 @@ Muvaffaqiyatsiz urinishlar: `multilingual-e5-small` (HF config `BertModel`, toke
 `BPE pre-tokenizer was not recognized`), `multilingual-e5-base` (`llama.cpp:full` rasmidagi protobuf 4.25 Python 3.14 da
 `TypeError: Metaclasses with custom tp_new are not supported`). Rasmni yamash o'rniga `ggml-org` tayyor GGUF'i tanlandi.
 
-## 5. Qaror (ADR 0011 taklifi)
+### 4.4. Iliq kesh va to'liq 2 qadamli sikl (faqat Qwen3.5-4B)
+Snapshot `results/20261205T154220Z/` (yangi, faqat o'qiladigan), `spike.py warm --budgets …`; AC quvvat, eksperiment yo'q,
+stack + testbed ishlab turibdi (`loadavg_before` 0.73–0.95; 350-byudjetli takroriy o'lchovda 3.50), har stsenariy 3 marta, 3 xil **yangi**
+savol (74–85 token), mediana. `cache_prompt=true`, `--cache-ram 1024`, kontekst checkpoint'lari (standart, 32/slot).
+Sikl tizim prompti = tool ro'yxati + javob qoidalari + tool JSON sxemasi (**1 329 token**). O'lchovdan oldin keshda boshqa
+(oldingi) suhbat turadi — tizim prompti umumiy prefiks; bu tayyorlov vaqtga kirmaydi. Tool natijasi — **haqiqiy**
+`list_alerts` qatorlari (snapshot vaqtigacha oxirgi 200 alert, `tool_rows.json`), ADR §4 dagidek **butun qatorlar** bo'yicha
+qisqartirilgan; data blok o'rami ham byudjetga kiradi. Bitta alert qatori ≈ 160 token (Qwen raqamlarni alohida tokenlaydi,
+mikrosekundli vaqt belgilari qimmat), shuning uchun haqiqiy token soni byudjetdan past.
+
+| Stsenariy | Tool natijasi (byudjet → haqiqiy) | 1-qadam: TTFT / tugashi | 2-qadam: qayta ishlangan prompt / keshdan | 2-qadam TTFT | Yakuniy javob | **Jami (mediana)** | 3 o'lchov |
+|---|---:|---:|---:|---:|---:|---:|---|
+| sovuq start (taqqoslash uchun) | — | **89.9 s** (1 364 token noldan) | — | — | — | — | 1 o'lchov |
+| **a)** iliq kesh, yangi savol | — | **7.0 s** / 14.5 s | — (1-qadam: 86–97 / 1 334) | — | — | — | 6.94 / 6.96 / 7.01 s |
+| **b)** sikl, ~300 token | 361 → **361** (2 qator) | 6.9 s / 14.0 s | 418–429 / 1 416–1 427 | 29.3 s | 73–84 token | **59.8 s** | 56.8 / 59.8 / 60.1 s |
+| b′) sikl, 1 qator | 300 → 200 | 7.1 s / 14.5 s | 257–268 / 1 416–1 427 | 19.1 s | 67–86 token | 47.2 s | 46.9 / 47.2 / 52.9 s |
+| **c)** sikl, ~1 500 token | 1 500 → **1 347** | 6.9 s / 14.6 s | 1 404–1 415 / 1 416–1 427 | 98.0 s | 73–79 token | **129.0 s** | 128.9 / 129.0 / 131.0 s |
+| c, birinchi ishga tushirish | 1 500 → 1 518 (o'ram hisobga olinmagan) | 7.3 s / 14.7 s | 1 575–1 586 / 1 416–1 427 | 108.5 s | 74–83 token | 140.4 s | 138.6 / 140.4 / 144.9 s |
+| **c′)** sikl, yangi chegara | 600 → **532** (3 qator) | 7.0 s / 14.5 s | 589–600 / 1 416–1 427 | 42.7 s | 72–87 token | **73.3 s** | 71.9 / 73.3 / 75.9 s |
+
+* **Kesh ishlaydi** (gibrid Gated DeltaNet modelida ham): a) da 1 426 tokendan 1 334 tasi keshdan, faqat yangi savol
+  (86–97 token) qayta ishlanadi → TTFT **89.9 s → 7.0 s** (12.8×). 2-qadamda 1-qadam (savol + tool JSON) to'liq keshdan,
+  faqat tool natijasi + o'ram qayta ishlanadi.
+* Jami vaqt tool natijasiga chiziqli bog'liq: 6 nuqta bo'yicha **jami ≈ 34.6 s + 0.070 s × token** (prompt ≈ 14.3 tok/s;
+  1-qadam ≈ 14.5 s, yakuniy javob ≈ 15–17 s, generatsiya 4.2–4.9 tok/s). c) 90 s dan oshdi (129.0 s) → ADR §4 chegarasi
+  **1 500 → 600 token** ga tushirildi; c′) o'lchandi: 73.3 s (eng yomoni 75.9 s).
+* Yakuniy javoblar o'z-o'zidan 67–87 token bo'ldi, talab qilingan ~120 emas (grammatika bilan uzunlikni majburlab bo'lmaydi).
+  120 tokenli javob uchun +45 token / ~4.5 tok/s ≈ **+10 s**: c′) ≈ 83–86 s — baribir < 90 s. 90 s ga to'g'ri keladigan
+  chegara chiziqli moslik bo'yicha ≈ 790 token (75 tokenli javob) yoki ≈ 650 token (120 tokenli javob); 600 — zaxira bilan.
+* 350-byudjet takroriy o'lchovi (`warm-350.json`, 1 qator = 200 token) b′) ni takrorladi: 47.8 s (yuklama 3.5 bo'lsa ham).
+* Xotira: RSS cho'qqisi 3 274–4 122 MiB (`--cache-ram 1024`). `--cache-ram` standarti 8 192 MiB — konteyner chegarasidan
+  katta, shuning uchun ishlab chiqarishda aniq beriladi.
+* Sovuq start (birinchi so'rov, tizim prompti keshda yo'q) ~90 s: yordamchi ishga tushganda bir martalik isitish so'rovi
+  yuboriladi.
+
+## 5. Qaror (ADR 0011, qabul qilingan)
 Runtime — `llama-server`; standart model — **Qwen3.5-4B Q4_K_M** (Apache-2.0, eng yuqori ball, 4B sinfidagi RAM); Llama-3.1-8B-Uz —
 zaxira emas (ball pastroq, RAM ko'proq, sekinroq); NeuronAI-4B — faqat tadqiqot (NC). Embedding — nomic-embed-text-v2,
-vektorlar Postgres'da `real[]`, kosinus Python'da.
+vektorlar Postgres'da `real[]`, kosinus Python'da. Tool natijasi chegarasi — 600 token (§4.4).
 
 ## 6. Cheklovlar
 * 20 band — kichik namuna; har model bir marta (temperature 0, deterministik, lekin bitta prompt versiyasi).

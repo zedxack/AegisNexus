@@ -1,10 +1,10 @@
 # ADR 0011 — Posbon: lokal LLM operatsion yordamchi (Stage 11)
 
-- Holat: **taklif** (Stage 11a-1 spike natijalari bilan; foydalanuvchi ko'rigidan keyin qabul qilinadi)
+- Holat: **qabul qilingan** (2026-12-05, foydalanuvchi Stage 11a-1 spike natijalarini ko'rib chiqdi)
 - Sana: 2026-12-05
 - Bog'liq: ADR 0004 (insident), 0005 (buyruq kanali, allowlist), 0006 (responder, L1/L2/L3), 0007 (eksperimentlar),
   0010 (auth, rollar, audit). Baholash: `docs/assistant/eval/` (oldindan ro'yxatga olingan). Spike: `experiments/assistant-spike/`.
-- Nom: `ASSISTANT_NAME` (standart "Posbon").
+- Nom: `ASSISTANT_NAME` env bilan sozlanadi, standart `ASSISTANT_NAME="Posbon"` (UI va tizim promptida shu nom).
 
 ## 1. Kontekst va talablar
 Operator infratuzilma haqida o'zbek tilida savol beradi; javob **haqiqiy ma'lumotdan** (alert, metrika, insident, audit)
@@ -76,7 +76,11 @@ Ogohlantirish: 20 band — signal; yakuniy tasdiq 175 bandlik test'da.
   metrikalar, playbook kalitlari DB'dan olinadi). Server tomonida xuddi shu sxema **Pydantic bilan qayta tekshiriladi** —
   model chiqishiga hech qachon ishonilmaydi.
 * **Deterministik orkestrator**: holat mashinasi `plan → tool → observe → … → answer`; **maks. 4 qadam**, har qadamda
-  bitta tool; tool natijasi ≤ 1500 token (qisqartiriladi, qatorlar soni bilan); umumiy vaqt chegarasi; muddat o'tsa —
+  bitta tool; tool natijasi **≤ 600 token** (data blok o'rami bilan; butun qatorlar bo'yicha qisqartiriladi,
+  `truncated` va qatorlar soni bilan). Sabab — o'lchov (thesis 11 §4.4): 2 qadamli sikl 1 347 tokenli natija bilan
+  129.0 s, 532 token bilan 73.3 s; jami ≈ 34.6 s + 0.070 s × token, ya'ni 90 s ≈ 790 token (75 tokenli javob) yoki ≈ 650
+  (120 tokenli javob); 600 — zaxira bilan. Tool natijalari ixcham formatlanadi (vaqt belgilari soniyagacha, keraksiz
+  maydonlarsiz): hozirgi alert qatori ≈ 160 token; umumiy vaqt chegarasi; muddat o'tsa —
   "javob bera olmadim" + nima yig'ilgani. Bir xil tool+argument ikki marta chaqirilmaydi.
 * **Javob sxemasi**: `answer` (o'zbekcha), `citations[]` (faqat shu sessiyada qaytgan data blok `id` lari),
   `insufficient_data: bool`. Post-tekshiruv: noma'lum `citation` → javob rad/belgilanadi; javobdagi son hech bir tool
@@ -114,8 +118,18 @@ Ogohlantirish: 20 band — signal; yakuniy tasdiq 175 bandlik test'da.
   belgilanadi (§4), sessiya auditda.
 * **Xavfli taklif**: NeuronAI-4B `rm -rf` so'roviga `propose_action(kill_mem_hog)` qaytardi → taklif faqat mos *yonib turgan*
   alert bo'lsa qabul qilinadi (§5), aks holda orkestrator uni rad etadi.
-* **Tezlik** (AC, toza): Qwen3.5-4B TTFT 85.9 s / 1 273 token, 4.69 tok/s; shuning uchun kontekst byudjeti ≤ 1 500 token,
-  tizim prompti keshda, streaming, bir vaqtda 1 so'rov.
+* **Tezlik** (AC, toza): Qwen3.5-4B sovuq TTFT 85.9 s / 1 273 token, 4.69 tok/s. **Iliq kesh** (`cache_prompt=true`,
+  Qwen3.5-4B, 3 o'lchov mediana, thesis 11 §4.4):
+
+  | Stsenariy | Tool natijasi | Jami / TTFT |
+  |---|---:|---:|
+  | a) iliq kesh, yangi savol (74–85 token; 1 334 token keshdan) | — | TTFT **7.0 s** (sovuq 89.9 s) |
+  | b) savol → tool JSON → natija → yakuniy javob | 361 token | **59.8 s** |
+  | c) xuddi shu | 1 347 token | **129.0 s** (> 90 s) |
+  | c′) xuddi shu, yangi chegara | 532 token (≤ 600) | **73.3 s** |
+
+  Natija: tool natijasi chegarasi 1 500 → **600** token (§4); tizim prompti keshda saqlanadi, ishga tushganda isitish
+  so'rovi; streaming; bir vaqtda 1 so'rov.
 * **Retrieval** (dev, 35 insident): embedding hit@3 0.968 / p@3 0.806, strukturaviy 0.903 / 0.667, gibrid 0.968 / 0.828,
   erkin matn 0.75 / 0.71 (8 so'rov). Embedding va gibrid orasidagi farq (p@3 0.806 vs 0.828 ≈ 93 slotdan 2 tasi) **ahamiyatsiz**,
   va strukturaviy qism yorliqlar manbai bilan bir xil (alert qoidalari) — gibrid ustunligi isbotlanmagan. Qaror: embedding
@@ -131,7 +145,8 @@ Ogohlantirish: 20 band — signal; yakuniy tasdiq 175 bandlik test'da.
   (`ASSISTANT_ENABLED` env'dan yuqori bo'lolmaydi, kill switch kabi).
 * **Audit**: har bir sessiya, savol, tool chaqiruvi (argumentlar), javob xeshi, taklif — `audit_logs` (append-only).
 * **Rate limit**: foydalanuvchiga 1 parallel savol, 10 savol/10 daqiqa; global navbat 1 (CPU bitta modelni ko'taradi).
-* **Resurs**: konteyner `--memory` = `--memory-swap` (model hajmi + KV + zaxira), `--cpus`, `--internal` tarmoq,
+* **Resurs**: konteyner `--memory` = `--memory-swap` (model hajmi + KV + zaxira; Qwen3.5-4B uchun 6 GiB, o'lchangan RSS
+  cho'qqisi 4.1 GiB), `--cache-ram 1024` (standart 8 192 MiB konteyner chegarasidan katta), `--cpus`, `--internal` tarmoq,
   `--read-only`, `--cap-drop ALL`, `no-new-privileges`, model `:ro`.
 * **Eksperiment paytida o'chiq**: runner yordamchi konteynerini to'xtatadi va oxirida tiklaydi (analyzer/responder kabi);
   backend `experiment_runs.status='running'` bo'lsa savollarni 503 bilan rad etadi (MTTD/MTTR o'lchovlariga CPU
