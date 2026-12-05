@@ -1066,10 +1066,10 @@ def main() -> None:
 # if any dev item shares an incident id or a date with the test split (check printed and stored in the file).
 
 DEV_RUN_NAMES = ("smoke", "fullcheck", "webcheck", "tuning", "tuning-ml")
-DEV_DAYS = [
-    "2026-11-29",
-    "2026-12-05",
-]  # outside the test window 2026-11-30 .. 2026-12-04 (both complete days)
+# Outside the test window 2026-11-30 .. 2026-12-04. NOTE: 2026-12-05 was NOT a complete UTC day when the split
+# was built (2026-12-05 20:11 UTC; the local date was already 12-06): its historical items are voided by the
+# harness whenever their data changed after registration (truth != registered_value), never scored on moved data.
+DEV_DAYS = ["2026-11-29", "2026-12-05"]
 DEV_OUT = OUT / "dev"
 TEST_WINDOW = ("2026-11-30", "2026-12-04")
 DATE_RE = re.compile(r"20\d\d-\d\d-\d\d")

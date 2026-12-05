@@ -367,6 +367,10 @@ Tuzatilganlar (har biri test bilan, mock yo'q):
   Avtomatik kesishma tekshiruvi (`dev/overlap-check.json`): umumiy insident id, test so'ragan bitta kun, 11-30..12-04
   oynasidagi kun yoki aynan bir xil fakt — **0 ta**. Eslatma: 11-29 va 12-05 test'da faqat F032 ning bir haftalik
   oralig'i (11-29 – 12-05, `kill_mem_hog` rad etilishi) chetlari sifatida uchraydi; dev bu kunlarning boshqa faktlarini so'raydi.
+  **Xato (o'zim aniqladim):** 2026-12-05 to'plam qurilganda UTC bo'yicha hali tugamagan kun edi (qurilish 20:11 UTC,
+  mahalliy sana 12-06), men uni "tugagan kun" deb hisoblagan edim. Shu kunga oid 5 ta tarixiy dev band (DF003, DF005, DF008,
+  DF011, DB002) ma'lumoti keyin o'zgarsa, harness ularni bekor qiladi (haqiqat ≠ ro'yxatga olingan qiymat) — noto'g'ri baho
+  bermaydi, lekin dev to'plam shuncha kichrayadi. Test bandlariga ta'siri yo'q (ularning kunlari 11-30..12-04, tugagan).
 * **Iteratsiyalar: dev'da jami ≤ 3 ta o'lchov**, test bandlari hech birida ishlatilmaydi.
   1. `p2` — 11a-2 prompti (`p1`) + T1 tool tavsifi + dalil qoidasi (mexanik), A1–A6 tuzatishlaridan keyin;
   2. `p3`, 3. `p4` — faqat dev natijasidagi xato turlariga qarab prompt/few-shot o'zgarishi (har biri alohida commit).
