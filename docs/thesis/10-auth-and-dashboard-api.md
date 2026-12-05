@@ -179,8 +179,10 @@ prognozida "o'sish yo'q" holati, server rollari odam tilida.
 * **Testlar**: Vitest 46 (shkala geometriyasi, eslatmalar hosil qilish va "N+" chegarasi, σ cheklovi, sarlavha qisqartirish,
   o'tkazishlarni yig'ish va 10b testlari); backend jami 527 (shu jumladan `test_dashboard_api.py` 15 — statik qoida chegaralari
   glob, fayl o'zgarishi va buzilgan fayl bilan), agent 95; `make lint`, `make typecheck` (mypy 0 xato) — toza.
-* **E2E (haqiqiy stek, Telegram o'chiq)**: yakuniy yugurish 2026-12-04 19:36–19:47 UTC — desktop 1440: **4/4** (2,2 daq),
-  telefon 390: **2/2** (1,6 daq); quritish/tozalash 6,6 daq. axe WCAG 2.1 A/AA (rang kontrasti bilan) desktopdagi har bir ekranda
+* **E2E (haqiqiy stek, Telegram o'chiq)**: yakuniy yugurish 2026-12-05 06:04–06:15 UTC (qopqoq tuzatishidan keyin) — desktop
+  1440: **4/4** (2,4 daq), telefon 390: **2/2** (1,6 daq); quritish/tozalash 6,7 daq. Undagi ikkita L3 amal (#01a244ce
+  `kill_mem_hog`, #01a244d1 `kill_cpu_hog`) — succeeded, `post_check_passed = true`. Oldingi o'tgan yugurishlar: 2026-12-04
+  19:36–19:47 va 2026-12-05 04:12–04:23 (ikkalasi 4/4 + 2/2). axe WCAG 2.1 A/AA (rang kontrasti bilan) desktopdagi har bir ekranda
   va telefondagi tasdiq ekranida — 0 buzilish; konsol/CSP xatosi — 0. Telefon ro'yxat ekranlarida axe ishlamaydi, faqat yon
   scroll yo'qligi tekshiriladi (cheklov). Viewer haqiqiy kutilayotgan L3 amalni ko'radi, qaror tugmasi va kill switch qopqog'i
   yo'q (qulf plastinkasi + "Faqat administrator…"). Operator **klaviatura** bilan: qopqoqqa Tab (ko'rinadigan fokus) → Enter
@@ -199,7 +201,7 @@ prognozida "o'sish yo'q" holati, server rollari odam tilida.
   qayta bezash tasdiq yo'lini o'zgartirmadi — tugma o'sha `decide()` ni chaqiradi. #96d8f93c — 19:15 dagi yugurishdan: unda
   tasdiq testi o'tgan, keyingi test yiqilgan (pastda).
 
-**E2E paytida topilgan va tuzatilgan xatolar (halol).** To'rtta yugurish yiqildi (1–4), beshinchisi o'tdi (loglar:
+**E2E paytida topilgan va tuzatilgan xatolar (halol).** To'rtta yugurish yiqildi (1–4), keyingi uchtasi o'tdi (loglar:
 `experiments/logs/e2e-10c-*.log`, git'da emas); har bir yiqilgan yugurish
 Telegram o'chiq holda to'g'ri quritildi (qolgan L3 amallar CLI orqali rad etildi, haqiqiy chatga hech narsa ketmadi).
 1. 10:06 — axe `label-content-name-mismatch` (WCAG 2.5.3): javon qatorlari va doska kartalarining `aria-label` i ko'rinadigan
@@ -212,9 +214,14 @@ Telegram o'chiq holda to'g'ri quritildi (qolgan L3 amallar CLI orqali rad etildi
    qayta ishlatilayotgan paytda yopgan. Tuzatish: so'rov oralig'i 3 s, vaqtinchalik tarmoq xatosi qayta urinadi (HTTP xato yashirilmaydi).
    Isbot (2026-12-05, xuddi shu Playwright mijozi va backend, 8 parallel ulanish × 40 so'rov): oraliq 4990–4998 ms da
    120 dan 19 tasi aynan `socket hang up (ECONNRESET)`; 5000–5020 ms va 3000 ms da — 0. Ilova xatosi emas (HTTP keep-alive
-   standart xatti-harakati), test xatosi. Tuzatishdan keyingi yugurishlar (19:36, 04:12) — 0 uzilish.
+   standart xatti-harakati), test xatosi. Tuzatishdan keyingi yugurishlar (19:36, 04:12, 06:04) — 0 uzilish.
 5. (E2E yugurishi emas.) Admin sifatida oldindan axe tekshiruvi: kill switch qopqog'ining nomi ko'rinadigan "QOPQOQ" so'zini o'z ichiga olmagan
    (2.5.3). Tuzatish: nomlar ko'rinadigan matn bilan boshlanadi; qayta tekshiruv — 0 buzilish.
+Yiqilgan yugurishlarning `trace.zip`/`error-context.md` fayllari saqlanmagan: Playwright `test-results/` ni har ishga
+tushishda o'chiradi, aniq xato matni faqat loglarda qolgan. Endi `scripts/e2e-frontend.sh` Playwright yiqilsa
+`test-results/` ni `experiments/logs/e2e-<vaqt>-<loyiha>/` ga ko'chiradi (git'da emas; atayin yiqitilgan sinov yugurishida
+tekshirildi: `trace.zip` va `error-context.md` ko'chirildi, skript chiqish kodi 1). Trace login formasini yozadi, ya'ni shu
+yugurishning bir martalik parolini saqlashi mumkin: papka faqat egasiga ochiq (`chmod go-rwx`), commit qilinmaydi.
 (Shuningdek: noutbuk uyqu rejimiga o'tishidan oldin kutish skripti `pgrep -f` bilan o'zini topib, yakuniy yugurishni
 boshlamagan — bu ish jarayoni xatosi, mahsulot emas; yugurish qo'lda qayta boshlandi.)
 
@@ -225,15 +232,22 @@ bosishlarni ushlab qolardi → `pointer-events: none`; (4) bosishdan keyin fokus
 (5) ikki qopqoqning nomi bir xil edi → alohida nomlar; (6) disk qatorlari so'rovi ikki marta va yangilanishsiz edi → bitta, 60 s;
 (7) NET shkalasi `lo` ni tanlashi mumkin edi → chiqarib tashlandi; (8) takroriy React kaliti; (9) env o'chirgan holat ikki marta
 ko'rsatilardi; (10) backend testi jonli `static.yml` ga bog'liq edi → vaqtinchalik fayl bilan test.
+Merge oldidan foydalanuvchi ko'rib chiqishi: desktopda ochiq qopqoq ingichka sariq chiziq bo'lib panel chetlaridan
+chiqib turgan (03b skrinshot). Sabab: ochiq qopqoq `perspective(360px) rotateX(80deg)` bilan aylantirilgan, uning fokus
+halqasi (`--focus-dark`, sariq) proyeksiyada korpusdan ancha keng chiziqqa aylangan. Tuzatish: ochiq qopqoq 3D aylantirishsiz
+korpusning yuqori chetidagi 7 px "sharnir" tasmasiga yig'iladi; u fokuslanuvchi tugma bo'lib qoladi (Esc/Enter yopadi,
+`aria-expanded`), `pointer-events: none` saqlangan; fokus halqasi korpusning yuqori chetida turadi (≈3 px yuqoriga chiqadi,
+lekin panel chetlaridan chiqmaydi; 03b va 29b skrinshotlari). Qoldiq kamchilik: tasma o'rtasida bo'sh yorliqning qora foni
+kichik chiziqcha bo'lib ko'rinadi (kosmetik; skrinshotlar yakuniy yugurishga mos qolishi uchun o'zgartirilmadi).
 
-**Skrinshotlar** (`docs/thesis/10-dashboard/`, 19:36 dagi yugurishdan, avtomatik): 01 login, 02 umumiy holat stoli, 03 hodisa
+**Skrinshotlar** (`docs/thesis/10-dashboard/`, yakuniy o'tgan yugurishdan — 2026-12-05 06:04–06:08 UTC, avtomatik; 26 ta): 01 login, 02 umumiy holat stoli, 03 hodisa
 (tasdiq kutilmoqda), **03b qopqoq ochiq**, 04 hodisa (tasdiqlandi), 05 server asboblar paneli, **05b `/servers`**, 06 probka
 doska, 07 amallar daftari, 08 amal tafsiloti (dry-run greenbar), 09 playbooklar, 10 himoya, 11 tajribalar daftari — desktop
 1440; 21 login, 22 umumiy holat, **22b serverlar**, 23–27 ro'yxatlar, 28 menyu, 29 pager (tasdiq kutilmoqda), **29b qopqoq
 ochiq**, 30 tasdiqlandi, 31 server — telefon 390. Teksturalar sababli 17 ta PNG 0,5–1,8 MB chiqdi (pre-commit chegarasi
 500 KiB); ular 256 rangli palitraga o'tkazildi (`scripts/shrink-screenshots.py`, e2e oxirida avtomatik; octree + Floyd–Steinberg).
 Median-cut usuli rad etildi: kam uchraydigan qizil ranglarni (nishon, muhr siyohi, strelka) jigarrangga aylantirgan — bu
-yerda qizil holat rangi. Chegaradan kichik fayllar yo'qotishsiz qoldi; eng kattasi endi 413 867 B.
+yerda qizil holat rangi. Chegaradan kichik fayllar yo'qotishsiz qoldi; eng kattasi endi 408 997 B.
 
 **Cheklovlar (halol).**
 * Vizual qatlam (materiallar, joylashuv) faqat e2e skrinshotlari va axe bilan tekshiriladi; Vitest faqat sof mantiqni qamraydi.

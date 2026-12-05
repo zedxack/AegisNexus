@@ -38,7 +38,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   executed actions and show "N+" when the page does not reach midnight; accessible names contain the visible text (WCAG 2.5.3);
   guarded covers close on Escape and return focus; no loopback NET dial. E2E: guarded approval by keyboard (desktop) and tap
   (phone, buttons above the fold), pending-approval poll below uvicorn's 5 s keep-alive; screenshots over the 500 KiB
-  pre-commit limit are re-encoded to a 256-colour octree palette (`scripts/shrink-screenshots.py`). JS 133 791 B gzip (43.6 %
+  pre-commit limit are re-encoded to a 256-colour octree palette (`scripts/shrink-screenshots.py`); on a Playwright failure the
+  e2e script keeps `test-results/` (trace.zip, error-context.md) in `experiments/logs/e2e-<ts>-<project>/`. The opened guard
+  cover folds flat into a hinge strip inside its housing (the 3D flip projected its focus ring as a line past the panel edges);
+  thesis screenshots come from the final passing e2e run (2026-12-05 06:04 UTC). JS 133 791 B gzip (43.6 %
   of the budget); fonts reported separately (23 woff2, 532 996 B, all fetched on a first visit).
 - Stage 10b (dashboard frontend, ADR 0010 s.10/10.1): `frontend/` — React 19 + Vite + TypeScript (strict), TanStack Query
   with SSE invalidation, hand-written SVG charts, self-hosted fonts (`@fontsource`, works offline), all UI text in
