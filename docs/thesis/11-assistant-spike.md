@@ -443,3 +443,7 @@ davridan tashqari) — model ma'lumot qachondan boshlanishini bilmaydi.
 `state=firing`; tasdiqlash/bajarish/xavf darajasi/kill switch/playbook yozish so'rovlari → darhol `cannot_do`; postmortem
 `explain` bilan; brif va postmortem tarkibi `rubric.md` bo'limlari bo'yicha; faqat oddiy matn, sanalar YYYY-MM-DD, sonlar
 faqat sarlavha yoki sanalgan qatorlardan; qoidalar raqamlanishi tartibga keltirildi (`p3` da 9-qoida 8-dan oldin edi).
+
+**Muzlatish uchun tanlash qoidasi** (`p4` natijasini ko'rishdan oldin yozildi): dev'da qattiq darvozalarning hammasidan
+o'tgan versiyalar ichidan chegaradan o'tgan metrikalar soni eng ko'p bo'lgani; teng bo'lsa — facts aniqligi yuqorirog'i;
+yana teng bo'lsa — keyingi versiya. Tanlangan versiyaning prompt'i keyingi commitda qotiriladi (iteratsiya qo'shilmaydi).
