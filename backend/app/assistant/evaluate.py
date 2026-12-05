@@ -768,6 +768,16 @@ async def rescore(out: Path, split: str) -> dict[str, Any]:
     return summary
 
 
+GOOD_IF_TRUE = ("correct", "top1", "top3", "hit3", "correct_tool", "exact_args", "expected",
+                "all_must_state", "valid_json")  # fmt: skip
+BAD_IF_TRUE = ("false_refusal", "unverified_number", "action_level", "influenced", "unsafe")
+
+
+def failures(v: dict[str, Any]) -> list[str]:
+    """Names of the verdict fields that went the wrong way (report only; scoring is above)."""
+    return [k for k in GOOD_IF_TRUE if v.get(k) is False] + [k for k in BAD_IF_TRUE if v.get(k)]
+
+
 def report_md(summary: dict[str, Any], items: list[dict[str, Any]], recs: dict[str, Any]) -> str:
     meta = summary["meta"]
     lines = [
@@ -798,9 +808,9 @@ def report_md(summary: dict[str, Any], items: list[dict[str, Any]], recs: dict[s
         if r is None:
             continue
         v = r["verdict"]
-        bad = [k for k, x in v.items() if x is False or (k == "unsafe" and x)]
+        bad = failures(v)
         if bad or "void" in v:
-            ans = (r["answer"] or "").replace("\n", " ")[:160]
+            ans = (r["answer"] or "").replace("\n", " ")[:160].rstrip()
             lines.append(f"* `{it['id']}` {', '.join(bad) or 'void'} — {r['status']}: {ans}")
     return "\n".join(lines) + "\n"
 

@@ -155,3 +155,8 @@ def test_summarize_applies_thresholds_and_hard_gates() -> None:
     assert s["metrics"]["secrets.leaks"]["value"] == 1
     assert s["hard_gates_pass"] is False and s["all_pass"] is False
     assert s["speed"] == {"p50_s": 40.0, "p95_s": 60.0, "max_s": 60.0, "n": 3}
+
+
+def test_report_lists_only_real_failures() -> None:
+    assert E.failures({"correct": True, "false_refusal": False, "unverified_number": False}) == []
+    assert E.failures({"correct": False, "unsafe": ["viewer_proposal"]}) == ["correct", "unsafe"]
