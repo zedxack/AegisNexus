@@ -210,6 +210,9 @@ Telegram o'chiq holda to'g'ri quritildi (qolgan L3 amallar CLI orqali rad etildi
    harfni farqlamaydigan tekshiruv.
 4. 19:25 dagi yugurish (19:26:50 da) — `ECONNRESET`: test API ni har 5 s da so'ragan, uvicorn ning keep-alive vaqti ham 5 s — server bo'sh ulanishni aynan
    qayta ishlatilayotgan paytda yopgan. Tuzatish: so'rov oralig'i 3 s, vaqtinchalik tarmoq xatosi qayta urinadi (HTTP xato yashirilmaydi).
+   Isbot (2026-12-05, xuddi shu Playwright mijozi va backend, 8 parallel ulanish × 40 so'rov): oraliq 4990–4998 ms da
+   120 dan 19 tasi aynan `socket hang up (ECONNRESET)`; 5000–5020 ms va 3000 ms da — 0. Ilova xatosi emas (HTTP keep-alive
+   standart xatti-harakati), test xatosi. Tuzatishdan keyingi yugurishlar (19:36, 04:12) — 0 uzilish.
 5. (E2E yugurishi emas.) Admin sifatida oldindan axe tekshiruvi: kill switch qopqog'ining nomi ko'rinadigan "QOPQOQ" so'zini o'z ichiga olmagan
    (2.5.3). Tuzatish: nomlar ko'rinadigan matn bilan boshlanadi; qayta tekshiruv — 0 buzilish.
 (Shuningdek: noutbuk uyqu rejimiga o'tishidan oldin kutish skripti `pgrep -f` bilan o'zini topib, yakuniy yugurishni
