@@ -322,7 +322,9 @@ def done_payload(p: Prepared, message_id: UUID | None, out: Outcome) -> dict[str
             {
                 "n": st.n,
                 "tool": st.tool,
+                "args": st.args,  # 11a-3 A4: measurement/eval logs keep the arguments
                 "outcome": st.outcome,
+                "note": st.note,
                 "block": st.block_id,
                 "rows": st.rows,
                 "tokens": st.tokens,

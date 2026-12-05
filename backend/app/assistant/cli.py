@@ -161,8 +161,8 @@ async def _decide(args: argparse.Namespace, verb: str) -> int:
         f"accepted: outcome {res.outcome}, action {res.action_id} ({res.action_status}), "
         f"risk {res.risk_level}"
     )
-    if res.action_status == "pending_approval":
-        print("L3: approve it with `python -m app.cli actions approve ID` (or web/Telegram)")
+    if res.note:
+        print(res.note)
     return 0
 
 
