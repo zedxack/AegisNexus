@@ -3,6 +3,7 @@ persistence + audit. The model is NOT needed here: the LLM URL points at a close
 question runs the real path and ends with the real `llm_unavailable` outcome (no fake model).
 Answers from the real model: tests/test_assistant_model.py (`make test-assistant`)."""
 
+import contextlib
 import json
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -222,3 +223,98 @@ async def test_proposal_decisions_need_operator(
     assert (body["outcome"], body["action_status"]) == ("created", "pending_approval")
     assert (await api.post(f"{BASE}/proposals/{pid}/reject", headers=ho)).status_code == 409
     assert await audit_rows(engine, "assistant.proposal.accepted", actor_id=op)
+
+
+async def test_locks_are_released_on_the_pooled_engine(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    """The app engine pools connections: a returned connection must not keep the advisory
+    locks (same user asking again, after a 429 too; another user right after)."""
+    user, h = await logged_in(engine, api, "viewer")
+    for _ in range(3):
+        r = await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h)
+        assert r.status_code == 200
+        assert events(r.text)[-1][1]["flags"] != [{"flag": "queue_timeout"}]
+    async with engine.begin() as conn:  # push the user over the limit -> 429 path
+        sid = await conn.scalar(
+            text("SELECT id FROM assistant_sessions WHERE actor = :a LIMIT 1"),
+            {"a": f"user:{user}"},
+        )
+        for k in range(10):
+            await conn.execute(
+                text(
+                    "INSERT INTO assistant_messages (session_id, role, content) "
+                    "VALUES (:s, 'user', :c)"
+                ),
+                {"s": sid, "c": f"x{k}"},
+            )
+    assert (await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h)).status_code == 429
+    _, h2 = await logged_in(engine, api, "viewer")
+    r = await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h2)
+    assert events(r.text)[-1][1]["flags"] != [{"flag": "queue_timeout"}]
+    async with engine.connect() as conn:
+        held = await conn.scalar(
+            text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = :c"),
+            {"c": LOCK_CLASS},
+        )
+    assert held == 0
+
+
+async def test_client_going_away_still_persists_and_releases(
+    engine: AsyncEngine, enabled: None
+) -> None:
+    """Cancellation (what Starlette does on disconnect) in the middle of the stream."""
+    import asyncio
+
+    from app.assistant import service
+    from app.assistant.proposals import Actor
+    from app.auth.deps import utcnow
+    from app.db.session import dispose_engine, get_engine
+
+    actor = Actor("user", "gone-away", "viewer")
+    p = await service.prepare(get_engine(), get_settings(), utcnow(), actor, "q", None, "api")
+    first = asyncio.Event()
+
+    async def consume() -> None:  # the API's pattern: the stream is closed when we stop
+        async with contextlib.aclosing(service.run(p, utcnow())) as stream:
+            async for _ in stream:
+                first.set()
+                await asyncio.sleep(3600)  # the client stops reading
+
+    task = asyncio.create_task(consume())
+    await asyncio.wait_for(first.wait(), 10)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    await dispose_engine()
+    async with engine.connect() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT m.status, m.flags FROM assistant_messages m JOIN assistant_sessions s "
+                    "ON s.id = m.session_id WHERE s.actor = 'user:gone-away' "
+                    "AND m.role = 'assistant'"
+                )
+            )
+        ).one()
+        held = await conn.scalar(
+            text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = :c"),
+            {"c": LOCK_CLASS},
+        )
+    assert row.status == "error" and row.flags == [{"flag": "aborted"}]
+    assert held == 0
+
+
+async def test_answer_audit_carries_the_answer_hash(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    import hashlib
+
+    _, h = await logged_in(engine, api, "viewer")
+    done = events((await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h)).text)[-1][1]
+    async with engine.connect() as conn:
+        d = await conn.scalar(
+            text("SELECT details FROM audit_logs WHERE action = 'assistant.answer' "
+                 "AND entity_id = :m"), {"m": done["message_id"]},
+        )  # fmt: skip
+    assert d["answer_sha256"] == hashlib.sha256(done["answer"].encode()).hexdigest()

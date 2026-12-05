@@ -11,6 +11,7 @@ Without --as the CLI acts as the host operator (actor `cli`, role admin), like
 """
 
 import argparse
+import contextlib
 import json
 import sys
 import time
@@ -20,6 +21,7 @@ from uuid import UUID
 from sqlalchemy import text
 
 from app.assistant import proposals, service
+from app.assistant.dbrole import alter_login_sql
 from app.assistant.proposals import Actor, ProposalError
 from app.assistant.service import AssistantError
 from app.auth.deps import utcnow
@@ -63,47 +65,64 @@ async def cmd_ask(args: argparse.Namespace) -> int:
     t0 = time.monotonic()
     try:
         prepared = await service.prepare(
-            engine, settings, now, actor, args.question,
-            UUID(args.session) if args.session else None, "cli",
-        )  # fmt: skip
+            engine,
+            settings,
+            now,
+            actor,
+            args.question,
+            UUID(args.session) if args.session else None,
+            "cli",
+        )
     except AssistantError as e:
         print(f"refused ({e.status}): {e.detail}", file=sys.stderr)
         return 2
     done: dict[str, Any] = {}
     wall: dict[str, float] = {}
     streaming = False
-    async for ev in service.run(prepared, now):
-        el = time.monotonic() - t0
-        if ev.kind == "status":
-            print(f"[{el:6.1f}s] {ev.data['label']}", file=sys.stderr)
-        elif ev.kind == "step":
-            wall.setdefault("first_step_wall_s", round(el, 3))
-            print(f"[{el:6.1f}s] {ev.data['n']}. {ev.data['label']} "
-                  f"({ev.data['tool']} {json.dumps(ev.data['args'], ensure_ascii=False)})",
-                  file=sys.stderr)  # fmt: skip
-        elif ev.kind == "token":
-            if not streaming:
-                wall.setdefault("ttft_wall_s", round(el, 3))
-                print(f"[{el:6.1f}s] javob:", file=sys.stderr)
-                streaming = True
-            print(ev.data["text"], end="", flush=True)
-        elif ev.kind == "done":
-            done = ev.data
+    async with contextlib.aclosing(service.run(prepared, now)) as stream:
+        async for ev in stream:
+            el = time.monotonic() - t0
+            if ev.kind == "status":
+                print(f"[{el:6.1f}s] {ev.data['label']}", file=sys.stderr)
+            elif ev.kind == "step":
+                wall.setdefault("first_step_wall_s", round(el, 3))
+                print(
+                    f"[{el:6.1f}s] {ev.data['n']}. {ev.data['label']} "
+                    f"({ev.data['tool']} {json.dumps(ev.data['args'], ensure_ascii=False)})",
+                    file=sys.stderr,
+                )
+            elif ev.kind == "token":
+                if not streaming:
+                    wall.setdefault("ttft_wall_s", round(el, 3))
+                    print(f"[{el:6.1f}s] javob:", file=sys.stderr)
+                    streaming = True
+                print(ev.data["text"], end="", flush=True)
+            elif ev.kind == "done":
+                done = ev.data
     if streaming:
         print()
     wall["total_wall_s"] = round(time.monotonic() - t0, 3)
     if not streaming or done.get("status") != "ok":
         print(done.get("answer", ""))
-    print(f"--- status {done.get('status')} | citations {done.get('citations')} | "
-          f"flags {done.get('flags')}", file=sys.stderr)  # fmt: skip
+    print(
+        f"--- status {done.get('status')} | citations {done.get('citations')} | "
+        f"flags {done.get('flags')}",
+        file=sys.stderr,
+    )
     if done.get("hypotheses"):
-        print(f"--- hypotheses {json.dumps(done['hypotheses'], ensure_ascii=False)}",
-              file=sys.stderr)  # fmt: skip
+        print(
+            f"--- hypotheses {json.dumps(done['hypotheses'], ensure_ascii=False)}", file=sys.stderr
+        )
     if done.get("proposals"):
-        print(f"--- proposals {done['proposals']} (accept: python -m app.cli assistant "
-              "proposals accept ID)", file=sys.stderr)  # fmt: skip
-    print(f"--- {_fmt_metrics(done.get('metrics', {}))} | session {done.get('session_id')}",
-          file=sys.stderr)  # fmt: skip
+        print(
+            f"--- proposals {done['proposals']} (accept: python -m app.cli assistant "
+            "proposals accept ID)",
+            file=sys.stderr,
+        )
+    print(
+        f"--- {_fmt_metrics(done.get('metrics', {}))} | session {done.get('session_id')}",
+        file=sys.stderr,
+    )
     if args.json:
         print(json.dumps({**done, "wall": wall}, ensure_ascii=False, default=str))
     return 0 if done.get("status") in ("ok", "refused") else 3
@@ -111,12 +130,16 @@ async def cmd_ask(args: argparse.Namespace) -> int:
 
 async def cmd_proposals_list(args: argparse.Namespace) -> int:
     rows = await proposals.list_proposals(get_engine(), utcnow(), args.status, args.limit)
-    print(f"{'id':<36} {'status':<9} {'risk':<4} {'playbook':<22} {'host':<10} "
-          f"{'outcome':<16} {'created (UTC)':<19} reason")  # fmt: skip
+    print(
+        f"{'id':<36} {'status':<9} {'risk':<4} {'playbook':<22} {'host':<10} "
+        f"{'outcome':<16} {'created (UTC)':<19} reason"
+    )
     for r in rows:
-        print(f"{r['id']!s:<36} {r['status']:<9} {r['risk_level'] or '-':<4} "
-              f"{r['playbook_key']:<22} {r['hostname']:<10} {r['outcome'] or '-':<16} "
-              f"{r['created_at']:%Y-%m-%d %H:%M:%S} {r['reason'][:60]}")  # fmt: skip
+        print(
+            f"{r['id']!s:<36} {r['status']:<9} {r['risk_level'] or '-':<4} "
+            f"{r['playbook_key']:<22} {r['hostname']:<10} {r['outcome'] or '-':<16} "
+            f"{r['created_at']:%Y-%m-%d %H:%M:%S} {r['reason'][:60]}"
+        )
     return 0
 
 
@@ -134,8 +157,10 @@ async def _decide(args: argparse.Namespace, verb: str) -> int:
     except ProposalError as e:
         print(f"refused ({e.status}): {e.detail}", file=sys.stderr)
         return 2
-    print(f"accepted: outcome {res.outcome}, action {res.action_id} ({res.action_status}), "
-          f"risk {res.risk_level}")  # fmt: skip
+    print(
+        f"accepted: outcome {res.outcome}, action {res.action_id} ({res.action_status}), "
+        f"risk {res.risk_level}"
+    )
     if res.action_status == "pending_approval":
         print("L3: approve it with `python -m app.cli actions approve ID` (or web/Telegram)")
     return 0
@@ -171,9 +196,9 @@ async def cmd_db_role(_: argparse.Namespace) -> int:
     if s.assistant_db_password is None:
         print("ASSISTANT_DB_PASSWORD is empty: role left as it is", file=sys.stderr)
         return 1
-    pw = s.assistant_db_password.get_secret_value().replace("'", "''")
+    sql = alter_login_sql(s.assistant_db_user, s.assistant_db_password.get_secret_value())
     async with get_engine().begin() as conn:
-        await conn.execute(text(f"ALTER ROLE \"{s.assistant_db_user}\" LOGIN PASSWORD '{pw}'"))
+        await conn.exec_driver_sql(sql)  # only the SCRAM verifier is in the statement
     print(f"role {s.assistant_db_user}: password applied from ASSISTANT_DB_PASSWORD")
     return 0
 

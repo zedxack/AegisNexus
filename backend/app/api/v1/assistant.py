@@ -5,6 +5,7 @@ RBAC (ADR 0010 roles): any signed-in user may ask; proposals are created only fo
 askers and accepted/rejected only by operator/admin; a session is visible to its owner (and to
 admins). CSRF and Origin checks come from the auth dependencies (unsafe methods)."""
 
+import contextlib
 from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Any, Literal
@@ -59,10 +60,13 @@ async def ask(body: AskBody, request: Request, engine: Engine, who: Viewer) -> S
         raise HTTPException(e.status, e.detail) from None
 
     async def events() -> AsyncIterator[str]:
-        n = 0
-        async for ev in service.run(prepared, now):
-            n += 1
-            yield sse_message(str(n), ev.kind, ev.data)
+        # aclosing: when the client goes away the run is closed NOW (its shielded cleanup
+        # persists the answer and releases the locks), not whenever garbage collection runs.
+        async with contextlib.aclosing(service.run(prepared, now)) as stream:
+            n = 0
+            async for ev in stream:
+                n += 1
+                yield sse_message(str(n), ev.kind, ev.data)
 
     return StreamingResponse(
         events(),
@@ -78,6 +82,7 @@ def _iso(v: datetime | None) -> str | None:
 @router.get("/sessions/{session_id}")
 async def get_session(session_id: UUID, engine: Engine, who: Viewer) -> dict[str, Any]:
     await _gate(engine)
+    await proposals.expire_due(engine, utcnow())  # a listed proposal is never stale "pending"
     async with engine.connect() as conn:
         sess = (
             await conn.execute(

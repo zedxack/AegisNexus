@@ -12,14 +12,17 @@ import asyncio
 import contextlib
 import hashlib
 import json
-from collections.abc import AsyncIterator
+import logging
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+import anyio
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.assistant import proposals
 from app.assistant.llm import LlmClient
@@ -28,6 +31,8 @@ from app.assistant.proposals import Actor
 from app.assistant.tools import ProposeAction, ToolContext, assistant_engine, load_enums
 from app.auth.audit import audit_event
 from app.core.config import Settings
+
+log = logging.getLogger("aegisnexus.assistant")
 
 LOCK_CLASS = 1101  # advisory-lock namespace of the assistant
 GLOBAL_KEY = 0
@@ -71,6 +76,7 @@ class Prepared:
     lock_conn: AsyncConnection
     received: float  # loop time when the question arrived
     prior_block_ids: set[str] = field(default_factory=set)
+    lock_engine: AsyncEngine | None = None
 
 
 async def prepare(
@@ -86,7 +92,12 @@ async def prepare(
     anything is streamed (so the API can answer with a plain status code)."""
     received = asyncio.get_running_loop().time()
     await gate(engine, settings)
-    lock_conn = await engine.connect()
+    await proposals.expire_due(engine, now)
+    # Advisory locks are SESSION-level: they would survive a pooled connection's return to the
+    # pool. The lock connection therefore comes from an unpooled engine: closing it ends the
+    # Postgres session (and _release unlocks explicitly before that, too).
+    lock_engine = create_async_engine(engine.url, poolclass=NullPool)
+    lock_conn = await lock_engine.connect()
     try:
         got = await lock_conn.scalar(
             text("SELECT pg_try_advisory_lock(:c, hashtext(:k))"),
@@ -173,10 +184,23 @@ async def prepare(
                 },
             )
     except BaseException:
-        await lock_conn.close()
+        await _release(lock_engine, lock_conn)
         raise
     ids = {s["block_id"] for steps in prior for s in steps if s.get("block_id")}
-    return Prepared(engine, settings, actor, session_id, qid, question, lock_conn, received, ids)
+    return Prepared(
+        engine, settings, actor, session_id, qid, question, lock_conn, received, ids, lock_engine
+    )
+
+
+async def _release(lock_engine: AsyncEngine, lock_conn: AsyncConnection) -> None:
+    """Drops both advisory locks; must not be skipped by a cancellation (caller shields)."""
+    with contextlib.suppress(Exception):
+        await lock_conn.rollback()
+        await lock_conn.execute(text("SELECT pg_advisory_unlock_all()"))
+    with contextlib.suppress(Exception):
+        await lock_conn.close()
+    with contextlib.suppress(Exception):
+        await lock_engine.dispose()
 
 
 async def _wait_queue(conn: AsyncConnection, deadline: float) -> bool:
@@ -197,9 +221,10 @@ def _next_block(ids: set[str]) -> int:
     return 1 + max((int(i[1:]) for i in ids if i[1:].isdigit()), default=0)
 
 
-async def run(p: Prepared, now: datetime) -> AsyncIterator[Event]:
+async def run(p: Prepared, now: datetime) -> AsyncGenerator[Event, None]:
     """Streams events of one prepared question; always persists an answer row and releases the
-    locks, also when the consumer goes away (client disconnect cancels this generator)."""
+    locks, also when the consumer goes away (a client disconnect cancels this generator: the
+    cleanup runs in a shielded scope, so the cancellation cannot skip it)."""
     s, loop = p.settings, asyncio.get_running_loop()
     llm = LlmClient(s.assistant_llm_url, timeout=s.assistant_timeout_seconds)
     ro_engine = assistant_engine(s)
@@ -207,6 +232,7 @@ async def run(p: Prepared, now: datetime) -> AsyncIterator[Event]:
     task: asyncio.Task[Outcome] | None = None
     out: Outcome | None = None
     queue_wait = 0.0
+    mid: UUID | None = None
     try:
         yield Event("status", {"state": "queued", "label": "navbatda"})
         if not await _wait_queue(p.lock_conn, loop.time() + s.assistant_queue_wait_seconds):
@@ -220,9 +246,17 @@ async def run(p: Prepared, now: datetime) -> AsyncIterator[Event]:
             yield Event("status", {"state": "started", "label": "savol tahlil qilinyapti"})
             async with ro_engine.connect() as ro:
                 enums = await load_enums(ro)
+                await ro.rollback()  # never keep a read transaction open while the model thinks
+                ctx: ToolContext
 
                 async def propose(a: ProposeAction) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-                    return await proposals.create(p.engine, ro, s, now, p.actor, p.session_id, a)
+                    # real time of the proposal (the question's `now` may be minutes old) and the
+                    # data blocks it rests on
+                    at = now + timedelta(seconds=loop.time() - p.received)
+                    cites = [b.block_id for b in ctx.blocks]
+                    return await proposals.create(
+                        p.engine, ro, s, at, p.actor, p.session_id, a, citations=cites
+                    )
 
                 ctx = ToolContext(
                     conn=ro,
@@ -236,35 +270,45 @@ async def run(p: Prepared, now: datetime) -> AsyncIterator[Event]:
                     propose=propose if p.actor.can_propose else None,
                 )
                 orch = Orchestrator(s, llm, ctx, queue.put_nowait)
-                task = asyncio.create_task(orch.run(p.question, now, set(p.prior_block_ids)))
+                task = asyncio.create_task(orch.run(p.question, now))
                 task.add_done_callback(lambda _: queue.put_nowait(None))
                 while (ev := await queue.get()) is not None:
                     yield ev
-                out = task.result()
+                try:
+                    out = task.result()
+                except Exception as e:  # a bug or a database error: still a final answer
+                    log.exception("assistant question failed")
+                    out = Outcome(
+                        "error",
+                        "Javob bera olmadim: ichki xato.",
+                        flags=[{"flag": "internal_error", "detail": type(e).__name__}],
+                    )
     finally:
-        if task is not None and not task.done():
-            task.cancel()
-            with contextlib.suppress(BaseException):
-                await task
-        await ro_engine.dispose()
-        if out is None:  # cancelled (client went away) or crashed
-            out = Outcome(
-                "error",
-                "Javob yakunlanmadi (ulanish uzildi yoki ichki xato).",
-                flags=[{"flag": "aborted"}],
-            )
-        out.metrics = {**out.metrics, "queue_wait_s": round(queue_wait, 3)}
-        try:
-            mid = await _persist(p, out, now)
-        finally:
+        with anyio.CancelScope(shield=True):
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(BaseException):
+                    await task
             with contextlib.suppress(Exception):
-                await p.lock_conn.close()  # releases both advisory locks
+                await ro_engine.dispose()
+            if out is None:  # cancelled (client went away) or crashed
+                out = Outcome(
+                    "error",
+                    "Javob yakunlanmadi (ulanish uzildi yoki ichki xato).",
+                    flags=[{"flag": "aborted"}],
+                )
+            out.metrics = {**out.metrics, "queue_wait_s": round(queue_wait, 3)}
+            try:
+                mid = await _persist(p, out, now)
+            finally:
+                if p.lock_engine is not None:
+                    await _release(p.lock_engine, p.lock_conn)
     yield Event("done", done_payload(p, mid, out))
 
 
-def done_payload(p: Prepared, message_id: UUID, out: Outcome) -> dict[str, Any]:
+def done_payload(p: Prepared, message_id: UUID | None, out: Outcome) -> dict[str, Any]:
     return {
-        "message_id": str(message_id),
+        "message_id": str(message_id) if message_id else None,
         "session_id": str(p.session_id),
         "status": out.status,
         "answer": out.answer,
@@ -368,6 +412,7 @@ async def _persist(p: Prepared, out: Outcome, now: datetime) -> UUID:
             ip=p.actor.ip,
             details={
                 "status": out.status,
+                "answer_sha256": hashlib.sha256(out.answer.encode()).hexdigest(),
                 "citations": out.citations,
                 "flags": out.flags,
                 "metrics": out.metrics,
