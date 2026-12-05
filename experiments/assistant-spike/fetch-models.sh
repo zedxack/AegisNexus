@@ -38,7 +38,10 @@ grep -v '^#' "$here/models.lock" | while read -r hash algo size dest url; do
     echo "re-downloading $dest"; rm -f "$f"
   fi
   echo "downloading $dest ($size bytes)"
-  curl -fL --retry 5 --retry-delay 5 -C - -o "$f.part" "$url"
+  # a .part that is already complete would make 'curl -C -' fail with HTTP 416: verify it first
+  if [ "$(stat -c %s "$f.part" 2>/dev/null || echo 0)" != "$size" ]; then
+    curl -fL --proto '=https' --proto-redir '=https' --retry 5 --retry-delay 5 -C - -o "$f.part" "$url"
+  fi
   if verify "$f.part" "$algo" "$hash" "$size"; then
     mv "$f.part" "$f"; echo "ok $dest"
   else
