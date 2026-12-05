@@ -1,6 +1,6 @@
 # Build context is the REPO ROOT (see deploy/docker-compose.yml): the image also contains the
 # built dashboard. Node exists only in the first stage; the runtime image has no Node.
-FROM node:24-alpine AS frontend
+FROM node:25-alpine AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
