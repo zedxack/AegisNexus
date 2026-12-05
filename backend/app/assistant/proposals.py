@@ -14,6 +14,7 @@ eligible (firing alert, playbook) pair on its next tick, acceptance often finds 
 already there: then the proposal is accepted with outcome `already_exists` and points to it.
 """
 
+import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -96,6 +97,7 @@ async def create(
     actor: Actor,
     session_id: UUID,
     args: ProposeAction,
+    citations: list[str] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Records a proposal when the playbook can act on a firing alert of that host right now.
     Returns the (header, rows) of the tool result the model sees."""
@@ -127,9 +129,10 @@ async def create(
             text(
                 "INSERT INTO assistant_proposals (session_id, requested_by, playbook_key, "
                 "hostname, "
-                "server_id, alert_id, reason, expires_at, created_at) VALUES (:s, :by, :k, :h, "
+                "server_id, alert_id, reason, citations, expires_at, created_at) VALUES (:s, :by, "
+                ":k, :h, "
                 ":srv, "
-                ":al, :r, :exp, :now) RETURNING id"
+                ":al, :r, CAST(:ci AS jsonb), :exp, :now) RETURNING id"
             ),
             {
                 "s": session_id,
@@ -140,6 +143,7 @@ async def create(
                 "al": alert.id,
                 "r": args.reason,
                 "exp": expires,
+                "ci": json.dumps(citations or []),
                 "now": now,
             },
         )

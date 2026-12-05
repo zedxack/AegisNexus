@@ -21,6 +21,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy.exc import DBAPIError
 
 from app.assistant import postcheck
 from app.assistant.format import Block, truncation_note
@@ -31,6 +32,7 @@ from app.assistant.tools import (
     CannotDo,
     ToolContext,
     ToolRefused,
+    canonical_call,
     run_tool,
     validate_args,
 )
@@ -112,11 +114,19 @@ class AnswerStream:
                 continue
             if i + 6 > len(b):
                 break
-            code = int(b[i + 2 : i + 6], 16)
+            try:
+                code = int(b[i + 2 : i + 6], 16)
+            except ValueError:  # malformed escape (the grammar prevents it): keep it literally
+                out.append(b[i : i + 2])
+                i += 2
+                continue
             if 0xD800 <= code < 0xDC00:  # surrogate pair: needs the second \uXXXX too
                 if i + 12 > len(b):
                     break
-                low = int(b[i + 8 : i + 12], 16)
+                try:
+                    low = int(b[i + 8 : i + 12], 16)
+                except ValueError:
+                    low = 0xDC00
                 out.append(chr(0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)))
                 i += 12
             else:
@@ -204,10 +214,10 @@ class Orchestrator:
     def _mark(self, key: str) -> None:
         self.metrics.setdefault(key, round(time.monotonic() - self.t0, 3))
 
-    async def run(self, question: str, now: datetime, session_block_ids: set[str]) -> Outcome:
+    async def run(self, question: str, now: datetime) -> Outcome:
         try:
             async with asyncio.timeout(self.s.assistant_timeout_seconds):
-                out = await self._loop(question, now, session_block_ids)
+                out = await self._loop(question, now)
         except TimeoutError:
             got = ", ".join(
                 f"{b.block_id} ({s.tool}, {b.rows_shown}/{b.rows_total} qator)"
@@ -235,7 +245,7 @@ class Orchestrator:
         out.metrics = self.metrics
         return out
 
-    async def _loop(self, question: str, now: datetime, session_block_ids: set[str]) -> Outcome:
+    async def _loop(self, question: str, now: datetime) -> Outcome:
         enums = self.ctx.enums
         messages = [
             {"role": "system", "content": system_prompt(self.s, enums)},
@@ -277,8 +287,7 @@ class Orchestrator:
                 )
             if tool in FINAL_TOOLS:
                 self.steps.append(StepRecord(n, tool, {}, "final", llm=_timing(end)))
-                return self._final(tool, args, session_block_ids)
-            canonical = json.dumps({"tool": tool, "args": args}, sort_keys=True)
+                return self._final(tool, args)
             messages.append({"role": "assistant", "content": end.text})
             rec = StepRecord(
                 n, tool, args if isinstance(args, dict) else {}, "ok", llm=_timing(end)
@@ -300,9 +309,12 @@ class Orchestrator:
             rec.args = parsed.model_dump(exclude_none=True)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"
-                checked = postcheck.check(parsed.reason, [], session_block_ids, [])
+                checked = postcheck.check(parsed.reason, [], set(), [])
                 return Outcome("refused", checked.answer, flags=checked.flags)
             self._mark("first_step_s")
+            # "Same tool + same arguments": compared after validation (defaults filled in) and with
+            # ids resolved, so a short ref and the full uuid of one incident are the same call.
+            canonical = await canonical_call(self.ctx, tool, parsed)
             duplicate = canonical in seen
             label = "takroriy chaqiruv (bajarilmadi)" if duplicate else STEP_LABELS[tool]
             self.emit(Event("step", {"n": n, "tool": tool, "label": label, "args": rec.args,
@@ -326,6 +338,15 @@ class Orchestrator:
                 seen[canonical] = "xato"
                 messages.append({"role": "user", "content": f"Xato: {e}"})
                 continue
+            except DBAPIError as e:  # e.g. statement_timeout: an observation, not a crash
+                await self.ctx.conn.rollback()
+                rec.outcome, rec.note = (
+                    "db_error",
+                    type(e.orig).__name__ if e.orig else "DBAPIError",
+                )
+                seen[canonical] = "xato"
+                messages.append({"role": "user", "content": "Xato: ma'lumotni o'qib bo'lmadi."})
+                continue
             if result.block is None:
                 rec.outcome = result.note or "budget_exhausted"
                 messages.append(
@@ -345,10 +366,12 @@ class Orchestrator:
                 f"{b.rows_shown}/{b.rows_total}",
             )
             seen[canonical] = b.block_id
-            session_block_ids.add(b.block_id)
             messages.append({"role": "user", "content": b.text})
 
-    def _final(self, tool: str, args: Any, session_block_ids: set[str]) -> Outcome:
+    def _final(self, tool: str, args: Any) -> Outcome:
+        # Only blocks returned for THIS question are in the model's context: nothing else is a
+        # valid citation (ids are numbered per session, so an earlier d1 can never be reused).
+        own_blocks = {b.block_id for b in self.ctx.blocks}
         model = FinalExplain if tool == "explain" else FinalAnswer
         try:
             fa = model.model_validate(args)
@@ -362,9 +385,9 @@ class Orchestrator:
         checked_text = fa.answer
         extra = ""
         if isinstance(fa, FinalExplain):
-            extra = " ".join(e for h in fa.hypotheses for e in h.evidence)
+            extra = " ".join([*(e for h in fa.hypotheses for e in h.evidence), *fa.missing_data])
         checked = postcheck.check(
-            checked_text + (" " + extra if extra else ""), fa.citations, session_block_ids, texts
+            checked_text + (" " + extra if extra else ""), fa.citations, own_blocks, texts
         )
         answer = checked.answer if checked.rejected else fa.answer
         out = Outcome(

@@ -78,10 +78,11 @@ async def render_block(
     rows: list[str],
     budget: int,
     count: TokenCounter,
+    total: int | None = None,
 ) -> Block | None:
     """The largest prefix of `rows` whose WHOLE block (wrapper included) fits `budget` tokens.
     None when not even the header fits (the caller stops calling tools then)."""
-    total = len(rows)
+    total = max(len(rows), total or 0)  # the query may have capped what it fetched
 
     def build(shown: int) -> str:
         lines = [dumps({**header, "qatorlar": total, "korsatildi": shown})]
@@ -99,7 +100,7 @@ async def render_block(
 
     if await size(0) > budget:
         return None
-    lo, hi = 0, total  # invariant: size(lo) fits
+    lo, hi = 0, len(rows)  # invariant: size(lo) fits
     if await size(hi) <= budget:
         lo = hi
     while lo < hi - 1:

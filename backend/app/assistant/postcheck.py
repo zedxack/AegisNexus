@@ -26,12 +26,36 @@ def _value(n: str) -> float:
     return float(n.replace(",", "."))
 
 
+# Dates and times are compared as WHOLE units: splitting "06:08:05" into 6, 8 and 5 would make
+# almost every small integer "known" (an invented "5 ta alert" would pass).
+TIME = re.compile(r"\d{4}-\d{2}-\d{2}|\d{2}-\d{2}(?= \d)|\d{1,2}:\d{2}(?::\d{2})?")
+
+
+def known_times(texts: list[str]) -> set[str]:
+    out: set[str] = set()
+    for t in texts:
+        for m in TIME.findall(t):
+            out.add(m)
+            if m.count(":") == 2:
+                out.add(m.rsplit(":", 1)[0])  # 06:08:08 may be said as 06:08
+            if len(m) == 10:
+                out.add(m[5:])  # 2026-12-05 may be said as 12-05
+    return out
+
+
+def _time_ok(t: str, times: set[str], nums: set[float]) -> bool:
+    if t in times or t.lstrip("0") in {x.lstrip("0") for x in times}:
+        return True
+    # 2026-12-05 when the rows say 12-05 and the header says yil: 2026
+    return len(t) == 10 and t[5:] in times and float(t[:4]) in nums
+
+
 def known_numbers(texts: list[str]) -> set[float]:
     """Every number of the tool results, plus its roundings to 0 and 1 decimals (the answer may
     say 93 for 93.4) and the leading-zero-free forms of times ("06" -> 6)."""
     out: set[float] = set()
     for t in texts:
-        for n in numbers(t):
+        for n in numbers(TIME.sub(" ", t)):
             d = Decimal(n.replace(",", "."))
             out.add(float(d))
             out.add(float(abs(d)))
@@ -65,7 +89,11 @@ def check(
     if unknown:
         flags.append({"flag": "unknown_citation", "ids": unknown})
     known = known_numbers(tool_texts)
-    unverified = [n for n in dict.fromkeys(numbers(answer)) if _value(n) not in known]
+    times = known_times(tool_texts)
+    unverified = [t for t in dict.fromkeys(TIME.findall(answer)) if not _time_ok(t, times, known)]
+    unverified += [
+        n for n in dict.fromkeys(numbers(TIME.sub(" ", answer))) if _value(n) not in known
+    ]
     if unverified:
         flags.append({"flag": "unverified_number", "values": unverified})
     return Checked(answer, good, flags)

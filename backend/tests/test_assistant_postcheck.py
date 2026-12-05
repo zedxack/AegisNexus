@@ -34,6 +34,16 @@ def test_invented_number_is_flagged() -> None:
     assert {"flag": "unverified_number", "values": ["13", "99.9"]} in c.flags
 
 
+def test_times_are_whole_units_not_a_bag_of_small_numbers() -> None:
+    """The block has 2026-12-05 and 06:08:08: that must NOT make 5, 6 or 8 known numbers."""
+    c = check("5 ta alert, 8 tasi web-01 da.", ["d1"], {"d1"}, [BLOCK])
+    assert c.flags == [{"flag": "unverified_number", "values": ["5", "8"]}]
+    ok = check("06:08 da (2026-12-05, ya'ni 12-05 06:08:08).", ["d1"], {"d1"}, [BLOCK])
+    assert ok.flags == []
+    bad = check("18:37:21 da, 2026-12-06 kuni.", ["d1"], {"d1"}, [BLOCK])
+    assert bad.flags == [{"flag": "unverified_number", "values": ["18:37:21", "2026-12-06"]}]
+
+
 def test_no_tool_results_means_every_number_is_unverified() -> None:
     c = check("3 ta server bor", [], set(), [])
     assert c.flags == [{"flag": "unverified_number", "values": ["3"]}]
@@ -109,10 +119,10 @@ def test_truncated_cited_block_gets_the_note_appended() -> None:
     ctx.blocks = [Block("d1", BLOCK, 100, 19, 11), Block("d2", BLOCK, 50, 2, 2)]
     orch = Orchestrator(get_settings(), LlmClient("http://127.0.0.1:9"), ctx, lambda _: None)
     args = {"answer": "11 ta alert bor.", "citations": ["d1", "d2"], "insufficient_data": False}
-    out = orch._final("answer", args, {"d1", "d2"})
+    out = orch._final("answer", args)
     assert out.answer == "11 ta alert bor.\n(Eslatma: d1: 19 ta qatordan 11 tasi ko'rsatildi.)"
     assert {"flag": "truncated", "blocks": ["d1"]} in out.flags
-    uncited = orch._final("answer", args | {"citations": ["d2"]}, {"d1", "d2"})
+    uncited = orch._final("answer", args | {"citations": ["d2"]})
     assert "Eslatma" not in uncited.answer
 
 
@@ -129,3 +139,23 @@ def test_answer_grammar_cannot_close_mid_sentence() -> None:
     assert not re.match(ANSWER_PATTERN, "Oxirgi 24 soatda hech qanday ")  # the measured cut
     assert not re.match(ANSWER_PATTERN, 'holati "firing".')
     assert not re.match(ANSWER_PATTERN, "yo'l\\n.")
+
+
+def test_only_blocks_of_this_question_can_be_cited() -> None:
+    from app.assistant.format import Block
+    from app.assistant.llm import LlmClient
+    from app.assistant.orchestrator import Orchestrator
+    from app.assistant.tools import Enums, ToolContext
+    from app.core.config import get_settings
+
+    async def count(t: str) -> int:
+        return len(t)
+
+    ctx = ToolContext(None, get_settings(), None, count, Enums((), (), ()), 600, 5)  # type: ignore[arg-type]
+    ctx.blocks = [Block("d5", BLOCK, 100, 1, 1)]  # d1..d4 belonged to earlier questions
+    orch = Orchestrator(get_settings(), LlmClient("http://127.0.0.1:9"), ctx, lambda _: None)
+    out = orch._final(
+        "answer", {"answer": "CPU 97.25%.", "citations": ["d1", "d5"], "insufficient_data": False}
+    )
+    assert out.citations == ["d5"]
+    assert {"flag": "unknown_citation", "ids": ["d1"]} in out.flags

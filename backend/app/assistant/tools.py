@@ -8,6 +8,8 @@ audit details. `propose_action` is the one exception that leads to a write, and 
 `assistant_proposals` only) is done by proposals.py through a callback, never here.
 """
 
+import contextlib
+import json
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -387,6 +389,7 @@ async def _emit(
     times: list[datetime | None],
     common: dict[str, str] | None = None,
     extra: dict[str, Any] | None = None,
+    total: int | None = None,
 ) -> ToolResult:
     """Header (tool + args + time context + columns) and pipe rows, cut to the remaining budget.
     The arguments are in the header on purpose: numbers the model repeats from its own call
@@ -400,7 +403,9 @@ async def _emit(
     }
     if common:
         header["hammasida"] = common
-    block = await render_block(f"d{ctx.next_block}", header, rows, ctx.budget_left, ctx.count)
+    block = await render_block(
+        f"d{ctx.next_block}", header, rows, ctx.budget_left, ctx.count, total=total
+    )
     if block is None:
         return ToolResult(None, "budget_exhausted")
     ctx.next_block += 1
@@ -481,7 +486,8 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
         await ctx.conn.execute(
             text(
                 "SELECT a.id, s.hostname, a.rule_key, a.label, a.severity, a.detector, a.state, "
-                "a.observed_value, a.threshold_value, a.started_at, a.resolved_at FROM alerts a "
+                "a.observed_value, a.threshold_value, a.started_at, a.resolved_at, "
+                "count(*) OVER () AS total FROM alerts a "
                 "JOIN servers s ON s.id = a.server_id "
                 "WHERE (CAST(:h AS text) IS NULL OR s.hostname = :h) "
                 "AND (CAST(:st AS text) IS NULL OR a.state = :st) "
@@ -524,7 +530,8 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
             for r in rs
         ],
     )
-    return await _emit(ctx, "list_alerts", a.model_dump(), cols, rows, times, common)
+    total = rs[0].total if rs else 0
+    return await _emit(ctx, "list_alerts", a.model_dump(), cols, rows, times, common, total=total)
 
 
 async def _incident_rows(
@@ -537,7 +544,8 @@ async def _incident_rows(
                     "SELECT i.id, s.hostname, i.severity, i.status, i.detected_at, i.resolved_at, "
                     "COALESCE(array_agg(DISTINCT a.rule_key) FILTER (WHERE a.rule_key IS NOT "
                     "NULL), '{}') "
-                    "AS rules FROM incidents i JOIN servers s ON s.id = i.server_id "
+                    "AS rules, count(*) OVER () AS total FROM incidents i JOIN servers s ON s.id "
+                    "= i.server_id "
                     f"LEFT JOIN alerts a ON a.incident_id = i.id WHERE {where} "
                     "GROUP BY i.id, s.hostname ORDER BY i.detected_at DESC LIMIT :lim"
                 ),
@@ -573,7 +581,10 @@ async def list_incidents(ctx: ToolContext, a: ListIncidents) -> ToolResult:
     times = [t for r in rs for t in (r.detected_at, r.resolved_at)]
     y = _fmt(times)
     cols, rows, common = table(INCIDENT_COLS, [_incident_values(r, y) for r in rs])
-    return await _emit(ctx, "list_incidents", a.model_dump(), cols, rows, times, common)
+    total = rs[0].total if rs else 0
+    return await _emit(
+        ctx, "list_incidents", a.model_dump(), cols, rows, times, common, total=total
+    )
 
 
 async def get_incident(ctx: ToolContext, a: GetIncident) -> ToolResult:
@@ -763,5 +774,27 @@ RUNNERS: dict[str, Callable[[ToolContext, Any], Awaitable[ToolResult]]] = {
 
 
 async def run_tool(ctx: ToolContext, tool: str, args: ToolArgs) -> ToolResult:
-    """Runs one validated tool call. `cannot_do` is terminal and handled by the orchestrator."""
-    return await RUNNERS[tool](ctx, args)
+    """Runs one validated tool call. `cannot_do` is terminal and handled by the orchestrator.
+    The read transaction ends right after the tool: none stays open while the model generates
+    (an open one would hold locks that block partition maintenance on metric_samples)."""
+    try:
+        return await RUNNERS[tool](ctx, args)
+    finally:
+        await ctx.conn.rollback()
+
+
+ID_FIELDS: dict[str, Literal["i", "a"]] = {"incident_id": "i", "alert_id": "a"}
+
+
+async def canonical_call(ctx: ToolContext, tool: str, args: ToolArgs) -> str:
+    """Identity of a call for the "never twice" rule: validated args (defaults included) with
+    ids resolved to full uuids where they resolve."""
+    data = args.model_dump()
+    try:
+        for name, kind in ID_FIELDS.items():
+            if isinstance(data.get(name), str):
+                with contextlib.suppress(ToolRefused):
+                    data[name] = str(await resolve_id(ctx.conn, kind, data[name]))
+    finally:
+        await ctx.conn.rollback()
+    return json.dumps({"tool": tool, "args": data}, sort_keys=True, default=str)
