@@ -175,7 +175,9 @@ def psql(sql: str, params: dict[str, Any]) -> list[str]:
         "ON_ERROR_STOP=1",
     ]
     for k, v in params.items():
-        if not re.fullmatch(r"[A-Za-z0-9_.:/\- -]+", str(v)):
+        if not re.fullmatch(
+            r"[A-Za-z0-9_.:/, -]+", str(v)
+        ):  # values are quoted by psql (:'var'); no quotes allowed
             raise ValueError(f"unsafe param {k}={v!r}")
         args += ["-v", f"{k}={v}"]
     # psql only interpolates :'var' in statements read from stdin/-f, not in -c

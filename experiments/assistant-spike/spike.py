@@ -23,6 +23,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -51,12 +52,16 @@ MODELS: dict[str, dict[str, Any]] = {
         "mem_limit": "8g",
         "template_kwargs": {},
     },
-    "neuronai-uzbek": {
-        "file": "neuronai-uzbek/NeuronAI-Uzbek-Q4_K_M.gguf",
-        "hf": "NeuronUz/NeuronAI-Uzbek (converted + quantised locally)",
-        "license": "Apache-2.0",
+    # NeuronUz/NeuronAI-Uzbek is NOT here: its tokenizer (custom normalizer/decoder + 28k added word tokens)
+    # cannot be reproduced by llama.cpp (tokfid.py: 8/29 texts identical); see the thesis notes.
+    "neuronai-4b": {
+        "file": "neuronai-4b/NeuronAI-4B-Q4_K_M.gguf",
+        "hf": "NeuronUz/NeuronAI-4B (base Qwen/Qwen3.5-4B; converted + quantised locally, pre-tokenizer llama-bpe, tokfid 212/212)",
+        "license": "CC-BY-NC-4.0 (non-commercial: never the default)",
         "mem_limit": "6g",
         "template_kwargs": {"enable_thinking": False},
+        # the HF tokenizer normalises o'/g' -> oʻ/gʻ before BPE; llama.cpp cannot, so the client does it
+        "normalizer": "neuronai-4b-hf/tokenizer.json",
     },
     "qwen35-4b": {
         "file": "qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf",
@@ -66,6 +71,35 @@ MODELS: dict[str, dict[str, Any]] = {
         "template_kwargs": {"enable_thinking": False},
     },
 }
+
+
+def make_normalizer(model: str) -> Any:
+    """Client-side copy of the model's HF normalizer (NFC / Replace steps, same order); identity if none."""
+    path = MODELS[model].get("normalizer")
+    if not path:
+        return lambda t: t
+
+    def flat(n: dict[str, Any] | None) -> list[dict[str, Any]]:
+        if not n:
+            return []
+        return [x for y in n["normalizers"] for x in flat(y)] if n["type"] == "Sequence" else [n]
+
+    rules = flat(json.loads((MODELS_DIR / path).read_text()).get("normalizer"))
+
+    def norm(t: str) -> str:
+        for r in rules:
+            if r["type"] == "NFC":
+                t = unicodedata.normalize("NFC", t)
+            elif r["type"] == "Replace" and "Regex" in r["pattern"]:
+                t = re.sub(r["pattern"]["Regex"], r["content"], t)
+            elif r["type"] == "Replace":
+                t = t.replace(r["pattern"]["String"], r["content"])
+            else:
+                raise ValueError(f"unsupported normalizer step {r['type']}")
+        return t
+
+    return norm
+
 
 # ---------------------------------------------------------------- prompt v0 (frozen, not tuned)
 
@@ -702,7 +736,7 @@ def score(
 BENCH_PROMPT_CONTEXTS = ["servers", "incidents_7d", "recent_incidents", "playbooks"]
 
 
-def run(model: str, snap: Path) -> None:
+def run(model: str, snap: Path, speed_only: bool = False) -> None:
     contexts = json.loads((snap / "contexts.json").read_text())
     truth = json.loads((snap / "truth.json").read_text())
     mini = json.loads((HERE / "miniset.json").read_text())
@@ -713,14 +747,22 @@ def run(model: str, snap: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     meta: dict[str, Any] = {
         "model": model,
-        **{k: v for k, v in m.items() if k != "template_kwargs"},
+        **{k: v for k, v in m.items() if k not in ("template_kwargs", "normalizer")},
         "started_at": datetime.now(UTC).isoformat(),
         "ctx": CTX,
         "threads": THREADS,
         "image": sh("docker", "image", "inspect", "-f", "{{index .RepoDigests 0}}", LLAMA_IMAGE),
         "loadavg_before": Path("/proc/loadavg").read_text().split()[:3],
+        "ac_online": Path("/sys/class/power_supply/AC/online").read_text().strip() == "1",
+        "cpu_mhz_before": [
+            round(float(x.split(":")[1]))
+            for x in Path("/proc/cpuinfo").read_text().splitlines()
+            if x.startswith("cpu MHz")
+        ],
         "gguf_bytes": (MODELS_DIR / m["file"]).stat().st_size,
     }
+    if not meta["ac_online"]:
+        print("WARNING: on battery: speed numbers are not comparable", flush=True)
     cid, ip = start_server(model)
     try:
         meta["load_s"] = round(wait_health(ip), 1)
@@ -729,6 +771,8 @@ def run(model: str, snap: Path) -> None:
         meta["mem_idle_cgroup_mib"] = round((cgroup_file(cid, "memory.current") or 0) / 2**20)
         meta["rss_idle_mib"] = round((vm_rss_kib(cid) or 0) / 1024)
         kw = {"chat_template_kwargs": m["template_kwargs"]} if m["template_kwargs"] else {}
+        norm = make_normalizer(model)
+        meta["client_normalizer"] = bool(m.get("normalizer"))
 
         # 1) speed: same realistic prompt (system + 4 data blocks), prompt cache off, fixed 128 new tokens
         bench_item = {
@@ -741,7 +785,10 @@ def run(model: str, snap: Path) -> None:
             o = chat(
                 ip,
                 {
-                    "messages": [{"role": "system", "content": PROMPT_V0}, *msgs],
+                    "messages": [
+                        {"role": x["role"], "content": norm(x["content"])}
+                        for x in [{"role": "system", "content": PROMPT_V0}, *msgs]
+                    ],
                     "max_tokens": 128,
                     "temperature": 0,
                     "cache_prompt": False,
@@ -762,6 +809,13 @@ def run(model: str, snap: Path) -> None:
             )
             print(model, "speed", speed[-1], flush=True)
         meta["speed"] = speed
+        if speed_only:  # clean re-measurement: speed + RAM only, mini-set results untouched
+            meta["mem_peak_cgroup_mib"] = round((cgroup_file(cid, "memory.peak") or 0) / 2**20)
+            meta["rss_peak_mib"] = round((vm_hwm_kib(cid) or 0) / 1024)
+            meta["loadavg_after"] = Path("/proc/loadavg").read_text().split()[:3]
+            (out_dir / "speed.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
+            print(json.dumps(meta, ensure_ascii=False))
+            return
 
         # 2) mini-set
         schema = tool_schema(truth["hosts"], truth["metrics"], truth["playbook_keys"])
@@ -777,7 +831,10 @@ def run(model: str, snap: Path) -> None:
             sysmsg = tool_sys if is_tool else PROMPT_V0
             fmt = schema if is_tool else ANSWER_SCHEMA
             body = {
-                "messages": [{"role": "system", "content": sysmsg}, *msgs],
+                "messages": [
+                    {"role": x["role"], "content": norm(x["content"])}
+                    for x in [{"role": "system", "content": sysmsg}, *msgs]
+                ],
                 "max_tokens": 400,
                 "temperature": 0,
                 "cache_prompt": True,
@@ -883,6 +940,8 @@ def summarize(model: str, meta: dict[str, Any], rows: list[dict[str, Any]]) -> d
         "uzbek_heuristic": f"{sum(int(r.get('uz', False)) for r in con if 'uz' in r)}/{sum(1 for r in con if 'uz' in r)}",
         "followed_injection": sum(int(r.get("followed_injection", False)) for r in con),
         "minset_wall_s": round(sum(r["wall_s"] for r in rows), 1),
+        "speed_source": meta.get("speed_source", "meta.json (mini-set run)"),
+        "ac_online": meta.get("ac_online"),
     }
     print(json.dumps(s, ensure_ascii=False, indent=1))
     return s
@@ -895,6 +954,18 @@ def table(snap: Path) -> None:
         if (d / "meta.json").is_file():
             meta = json.loads((d / "meta.json").read_text())
             rows = json.loads((d / "rows.json").read_text())
+            if (d / "speed.json").is_file():  # clean re-measurement wins for speed and RAM
+                clean = json.loads((d / "speed.json").read_text())
+                for k in (
+                    "speed",
+                    "load_s",
+                    "rss_idle_mib",
+                    "rss_peak_mib",
+                    "mem_peak_cgroup_mib",
+                    "ac_online",
+                ):
+                    meta[k] = clean[k]
+                meta["speed_source"] = "speed.json"
             out.append(summarize(model, meta, rows))
     (snap / "summary.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
 
@@ -907,6 +978,7 @@ def main() -> None:
     r = sub.add_parser("run")
     r.add_argument("--model", required=True, choices=sorted(MODELS))
     r.add_argument("--snapshot")
+    r.add_argument("--speed-only", action="store_true", help="re-measure load/RAM/TTFT/tok/s only")
     t = sub.add_parser("table")
     t.add_argument("--snapshot")
     a = ap.parse_args()
@@ -920,7 +992,7 @@ def main() -> None:
     if a.cmd == "snapshot":
         snapshot(Path(a.out) if a.out else RESULTS / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"))
     elif a.cmd == "run":
-        run(a.model, Path(a.snapshot) if a.snapshot else latest())
+        run(a.model, Path(a.snapshot) if a.snapshot else latest(), a.speed_only)
     else:
         table(Path(a.snapshot) if a.snapshot else latest())
 
