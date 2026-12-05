@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_router
+from app.assistant.warm import keep_warm
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import get_settings
 from app.db.session import dispose_engine, get_engine
@@ -19,13 +20,17 @@ from app.web import mount_dashboard
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
-    task = None
+    tasks = []
     if settings.maintenance_enabled:
-        task = asyncio.create_task(run_maintenance(get_engine(), settings), name="maintenance")
+        tasks.append(
+            asyncio.create_task(run_maintenance(get_engine(), settings), name="maintenance")
+        )
+    if settings.assistant_warm_watch and settings.assistant_db_password is not None:
+        tasks.append(asyncio.create_task(keep_warm(settings, get_engine()), name="assistant-warm"))
     try:
         yield
     finally:
-        if task is not None:
+        for task in tasks:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task

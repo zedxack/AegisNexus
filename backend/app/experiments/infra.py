@@ -227,7 +227,36 @@ async def restore_assistant(names: list[str]) -> None:
         if p.returncode != 0:
             log.error("could not restart %s: %s", name, p.stderr.strip()[-300:])
         else:
-            log.info("assistant restored: %s (run `make assistant-up` to warm it up)", name)
+            log.info("assistant restored: %s", name)
+    if ASSISTANT_CONTAINERS[0] in names:
+        await warm_assistant()
+
+
+BACKEND_CONTAINER = "aegisnexus-backend-1"
+
+
+async def warm_assistant(max_wait: float = 300.0) -> bool:
+    """11a-3 A3: after a restore, wait until the model is healthy and fill its prompt cache with
+    the same warm-up as `make assistant-up` (the backend's watcher would do it too; doing it here
+    makes it part of the run's own log)."""
+    llm = ASSISTANT_CONTAINERS[0]
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + max_wait
+    while True:
+        p = await run("docker", "inspect", "-f", "{{.State.Health.Status}}", llm, max_seconds=20)
+        if p.stdout.strip() == "healthy":
+            break
+        if loop.time() >= deadline:
+            log.error("assistant not healthy %.0f s after restore: cache not warmed", max_wait)
+            return False
+        await asyncio.sleep(3)
+    p = await run(
+        "docker", "exec", BACKEND_CONTAINER, "python", "-m", "app.cli", "assistant", "warmup",
+        max_seconds=600,
+    )  # fmt: skip
+    line = (p.stdout.strip() or p.stderr.strip()).splitlines()[-1:] or ["(no output)"]
+    (log.info if p.returncode == 0 else log.error)("assistant %s", line[0][:300])
+    return p.returncode == 0
 
 
 async def container_env_value(name: str, key: str) -> str | None:
