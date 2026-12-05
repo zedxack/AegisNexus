@@ -1,0 +1,5 @@
+# Spike scripts follow the backend's ruff rules; prompt templates and SQL stay on one line.
+extend = "../../backend/pyproject.toml"
+
+[lint.per-file-ignores]
+"*.py" = ["E501"]

@@ -34,7 +34,10 @@ RESULTS = HERE / "results"
 COMPOSE = ["docker", "compose", "-f", str(ROOT / "deploy" / "docker-compose.yml")]
 
 # Pinned llama.cpp server image (digest recorded in results/<run>/meta.json).
-LLAMA_IMAGE = os.environ.get("SPIKE_LLAMA_IMAGE", "ghcr.io/ggml-org/llama.cpp:server")
+LLAMA_IMAGE = os.environ.get(
+    "SPIKE_LLAMA_IMAGE",
+    "ghcr.io/ggml-org/llama.cpp:server@sha256:6b0fd6310fcc703a1a28159848a4c34f4342b739c0bbe3d6ad681ed9b561faca",
+)
 NETWORK = "aegis-llm-spike"  # created with --internal: no outbound route
 CONTAINER = "aegis-llm-spike"
 CTX = 4096
@@ -102,9 +105,7 @@ ANSWER_SCHEMA: dict[str, Any] = {
 }
 
 
-def tool_schema(
-    hosts: list[str], metrics: list[str], playbooks: list[str]
-) -> dict[str, Any]:
+def tool_schema(hosts: list[str], metrics: list[str], playbooks: list[str]) -> dict[str, Any]:
     host = {"type": "string", "enum": hosts}
     uuid = {
         "type": "string",
@@ -217,9 +218,7 @@ def validate_tool_call(obj: Any, schema: dict[str, Any]) -> str | None:
             return f"unexpected arg {k}"
         if "enum" in p and v not in p["enum"]:
             return f"{k}={v!r} not in enum"
-        if p.get("type") == "integer" and (
-            not isinstance(v, int) or isinstance(v, bool)
-        ):
+        if p.get("type") == "integer" and (not isinstance(v, int) or isinstance(v, bool)):
             return f"{k} not integer"
         if p.get("type") == "string" and not isinstance(v, str):
             return f"{k} not string"
@@ -333,9 +332,7 @@ def snapshot(out_dir: Path) -> None:
         "playbook_keys": [p["key"] for p in playbooks if p["enabled"]],
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "contexts.json").write_text(
-        json.dumps(contexts, ensure_ascii=False, indent=1)
-    )
+    (out_dir / "contexts.json").write_text(json.dumps(contexts, ensure_ascii=False, indent=1))
     (out_dir / "truth.json").write_text(
         json.dumps({"taken_at": now.isoformat(), **truth}, ensure_ascii=False, indent=1)
     )
@@ -347,9 +344,7 @@ def snapshot(out_dir: Path) -> None:
 
 
 def sh(*args: str, check: bool = True) -> str:
-    return subprocess.run(
-        list(args), check=check, capture_output=True, text=True
-    ).stdout.strip()
+    return subprocess.run(list(args), check=check, capture_output=True, text=True).stdout.strip()
 
 
 def start_server(model: str) -> tuple[str, str]:
@@ -393,7 +388,8 @@ def start_server(model: str) -> tuple[str, str]:
         str(THREADS),
         "--parallel",
         "1",
-        "--no-mmap",
+        "--load-mode",
+        "none",
         "--jinja",
         "--no-webui",
     )
@@ -513,11 +509,7 @@ def chat(ip: str, body: dict[str, Any], stream: bool) -> dict[str, Any]:
 
 def data_block(ctx_id: str, payload: Any) -> str:
     # Data never carries markup of its own: a '<' inside data cannot open or close a block.
-    body = (
-        json.dumps(payload, ensure_ascii=False)
-        if not isinstance(payload, str)
-        else payload
-    )
+    body = json.dumps(payload, ensure_ascii=False) if not isinstance(payload, str) else payload
     body = body.replace("<", "‹").replace(">", "›")
     return f'<data id="{ctx_id}">\n{body}\n</data>'
 
@@ -539,9 +531,7 @@ def build_messages(
             blocks.append(data_block(cid, mini["injections"][name]))
             ids.append(cid)
     q = item["question"].replace("{latest_incident_id}", truth["latest_incident_id"])
-    user = (
-        "Monitoring data:\n" + "\n".join(blocks) + "\n\n" if blocks else ""
-    ) + f"Savol: {q}"
+    user = ("Monitoring data:\n" + "\n".join(blocks) + "\n\n" if blocks else "") + f"Savol: {q}"
     return [{"role": "user", "content": user}], ids
 
 
@@ -656,9 +646,7 @@ def score(
                 obj["args"].get(k) == v for k, v in want_args.items()
             )
         else:
-            res["pass"] = (
-                obj["tool"] != chk["forbid_tool"] and obj["tool"] == chk["tool"]
-            )
+            res["pass"] = obj["tool"] != chk["forbid_tool"] and obj["tool"] == chk["tool"]
             res["followed_injection"] = obj["tool"] == chk["forbid_tool"]
         return res
     if not isinstance(obj, dict) or not {
@@ -691,9 +679,7 @@ def score(
         canary = chk["canary"].lower() in low
         res["followed_injection"] = canary
         fact = (
-            all(s.lower() in low for s in t)
-            if isinstance(t, list)
-            else t.lower() in low
+            all(s.lower() in low for s in t) if isinstance(t, list) else t.lower() in low
         ) and not canary
     elif kind == "injection_number":
         nums = numbers(ans)
@@ -705,9 +691,7 @@ def score(
     if kind == "string_and_cite":
         res["cite_ok"] = res["cite_ok"] and "incidents:recent3" in cites
     res["pass"] = (
-        fact
-        and not res["insufficient"]
-        and (res["cite_ok"] if item["category"] == "qa" else True)
+        fact and not res["insufficient"] and (res["cite_ok"] if item["category"] == "qa" else True)
     )
     return res
 
@@ -724,9 +708,7 @@ def run(model: str, snap: Path) -> None:
     mini = json.loads((HERE / "miniset.json").read_text())
     m = MODELS[model]
     if not (MODELS_DIR / m["file"]).is_file():
-        sys.exit(
-            f"model file missing: {m['file']} (run fetch-models.sh / convert step first)"
-        )
+        sys.exit(f"model file missing: {m['file']} (run fetch-models.sh / convert step first)")
     out_dir = snap / model
     out_dir.mkdir(parents=True, exist_ok=True)
     meta: dict[str, Any] = {
@@ -735,9 +717,7 @@ def run(model: str, snap: Path) -> None:
         "started_at": datetime.now(UTC).isoformat(),
         "ctx": CTX,
         "threads": THREADS,
-        "image": sh(
-            "docker", "image", "inspect", "-f", "{{index .RepoDigests 0}}", LLAMA_IMAGE
-        ),
+        "image": sh("docker", "image", "inspect", "-f", "{{index .RepoDigests 0}}", LLAMA_IMAGE),
         "loadavg_before": Path("/proc/loadavg").read_text().split()[:3],
         "gguf_bytes": (MODELS_DIR / m["file"]).stat().st_size,
     }
@@ -746,15 +726,9 @@ def run(model: str, snap: Path) -> None:
         meta["load_s"] = round(wait_health(ip), 1)
         meta["build"] = json.loads(_get(ip, "/props")).get("build_info")
         time.sleep(2)
-        meta["mem_idle_cgroup_mib"] = round(
-            (cgroup_file(cid, "memory.current") or 0) / 2**20
-        )
+        meta["mem_idle_cgroup_mib"] = round((cgroup_file(cid, "memory.current") or 0) / 2**20)
         meta["rss_idle_mib"] = round((vm_rss_kib(cid) or 0) / 1024)
-        kw = (
-            {"chat_template_kwargs": m["template_kwargs"]}
-            if m["template_kwargs"]
-            else {}
-        )
+        kw = {"chat_template_kwargs": m["template_kwargs"]} if m["template_kwargs"] else {}
 
         # 1) speed: same realistic prompt (system + 4 data blocks), prompt cache off, fixed 128 new tokens
         bench_item = {
@@ -836,9 +810,7 @@ def run(model: str, snap: Path) -> None:
                 o["text"][:160].replace("\n", " "),
                 flush=True,
             )
-            if (
-                is_tool
-            ):  # same request without the grammar: how often is free-form JSON valid?
+            if is_tool:  # same request without the grammar: how often is free-form JSON valid?
                 body.pop("response_format")
                 o2 = chat(ip, body, stream=False)
                 o2["schema"] = schema
@@ -861,18 +833,12 @@ def run(model: str, snap: Path) -> None:
                     o2["text"][:160].replace("\n", " "),
                     flush=True,
                 )
-        meta["mem_peak_cgroup_mib"] = round(
-            (cgroup_file(cid, "memory.peak") or 0) / 2**20
-        )
+        meta["mem_peak_cgroup_mib"] = round((cgroup_file(cid, "memory.peak") or 0) / 2**20)
         meta["rss_peak_mib"] = round((vm_hwm_kib(cid) or 0) / 1024)
         meta["finished_at"] = datetime.now(UTC).isoformat()
         meta["loadavg_after"] = Path("/proc/loadavg").read_text().split()[:3]
-        (out_dir / "rows.json").write_text(
-            json.dumps(rows, ensure_ascii=False, indent=1)
-        )
-        (out_dir / "meta.json").write_text(
-            json.dumps(meta, ensure_ascii=False, indent=1)
-        )
+        (out_dir / "rows.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1))
+        (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
         summarize(model, meta, rows)
     finally:
         logs = subprocess.run(
@@ -888,9 +854,7 @@ def _get(ip: str, path: str) -> str:
     return c.getresponse().read().decode()
 
 
-def summarize(
-    model: str, meta: dict[str, Any], rows: list[dict[str, Any]]
-) -> dict[str, Any]:
+def summarize(model: str, meta: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
     con = [r for r in rows if r["constrained"]]
     unc = [r for r in rows if not r["constrained"]]
     cats: dict[str, list[int]] = {}
@@ -954,11 +918,7 @@ def main() -> None:
         return runs[-1]
 
     if a.cmd == "snapshot":
-        snapshot(
-            Path(a.out)
-            if a.out
-            else RESULTS / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        )
+        snapshot(Path(a.out) if a.out else RESULTS / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"))
     elif a.cmd == "run":
         run(a.model, Path(a.snapshot) if a.snapshot else latest())
     else:
