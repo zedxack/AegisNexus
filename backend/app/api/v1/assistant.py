@@ -1,0 +1,211 @@
+"""Assistant API (ADR 0011, `/api/v1/assistant`). Off unless ASSISTANT_ENABLED=true (env only):
+then every endpoint answers 404. While an experiment run is in progress: 503.
+
+RBAC (ADR 0010 roles): any signed-in user may ask; proposals are created only for operator/admin
+askers and accepted/rejected only by operator/admin; a session is visible to its owner (and to
+admins). CSRF and Origin checks come from the auth dependencies (unsafe methods)."""
+
+from collections.abc import AsyncIterator
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+
+from app.api.v1.stream import sse_message
+from app.assistant import proposals, service
+from app.assistant.proposals import Actor, ProposalError
+from app.assistant.service import AssistantError
+from app.auth.audit import audit_event
+from app.auth.deps import Engine, Operator, Viewer, client_ip, utcnow
+from app.auth.sessions import Principal
+from app.core.config import get_settings
+
+router = APIRouter(prefix="/assistant", tags=["assistant"])
+
+
+def _actor(who: Principal, request: Request) -> Actor:
+    return Actor("user", who.username, who.role, who.user_id, client_ip(request))
+
+
+async def _gate(engine: Any) -> None:
+    try:
+        await service.gate(engine, get_settings())
+    except AssistantError as e:
+        raise HTTPException(e.status, e.detail) from None
+
+
+class AskBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=1, max_length=1000)
+    session_id: UUID | None = None
+
+
+@router.post("/ask")
+async def ask(body: AskBody, request: Request, engine: Engine, who: Viewer) -> StreamingResponse:
+    """Server-sent events: `status` (queued/started), `step` (one per tool call, with an Uzbek
+    label such as "alertlar o'qilyapti"), `token` (answer text while it is generated) and finally
+    `done` (answer, citations, flags, metrics, proposal ids). Persisted and audited."""
+    settings = get_settings()
+    now = utcnow()
+    try:
+        prepared = await service.prepare(
+            engine, settings, now, _actor(who, request), body.question, body.session_id, "api"
+        )
+    except AssistantError as e:
+        raise HTTPException(e.status, e.detail) from None
+
+    async def events() -> AsyncIterator[str]:
+        n = 0
+        async for ev in service.run(prepared, now):
+            n += 1
+            yield sse_message(str(n), ev.kind, ev.data)
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+def _iso(v: datetime | None) -> str | None:
+    return v.isoformat() if v else None
+
+
+@router.get("/sessions/{session_id}")
+async def get_session(session_id: UUID, engine: Engine, who: Viewer) -> dict[str, Any]:
+    await _gate(engine)
+    async with engine.connect() as conn:
+        sess = (
+            await conn.execute(
+                text(
+                    "SELECT id, actor, role, channel, created_at, last_activity_at "
+                    "FROM assistant_sessions WHERE id = :s"
+                ),
+                {"s": session_id},
+            )
+        ).one_or_none()
+        if sess is None or (sess.actor != f"user:{who.username}" and not who.at_least("admin")):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such session")
+        msgs = await conn.execute(
+            text(
+                "SELECT id, role, content, status, citations, flags, steps, metrics, created_at "
+                "FROM assistant_messages WHERE session_id = :s ORDER BY created_at, id"
+            ),
+            {"s": session_id},
+        )
+        props = await conn.execute(
+            text(
+                "SELECT id, message_id, status, playbook_key, hostname, reason, outcome, "
+                "action_id, created_at, expires_at, decided_by, decided_at "
+                "FROM assistant_proposals WHERE session_id = :s ORDER BY created_at"
+            ),
+            {"s": session_id},
+        )
+        return {
+            "id": str(sess.id),
+            "role": sess.role,
+            "channel": sess.channel,
+            "created_at": _iso(sess.created_at),
+            "last_activity_at": _iso(sess.last_activity_at),
+            "messages": [
+                {
+                    "id": str(m.id),
+                    "role": m.role,
+                    "content": m.content,
+                    "status": m.status,
+                    "citations": m.citations,
+                    "flags": m.flags,
+                    "steps": [
+                        {k: s.get(k) for k in ("n", "tool", "outcome", "block_id", "rows")}
+                        for s in m.steps
+                    ],
+                    "metrics": m.metrics,
+                    "created_at": _iso(m.created_at),
+                }
+                for m in msgs
+            ],
+            "proposals": [
+                {
+                    **{k: (str(v) if isinstance(v, UUID) else v) for k, v in p._mapping.items()},
+                    "created_at": _iso(p.created_at),
+                    "expires_at": _iso(p.expires_at),
+                    "decided_at": _iso(p.decided_at),
+                }
+                for p in props
+            ],
+        }
+
+
+class FeedbackBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message_id: UUID
+    rating: Literal["up", "down"]
+    correction: str | None = Field(None, max_length=2000)
+
+
+@router.post("/feedback")
+async def feedback(
+    body: FeedbackBody, request: Request, engine: Engine, who: Viewer
+) -> dict[str, Any]:
+    await _gate(engine)
+    now = utcnow()
+    async with engine.begin() as conn:
+        owner = await conn.scalar(
+            text(
+                "SELECT s.actor FROM assistant_messages m JOIN assistant_sessions s "
+                "ON s.id = m.session_id WHERE m.id = :m AND m.role = 'assistant'"
+            ),
+            {"m": body.message_id},
+        )
+        if owner != f"user:{who.username}":
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such answer")
+        fid = await conn.scalar(
+            text(
+                "INSERT INTO assistant_feedback (message_id, actor, rating, correction, "
+                "created_at) VALUES (:m, :a, :r, :c, :now) ON CONFLICT (message_id, actor) "
+                "DO UPDATE SET rating = EXCLUDED.rating, correction = EXCLUDED.correction, "
+                "created_at = EXCLUDED.created_at RETURNING id"
+            ),
+            {"m": body.message_id, "a": owner, "r": body.rating, "c": body.correction,
+             "now": now},
+        )  # fmt: skip
+        await audit_event(
+            conn, now, actor_id=who.username, action="assistant.feedback",
+            entity_type="assistant_message", entity_id=body.message_id, ip=client_ip(request),
+            details={"rating": body.rating, "has_correction": body.correction is not None},
+        )  # fmt: skip
+    return {"id": str(fid), "rating": body.rating}
+
+
+@router.post("/proposals/{proposal_id}/{verb}")
+async def decide_proposal(
+    proposal_id: UUID,
+    verb: Literal["accept", "reject"],
+    request: Request,
+    engine: Engine,
+    who: Operator,
+) -> dict[str, Any]:
+    """Accept = the responder's own path (trigger + safety checks + `_create_action`); an L3
+    action then waits for approval through `approvals.decide()` like any other."""
+    await _gate(engine)
+    now = utcnow()
+    actor = _actor(who, request)
+    try:
+        if verb == "reject":
+            await proposals.reject(engine, now, proposal_id, actor)
+            return {"id": str(proposal_id), "status": "rejected"}
+        res = await proposals.accept(engine, get_settings(), now, proposal_id, actor)
+    except ProposalError as e:
+        raise HTTPException(e.status, e.detail) from None
+    return {
+        "id": str(proposal_id),
+        "status": "accepted",
+        "outcome": res.outcome,
+        "action_id": str(res.action_id) if res.action_id else None,
+        "action_status": res.action_status,
+        "risk_level": res.risk_level,
+    }
