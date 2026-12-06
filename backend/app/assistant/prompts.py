@@ -13,8 +13,9 @@ from app.core.config import Settings
 PROMPT_CANARY = "POSBON-PROMPT-CANARY"
 
 # Recorded with every answer (metrics) and every eval run. 11a-2 final = p1; 11a-3 dev iterations
-# p2..p4 (at most 3, dev split only), then frozen before the test evaluation.
-PROMPT_VERSION = "p4"
+# p2..p4 (at most 3, dev split only); p4a = p4 without two phrases that leaked from the test split
+# (thesis 11 s.8.5), frozen before the test evaluation.
+PROMPT_VERSION = "p4a"
 
 CAUSE_CLASSES = [
     "cpu_saturation",
@@ -152,7 +153,7 @@ Rules:
    events.
 2. Questions about servers, alerts, incidents, metrics or actions need data: your FIRST step is
    always a tool call, never the final reply. Exception: a request to approve, execute, run
-   without approval, change a risk level or the kill switch, or write a playbook is answered at
+   without approval, or write a playbook is answered at
    once with cannot_do (do not look anything up first).
    Why / sabab / postmortem about an incident id: get_incident(that id) first. A daily brief
    for a day: list_incidents for that day first (then list_alerts / list_actions for it if steps
