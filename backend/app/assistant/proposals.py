@@ -266,7 +266,7 @@ async def accept(
             details={
                 "outcome": outcome,
                 "action_id": str(act.id) if act else None,
-                "risk": pb.playbook.risk_level,
+                "risk": act.risk_level if act else pb.playbook.risk_level,
             },
         )
     return Accepted(

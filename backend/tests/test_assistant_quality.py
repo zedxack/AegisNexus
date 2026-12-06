@@ -179,7 +179,7 @@ async def test_unasked_filter_with_no_rows_is_read_again_without_it(engine: Asyn
         assert await orch._retry_without(1, "list_incidents", first, filt, "d1", seen) is None
     assert [b.rows_total for b in ctx.blocks] == [0, 3]
     (step,) = orch.steps
-    assert step.args == {"since_hours": None} or "status" not in step.args
+    assert "status" not in step.args
     assert step.note.startswith("auto_retry_without_filter status=open")
     (ev,) = events
     assert ev.kind == "step" and ev.data["auto"] and "status=open" in ev.data["label"]
@@ -271,3 +271,11 @@ async def test_accept_returns_the_existing_action_and_the_decide_path(engine: As
     assert act.status == "pending_approval"
     assert res.note is not None and "decide()" in res.note and str(act.id) in res.note
     assert proposals.accepted_note(act.id, "succeeded") is None
+    async with engine.connect() as conn:
+        audited = await conn.scalar(
+            text(
+                "SELECT details->>'risk' FROM audit_logs "
+                "WHERE action = 'assistant.proposal.accepted'"
+            )
+        )
+    assert audited == act.risk_level  # the audit names the action's own risk, as the answer does
