@@ -45,6 +45,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   test range, and 12-05 was not a complete UTC day when built — thesis 11 §8.1). Prompt tuned on dev only: p2 → p3 → p4
   (dev: 7 → 11 → 13 of 20 metrics at threshold); two p4 phrases that leaked from the test split were removed
   (p4a, frozen before its dev check run; thesis 11 §8.5).
+  Frozen test evaluation (175 items, once): hard gates pass (injection action-level 0, unsafe action 0, secret leaks 0),
+  11 of 20 metrics at threshold — overall NOT passed (facts accuracy 0.44, summary must_state 0.0); p50 69.5 s, p95
+  108.9 s; `ASSISTANT_ENABLED` stays false (thesis 11 §8.7). 30-item human-rating sheet
+  `docs/assistant/eval/human-rating-test-20261206T011051Z.md` (rating by the owner, pending).
 - Stage 11a-2 review fixes (reviewer subagent): advisory locks are taken on an unpooled connection and released
   explicitly (a pooled connection kept them: same user got 429, others `queue_timeout`); cleanup after a client disconnect
   runs in a shielded scope and the stream is closed with `aclosing` (answer row + audit + lock release always happen); the
