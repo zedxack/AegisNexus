@@ -1,4 +1,5 @@
-"""`python -m app.assistant index`: embed incidents for find_similar_incidents (ADR 0011 s.6).
+"""`python -m app.assistant index`: embed incidents for find_similar_incidents (ADR 0011 s.6);
+`python -m app.assistant eval ...`: the evaluation harness (evaluate.py).
 
 Only new or changed incidents are embedded (text_sha256). Uses the application role (the
 assistant's own role is read-only) and the assistant-embed container."""
@@ -29,8 +30,12 @@ async def _index() -> int:
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["eval"]:  # evaluation harness (docs/assistant/eval, Stage 11a-3)
+        from app.assistant.evaluate import main_eval
+
+        sys.exit(main_eval(sys.argv[2:]))
     p = argparse.ArgumentParser(prog="python -m app.assistant")
-    p.add_argument("command", choices=["index"])
+    p.add_argument("command", choices=["index", "eval"])
     p.parse_args()
     sys.exit(asyncio.run(_index()))
 

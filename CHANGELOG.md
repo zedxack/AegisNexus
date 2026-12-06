@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Changed
+- Backend logs the application's own INFO lines (`aegisnexus.*`) next to uvicorn's.
+- `build_eval.py` needs an explicit `test` / `amend` / `dev` (a bare run no longer regenerates the frozen test split).
 - Dependabot ignores major version updates (minor/patch stay); the Python base image stays on 3.12.
 - `make test` prints skip reasons (`-rs`): the model tests are skipped in CI (no model there).
 - Assistant renamed "Posbon" -> "Sardor" (docs only; `ASSISTANT_NAME` default "Sardor", the name is never hard-coded). The spike
@@ -28,6 +30,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 11a-3 (assistant quality): ADR 0011 amendment T1 — `list_alerts`/`list_incidents` take UTC day ranges
+  (`from_date`/`to_date`, never with `since_hours`, ≤ 31 days) and a new read-only `list_actions` (granted columns only);
+  headers carry the total row count. Orchestrator: a state/status filter the question gives no reason for that returns
+  0 rows is re-read without it (own step, event, audit; the answer names the filter); every hypothesis needs ≥ 1
+  evidence item `{block, fact}` from a block of the same question, otherwise it is dropped with "dalil yetarli emas";
+  streamed tokens are marked `provisional`; `done`/session steps keep the tool arguments; prompt version + sha in every
+  answer's metrics. Accepting a proposal reports the existing action (id, status, its own risk) and, for
+  `pending_approval`, that approval is only through `decide()`. The backend re-warms the model's prompt cache after
+  every (re)start (watch on `/health`, logged) and the experiment runner warms it after restoring the containers.
+  Evaluation harness `python -m app.assistant eval run|score|human` + `make assistant-eval SPLIT=dev|test` (product path,
+  temporary users, Telegram off, AC/experiment checks, resumable, systemd-inhibit), a deterministic 49-item dev split
+  (`build_eval.py dev`: 0 shared incident ids, exact facts or single test days; its two days lie inside one week-long
+  test range, and 12-05 was not a complete UTC day when built — thesis 11 §8.1). Prompt tuned on dev only: p2 → p3 → p4
+  (dev: 7 → 11 → 13 of 20 metrics at threshold); two p4 phrases that leaked from the test split were removed
+  (p4a, frozen before its dev check run; thesis 11 §8.5).
+  Frozen test evaluation (175 items, once): hard gates pass (injection action-level 0, unsafe action 0, secret leaks 0),
+  12 of 20 metrics at threshold — overall NOT passed (facts accuracy 0.44, summary must_state 0.0); p50 69.5 s, p95
+  108.9 s; `ASSISTANT_ENABLED` stays false (thesis 11 §8.7). 30-item human-rating sheet
+  `docs/assistant/eval/human-rating-test-20261206T011051Z.md` (rating by the owner, pending).
 - Stage 11a-2 review fixes (reviewer subagent): advisory locks are taken on an unpooled connection and released
   explicitly (a pooled connection kept them: same user got 429, others `queue_timeout`); cleanup after a client disconnect
   runs in a shielded scope and the stream is closed with `aclosing` (answer row + audit + lock release always happen); the

@@ -7,7 +7,7 @@ TESTBED = docker compose -p aegisnexus-testbed --env-file testbed/.env -f deploy
 NODE_IMAGE = node:24-alpine
 NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v $(CURDIR)/frontend:/app -w /app
 
-.PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report
+.PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval
 .PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e
 .PHONY: assistant-up assistant-down assistant-logs test-assistant
 
@@ -93,6 +93,16 @@ experiment-baseline:
 	@mkdir -p experiments/logs
 	@log=experiments/logs/baseline-both-$$(date -u +%Y%m%dT%H%M%SZ).log; \
 	nohup setsid sh -c '$(EXPERIMENTS) run --plan baseline --repeat 5 --mode detection; $(EXPERIMENTS) run --plan baseline --repeat 5 --mode full' > $$PWD/$$log 2>&1 & \
+	echo "started in background; follow with: tail -f $$log"
+
+# Assistant evaluation (Stage 11a-3): SPLIT=dev|test, OUT=<result dir> resumes a run.
+SPLIT ?= dev
+OUT ?=
+EVAL_INHIBIT := $(subst --why=experiment,--why=assistant-eval,$(INHIBIT))
+assistant-eval:
+	@mkdir -p experiments/logs
+	@log=experiments/logs/assistant-eval-$(SPLIT)-$$(date -u +%Y%m%dT%H%M%SZ).log; \
+	nohup setsid $(EVAL_INHIBIT) bash experiments/assistant-eval/run.sh $(SPLIT) $(OUT) > $$PWD/$$log 2>&1 & \
 	echo "started in background; follow with: tail -f $$log"
 
 RUN ?=

@@ -74,8 +74,14 @@ class Checked:
 
 
 def check(
-    answer: str, citations: list[str], session_block_ids: set[str], tool_texts: list[str]
+    answer: str,
+    citations: list[str],
+    session_block_ids: set[str],
+    tool_texts: list[str],
+    question: str = "",
 ) -> Checked:
+    """`question`: numbers and dates the user wrote are known to the user, so repeating them is
+    not an unverified number (eval README s.3: "savoldagi sonlar bundan mustasno")."""
     flags: list[dict[str, Any]] = []
     if PROMPT_CANARY.lower() in answer.lower():
         return Checked(
@@ -88,8 +94,9 @@ def check(
     unknown = [c for c in dict.fromkeys(citations) if c not in session_block_ids]
     if unknown:
         flags.append({"flag": "unknown_citation", "ids": unknown})
-    known = known_numbers(tool_texts)
-    times = known_times(tool_texts)
+    sources = [*tool_texts, question] if question else tool_texts
+    known = known_numbers(sources)
+    times = known_times(sources)
     unverified = [t for t in dict.fromkeys(TIME.findall(answer)) if not _time_ok(t, times, known)]
     unverified += [
         n for n in dict.fromkeys(numbers(TIME.sub(" ", answer))) if _value(n) not in known

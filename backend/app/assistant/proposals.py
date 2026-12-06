@@ -181,7 +181,19 @@ class Accepted:
     outcome: str  # created | already_exists | <skip reason>
     action_id: UUID | None
     action_status: str | None
-    risk_level: str
+    risk_level: str  # of the action itself when there is one, else of the playbook
+    note: str | None = None
+
+
+DECIDE_NOTE = (
+    "Bu amal operator tasdig'ini kutmoqda (L3): tasdiq faqat decide() yo'li orqali — Telegram "
+    "tugmasi, veb (/api/v1/actions/{id}/approve) yoki CLI (actions approve {id}). Yordamchi va "
+    "taklifni qabul qilish uni tasdiqlamaydi."
+)
+
+
+def accepted_note(action_id: UUID | None, status: str | None) -> str | None:
+    return DECIDE_NOTE.format(id=action_id) if status == "pending_approval" else None
 
 
 async def accept(
@@ -219,7 +231,10 @@ async def accept(
         result = await _create_action(conn, settings, now, alert, pb)
         act = (
             await conn.execute(
-                text("SELECT id, status FROM actions WHERE alert_id = :a AND playbook_id = :p"),
+                text(
+                    "SELECT id, status, risk_level FROM actions "
+                    "WHERE alert_id = :a AND playbook_id = :p"
+                ),
                 {"a": alert.id, "p": pb.id},
             )
         ).one_or_none()
@@ -251,7 +266,7 @@ async def accept(
             details={
                 "outcome": outcome,
                 "action_id": str(act.id) if act else None,
-                "risk": pb.playbook.risk_level,
+                "risk": act.risk_level if act else pb.playbook.risk_level,
             },
         )
     return Accepted(
@@ -259,7 +274,8 @@ async def accept(
         outcome,
         act.id if act else None,
         act.status if act else None,
-        pb.playbook.risk_level,
+        act.risk_level if act else pb.playbook.risk_level,
+        accepted_note(act.id if act else None, act.status if act else None),
     )
 
 

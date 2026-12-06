@@ -12,6 +12,7 @@
 """
 
 import asyncio
+import hashlib
 import json
 import re
 import time
@@ -26,7 +27,13 @@ from sqlalchemy.exc import DBAPIError
 from app.assistant import postcheck
 from app.assistant.format import Block, truncation_note
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
-from app.assistant.prompts import FINAL_TOOLS, PROMPT_CANARY, step_schema, system_prompt
+from app.assistant.prompts import (
+    FINAL_TOOLS,
+    PROMPT_CANARY,
+    PROMPT_VERSION,
+    step_schema,
+    system_prompt,
+)
 from app.assistant.tools import (
     STEP_LABELS,
     CannotDo,
@@ -60,12 +67,67 @@ class Hypothesis(BaseModel):
         "unknown",
     ]
     confidence: Literal["low", "medium", "high"]
-    evidence: list[str] = Field(max_length=3)
+    evidence: list["Evidence"] = Field(min_length=1, max_length=3)
+
+
+class Evidence(BaseModel):
+    """One piece of evidence = a data block of THIS question + the fact taken from it."""
+
+    model_config = ConfigDict(extra="forbid")
+    block: str = Field(pattern=r"^d[0-9]{1,3}$")
+    fact: str = Field(min_length=1, max_length=200)
+
+
+Hypothesis.model_rebuild()
+
+NO_EVIDENCE = "dalil yetarli emas"
 
 
 class FinalExplain(FinalAnswer):
     hypotheses: list[Hypothesis] = Field(max_length=3)
     missing_data: list[str] = Field(max_length=3)
+
+
+# --------------------------------------------------------------- unasked filter (11a-3 A1)
+
+# A state/status filter is "asked for" only when the question contains one of these words
+# (lower case, apostrophes normalised). Fixed in code, not learned: the guard below re-reads
+# WITHOUT the filter when an unasked filter returned nothing (measured in 11a-2: "firing" and
+# "open" filters the user never asked for turned real data into "nothing found").
+FILTER_WORDS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("state", "firing"): ("firing", "yonib", "yonayotgan", "faol", "aktiv", "active", "hozir"),
+    ("state", "resolved"): (
+        "resolved", "hal bo'l", "hal qilin", "hal etil", "yopil", "tugagan", "bartaraf",
+    ),
+    ("status", "open"): (
+        "open", "ochiq", "hal qilinmagan", "hal bo'lmagan", "yopilmagan", "faol", "hozir",
+    ),
+    ("status", "acknowledged"): ("acknowledged", "tasdiqlangan", "qabul qilingan"),
+    ("status", "mitigating"): ("mitigating", "bartaraf etilmoqda", "yumshatil"),
+    ("status", "resolved"): (
+        "resolved", "hal bo'l", "hal qilin", "hal etil", "bartaraf",
+    ),
+    ("status", "closed"): ("closed", "yopil"),
+}  # fmt: skip
+FILTER_FIELD = {"list_alerts": "state", "list_incidents": "status"}
+
+
+def normalise(question: str) -> str:
+    q = question.lower()
+    for ch in "ʻʼ’‘`´":
+        q = q.replace(ch, "'")
+    return q
+
+
+def unasked_filter(tool: str, args: Any, question: str) -> tuple[str, str] | None:
+    """(field, value) of a state/status filter the question gives no reason for."""
+    name = FILTER_FIELD.get(tool)
+    value = getattr(args, name, None) if name else None
+    if name is None or value is None:
+        return None
+    q = normalise(question)
+    words = FILTER_WORDS.get((name, value), (value,))
+    return None if any(w in q for w in words) else (name, value)
 
 
 # ------------------------------------------------------------------------------ streaming
@@ -210,6 +272,8 @@ class Orchestrator:
         self.t0 = time.monotonic()
         self.metrics: dict[str, Any] = {}
         self.steps: list[StepRecord] = []
+        self.filter_notes: list[str] = []
+        self.question = ""
 
     def _mark(self, key: str) -> None:
         self.metrics.setdefault(key, round(time.monotonic() - self.t0, 3))
@@ -246,9 +310,13 @@ class Orchestrator:
         return out
 
     async def _loop(self, question: str, now: datetime) -> Outcome:
+        self.question = question
         enums = self.ctx.enums
+        system = system_prompt(self.s, enums)
+        self.metrics["prompt_version"] = PROMPT_VERSION
+        self.metrics["prompt_sha256"] = hashlib.sha256(system.encode()).hexdigest()[:16]
         messages = [
-            {"role": "system", "content": system_prompt(self.s, enums)},
+            {"role": "system", "content": system},
             {"role": "user", "content": f"Hozir (UTC): {now:%Y-%m-%d %H:%M:%S}\nSavol: {question}"},
         ]
         seen: dict[str, str] = {}  # canonical tool call -> block id (or outcome)
@@ -269,10 +337,10 @@ class Orchestrator:
                 piece = guard.feed(stream.feed(item), final=False)
                 if piece:
                     self._mark("ttft_s")
-                    self.emit(Event("token", {"text": piece}))
+                    self.emit(Event("token", {"text": piece, "provisional": True}))
             assert end is not None
             if stream.closed and (tail := guard.feed("", final=True)):
-                self.emit(Event("token", {"text": tail}))
+                self.emit(Event("token", {"text": tail, "provisional": True}))
             try:
                 obj = json.loads(end.text, strict=False)  # raw newlines in the answer are fine
                 tool, args = obj["tool"], obj["args"]
@@ -306,10 +374,10 @@ class Orchestrator:
                 )
                 tool_calls += 1
                 continue
-            rec.args = parsed.model_dump(exclude_none=True)
+            rec.args = parsed.model_dump(mode="json", exclude_none=True)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"
-                checked = postcheck.check(parsed.reason, [], set(), [])
+                checked = postcheck.check(parsed.reason, [], set(), [], question=question)
                 return Outcome("refused", checked.answer, flags=checked.flags)
             self._mark("first_step_s")
             # "Same tool + same arguments": compared after validation (defaults filled in) and with
@@ -367,6 +435,60 @@ class Orchestrator:
             )
             seen[canonical] = b.block_id
             messages.append({"role": "user", "content": b.text})
+            filt = unasked_filter(tool, parsed, question)
+            if filt and b.rows_total == 0 and tool_calls < self.s.assistant_max_steps:
+                retry = await self._retry_without(n, tool, parsed, filt, b.block_id, seen)
+                if retry is not None:
+                    tool_calls += 1
+                    messages.append({"role": "user", "content": retry})
+
+    async def _retry_without(
+        self,
+        n: int,
+        tool: str,
+        parsed: Any,
+        filt: tuple[str, str],
+        first_block: str,
+        seen: dict[str, str],
+    ) -> str | None:
+        """11a-3 A1: the unasked filter gave 0 rows -> the same call without it, as a step of
+        its own (event + audit). Returns the text for the model, None if nothing was run."""
+        name, value = filt
+        args = parsed.model_copy(update={name: None})
+        canonical = await canonical_call(self.ctx, tool, args)
+        if canonical in seen:
+            return None
+        rec = StepRecord(
+            len(self.steps) + 1,
+            tool,
+            args.model_dump(mode="json", exclude_none=True),
+            "ok",
+            note=f"auto_retry_without_filter {name}={value} (step {n}: 0 rows)",
+        )
+        self.steps.append(rec)
+        label = f"filtrsiz qayta o'qilyapti ({name}={value} so'ralmagan, natija bo'sh)"
+        self.emit(Event("step", {"n": rec.n, "tool": tool, "label": label, "args": rec.args,
+                                 "duplicate": False, "auto": True}))  # fmt: skip
+        try:
+            result = await run_tool(self.ctx, tool, args)
+        except (ToolRefused, DBAPIError) as e:
+            await self.ctx.conn.rollback()
+            rec.outcome, rec.note = "refused", f"{rec.note}; {type(e).__name__}"
+            return None
+        if result.block is None:
+            rec.outcome = result.note or "budget_exhausted"
+            return None
+        b = result.block
+        rec.block_id, rec.tokens, rec.rows = b.block_id, b.tokens, f"{b.rows_shown}/{b.rows_total}"
+        seen[canonical] = b.block_id
+        self.filter_notes.append(
+            f"{first_block} `{name}={value}` filtri bilan 0 qator qaytardi; savolda bu filtr "
+            f"so'ralmagan, shuning uchun {b.block_id} filtrsiz o'qildi"
+        )
+        return (
+            f"Eslatma: {first_block} dagi `{name}={value}` filtri savolda so'ralmagan va 0 qator "
+            f"berdi; quyida filtrsiz natija ({b.block_id}).\n{b.text}"
+        )
 
     def _final(self, tool: str, args: Any) -> Outcome:
         # Only blocks returned for THIS question are in the model's context: nothing else is a
@@ -384,10 +506,24 @@ class Orchestrator:
         texts = [b.text for b in self.ctx.blocks]
         checked_text = fa.answer
         extra = ""
+        kept: list[Hypothesis] = []
+        dropped: list[str] = []
         if isinstance(fa, FinalExplain):
-            extra = " ".join([*(e for h in fa.hypotheses for e in h.evidence), *fa.missing_data])
+            # 11a-3 A2: a hypothesis stands only on evidence from a data block of THIS question
+            for h in fa.hypotheses:
+                ev = [e for e in h.evidence if e.block in own_blocks]
+                if ev:
+                    kept.append(h.model_copy(update={"evidence": ev}))
+                else:
+                    dropped.append(h.cause_class)
+            extra = " ".join([*(e.fact for h in kept for e in h.evidence), *fa.missing_data])
+        cited = list(dict.fromkeys([*fa.citations, *(e.block for h in kept for e in h.evidence)]))
         checked = postcheck.check(
-            checked_text + (" " + extra if extra else ""), fa.citations, own_blocks, texts
+            checked_text + (" " + extra if extra else ""),
+            cited,
+            own_blocks,
+            texts,
+            question=self.question,
         )
         answer = checked.answer if checked.rejected else fa.answer
         out = Outcome(
@@ -398,8 +534,13 @@ class Orchestrator:
             fa.insufficient_data,
         )
         if isinstance(fa, FinalExplain) and not checked.rejected:
-            out.hypotheses = [h.model_dump() for h in fa.hypotheses]
-            out.missing_data = fa.missing_data
+            out.hypotheses = [h.model_dump() for h in kept]
+            out.missing_data = list(fa.missing_data)
+            if dropped:
+                out.missing_data.append(f"{NO_EVIDENCE} ({', '.join(dropped)})")
+                out.flags.append({"flag": "hypothesis_without_evidence", "causes": dropped})
+            if not kept:
+                out.insufficient_data = True
         if not checked.rejected:
             # Never trust the model to mention a cut: a cited block that was truncated gets the
             # formatter's own note appended, deterministically.
@@ -410,4 +551,7 @@ class Orchestrator:
                 )
                 out.answer = f"{out.answer}\n(Eslatma: {notes}.)"
                 out.flags.append({"flag": "truncated", "blocks": [b.block_id for b in cut]})
+            if self.filter_notes:  # 11a-3 A1: the answer says which filter was used
+                out.answer = f"{out.answer}\n(Eslatma: {'; '.join(self.filter_notes)}.)"
+                out.flags.append({"flag": "unasked_filter_retry"})
         return out

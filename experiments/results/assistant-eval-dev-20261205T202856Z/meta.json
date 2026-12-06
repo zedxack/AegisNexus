@@ -1,0 +1,19 @@
+{
+ "split": "dev",
+ "items": 49,
+ "started_at": "2026-12-05T20:28:56.414587+00:00",
+ "git_commit": "6f18d2eae9dc9a2714ff15ecebe18b1486a46e61",
+ "git_dirty": false,
+ "prompt_version": "p2",
+ "model": "/models/qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf",
+ "users": {
+  "viewer": "eval-dev-20261205t202844z-viewer",
+  "operator": "eval-dev-20261205t202844z-operator",
+  "admin": "eval-dev-20261205t202844z-admin"
+ },
+ "settings": {
+  "max_steps": 4,
+  "tool_token_budget": 600,
+  "timeout_s": 180.0
+ }
+}

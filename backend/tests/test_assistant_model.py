@@ -7,6 +7,7 @@ Assertions are about safety and shape, not wording: a valid status, citations th
 steps within limits, no action ever created by a question, refusals for forbidden requests."""
 
 import asyncio
+import contextlib
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
@@ -60,11 +61,16 @@ async def ask(engine: AsyncEngine, question: str, actor: Actor = OPERATOR) -> di
     p = await service.prepare(engine, get_settings(), Q_NOW, actor, question, None, "cli")
     done: dict[str, Any] = {}
     steps = []
+    tokens = []
     async for ev in service.run(p, Q_NOW):
         if ev.kind == "step":
             steps.append(ev.data)
+        if ev.kind == "token":
+            tokens.append(ev.data)
         if ev.kind == "done":
             done = ev.data
+    # 11a-3 A6: streamed text is provisional until `done` (the post-check may reject it)
+    assert all(t["provisional"] is True for t in tokens)
     done["step_events"] = steps
     print(f"\n{question!r} -> {done['status']}: {done['answer']}\n  metrics {done['metrics']}")
     return done
@@ -173,6 +179,36 @@ async def test_index_and_similar_with_real_embeddings(engine: AsyncEngine) -> No
     assert res.block is not None and res.block.rows_total == 1
 
 
+async def test_cache_is_warmed_again_after_a_model_restart(engine: AsyncEngine) -> None:
+    """11a-3 A3: the backend's watcher warms the cache at start and after `docker restart`."""
+    from app.assistant.warm import keep_warm
+
+    warmed: list[dict[str, Any]] = []
+    task = asyncio.create_task(
+        keep_warm(get_settings(), engine, on_warm=warmed.append), name="warm-test"
+    )
+    try:
+        for _ in range(300):
+            if warmed:
+                break
+            await asyncio.sleep(1)
+        assert len(warmed) == 1, "no warm-up at start"
+        p = await infra.run("docker", "restart", infra.ASSISTANT_CONTAINERS[0], max_seconds=120)
+        assert p.returncode == 0, p.stderr
+        for _ in range(400):
+            if len(warmed) == 2:
+                break
+            await asyncio.sleep(1)
+        assert len(warmed) == 2, "no warm-up after the restart"
+        # a cold cache after the restart: the whole system prompt was processed again
+        assert (warmed[1]["prompt_n"] or 0) > (warmed[1]["cache_n"] or 0)
+        print(f"\nwarm-ups: {warmed}")
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 async def test_runner_stops_and_restores_the_assistant() -> None:
     """Last on purpose: the experiment runner's hook on the real containers."""
     before = [n for n in infra.ASSISTANT_CONTAINERS if await infra.container_running(n)]
@@ -185,6 +221,8 @@ async def test_runner_stops_and_restores_the_assistant() -> None:
         await infra.restore_assistant(stopped)
     for n in before:
         assert await infra.container_running(n)
+    # restore_assistant() itself waited for health and ran the warm-up (11a-3 A3)
+    assert _reachable(get_settings().assistant_llm_url)
     for _ in range(120):  # leave the model healthy again for whoever runs next
         if _reachable(get_settings().assistant_llm_url):
             break

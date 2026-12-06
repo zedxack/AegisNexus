@@ -125,7 +125,7 @@ async def get_session(session_id: UUID, engine: Engine, who: Viewer) -> dict[str
                     "citations": m.citations,
                     "flags": m.flags,
                     "steps": [
-                        {k: s.get(k) for k in ("n", "tool", "outcome", "block_id", "rows")}
+                        {k: s.get(k) for k in ("n", "tool", "args", "outcome", "block_id", "rows")}
                         for s in m.steps
                     ],
                     "metrics": m.metrics,
@@ -213,4 +213,5 @@ async def decide_proposal(
         "action_id": str(res.action_id) if res.action_id else None,
         "action_status": res.action_status,
         "risk_level": res.risk_level,
+        "note": res.note,
     }

@@ -123,6 +123,8 @@ class Settings(BaseSettings):
     assistant_proposal_ttl_seconds: int = 1800
     assistant_answer_max_tokens: int = 400
     assistant_step_max_tokens: int = 200
+    # 11a-3 A3: the backend re-warms the prompt cache after every model (re)start
+    assistant_warm_watch: bool = True
 
     @field_validator("assistant_db_password", mode="before")
     @classmethod

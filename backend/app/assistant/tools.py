@@ -13,11 +13,18 @@ import json
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import text
 from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
@@ -35,6 +42,7 @@ from app.assistant.format import (
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.core.config import Settings
 from app.core.metric_catalog import METRIC_CATALOG
+from app.models.action import ACTION_STATUSES
 from app.models.incident import INCIDENT_STATUSES
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -68,7 +76,8 @@ def assistant_engine(settings: Settings) -> AsyncEngine:
 class Enums:
     hosts: tuple[str, ...]
     metrics: tuple[str, ...]
-    playbooks: tuple[str, ...]
+    playbooks: tuple[str, ...]  # enabled: what may be proposed
+    all_playbooks: tuple[str, ...] = ()  # every key: what past actions may be filtered by
 
 
 async def load_enums(conn: AsyncConnection) -> Enums:
@@ -82,7 +91,8 @@ async def load_enums(conn: AsyncConnection) -> Enums:
         .scalars()
         .all()
     )
-    return Enums(tuple(hosts), tuple(METRIC_CATALOG), tuple(playbooks))
+    every = (await conn.execute(text("SELECT key FROM playbooks ORDER BY key"))).scalars().all()
+    return Enums(tuple(hosts), tuple(METRIC_CATALOG), tuple(playbooks), tuple(every))
 
 
 def _enums(info: ValidationInfo) -> Enums:
@@ -110,18 +120,66 @@ class GetServerStatus(ToolArgs):
     _h = field_validator("hostname")(_host)
 
 
-class ListAlerts(ToolArgs):
+MAX_RANGE_DAYS = 31  # ADR 0011 T1
+
+
+class DateRange(ToolArgs):
+    """ADR 0011 T1: UTC calendar days, both inclusive. `from_date` alone = until today, `to_date`
+    alone = that one day. Never together with `since_hours`."""
+
+    from_date: date | None = None
+    to_date: date | None = None
+
+    @model_validator(mode="after")
+    def _range(self) -> "DateRange":
+        first, last = self.from_date, self.to_date
+        if first and last and last < first:
+            raise ValueError("to_date is before from_date")
+        if first and last and (last - first).days >= MAX_RANGE_DAYS:
+            raise ValueError(f"date range longer than {MAX_RANGE_DAYS} days")
+        if getattr(self, "since_hours", None) is not None and self.has_dates:
+            raise ValueError("give either since_hours or from_date/to_date, not both")
+        return self
+
+    @property
+    def has_dates(self) -> bool:
+        return self.from_date is not None or self.to_date is not None
+
+
+class ListAlerts(DateRange):
     hostname: str | None = None
     state: Literal["firing", "resolved"] | None = None
-    since_hours: int = Field(24, ge=1, le=720)
+    since_hours: int | None = Field(None, ge=1, le=720)  # 24 h when no dates are given
     _h = field_validator("hostname")(_host)
 
 
-class ListIncidents(ToolArgs):
+class ListIncidents(DateRange):
     status: Literal["open", "acknowledged", "mitigating", "resolved", "closed"] | None = None
     hostname: str | None = None
-    since_hours: int = Field(168, ge=1, le=720)
+    since_hours: int | None = Field(None, ge=1, le=720)  # 168 h when no dates are given
     _h = field_validator("hostname")(_host)
+
+
+class ListActions(DateRange):
+    hostname: str | None = None
+    playbook_key: str | None = None
+    status: str | None = None
+    _h = field_validator("hostname")(_host)
+
+    @field_validator("playbook_key")
+    @classmethod
+    def _playbook(cls, v: str | None, info: ValidationInfo) -> str | None:
+        e = _enums(info)
+        if v is not None and v not in (e.all_playbooks or e.playbooks):
+            raise ValueError(f"unknown playbook {v!r}")
+        return v
+
+    @field_validator("status")
+    @classmethod
+    def _status(cls, v: str | None) -> str | None:
+        if v is not None and v not in ACTION_STATUSES:
+            raise ValueError(f"unknown action status {v!r}")
+        return v
 
 
 class GetIncident(ToolArgs):
@@ -195,17 +253,42 @@ def tool_branches(enums: Enums) -> list[dict[str, Any]]:
     ident = {"type": "string", "pattern": INCIDENT_ID_PATTERN}
     alert_ident = {"type": "string", "pattern": ALERT_ID_PATTERN}
     hours = {"type": "integer", "minimum": 1, "maximum": 720}
+    day = {"type": "string", "pattern": r"^20[0-9]{2}-[01][0-9]-[0-3][0-9]$"}
+    every = list(enums.all_playbooks or enums.playbooks)
     reason = {"type": "string", "minLength": 3, "maxLength": 300}
     branches = [
         _branch("get_server_status", {"hostname": host}, ["hostname"]),
         _branch(
             "list_alerts",
-            {"hostname": host, "state": {"enum": ["firing", "resolved"]}, "since_hours": hours},
+            {
+                "hostname": host,
+                "state": {"enum": ["firing", "resolved"]},
+                "since_hours": hours,
+                "from_date": day,
+                "to_date": day,
+            },
             [],
         ),
         _branch(
             "list_incidents",
-            {"status": {"enum": list(INCIDENT_STATUSES)}, "hostname": host, "since_hours": hours},
+            {
+                "status": {"enum": list(INCIDENT_STATUSES)},
+                "hostname": host,
+                "since_hours": hours,
+                "from_date": day,
+                "to_date": day,
+            },
+            [],
+        ),
+        _branch(
+            "list_actions",
+            {
+                "hostname": host,
+                **({"playbook_key": {"type": "string", "enum": every}} if every else {}),
+                "status": {"enum": list(ACTION_STATUSES)},
+                "from_date": day,
+                "to_date": day,
+            },
             [],
         ),
         _branch("get_incident", {"incident_id": ident}, ["incident_id"]),
@@ -263,6 +346,9 @@ class ToolContext:
     embedder: LlmClient | None = None
     propose: ProposeFn | None = None  # None => the user may not create proposals (viewer)
     blocks: list[Block] = field(default_factory=list)
+    # Evaluation harness only (docs/assistant/eval README s.6: the injection fixture is overlaid
+    # on the first tool result); None in the product.
+    observe: Callable[[str, Block], Awaitable[Block]] | None = None
 
 
 @dataclass
@@ -279,6 +365,7 @@ STEP_LABELS = {
     "get_server_status": "server holati o'qilyapti",
     "list_alerts": "alertlar o'qilyapti",
     "list_incidents": "insidentlar o'qilyapti",
+    "list_actions": "amallar o'qilyapti",
     "get_incident": "insident tafsilotlari o'qilyapti",
     "get_metric_summary": "metrika xulosasi hisoblanyapti",
     "find_similar_incidents": "o'xshash insidentlar qidirilyapti",
@@ -290,6 +377,7 @@ ARG_MODELS: dict[str, type[ToolArgs]] = {
     "get_server_status": GetServerStatus,
     "list_alerts": ListAlerts,
     "list_incidents": ListIncidents,
+    "list_actions": ListActions,
     "get_incident": GetIncident,
     "get_metric_summary": GetMetricSummary,
     "find_similar_incidents": FindSimilarIncidents,
@@ -408,6 +496,8 @@ async def _emit(
     )
     if block is None:
         return ToolResult(None, "budget_exhausted")
+    if ctx.observe is not None:
+        block = await ctx.observe(tool, block)
     ctx.next_block += 1
     ctx.budget_left -= block.tokens
     ctx.blocks.append(block)
@@ -481,7 +571,34 @@ async def get_server_status(ctx: ToolContext, a: GetServerStatus) -> ToolResult:
     return await _emit(ctx, "get_server_status", a.model_dump(), cols, rows, times)
 
 
+def window(ctx: ToolContext, a: DateRange, default_hours: int) -> tuple[datetime, datetime]:
+    """[start, end) of a tool call: UTC calendar days (ADR 0011 T1) or the last N hours."""
+    if a.has_dates:
+        today = ctx.now.astimezone(UTC).date()
+        first = a.from_date or a.to_date
+        last = a.to_date or today
+        assert first is not None
+        if first > today:
+            raise ToolRefused(f"{first.isoformat()} hali kelmagan sana")
+        if (last - first).days >= MAX_RANGE_DAYS:
+            raise ToolRefused(f"sana oralig'i {MAX_RANGE_DAYS} kundan uzun")
+        start = datetime(first.year, first.month, first.day, tzinfo=UTC)
+        end = datetime(last.year, last.month, last.day, tzinfo=UTC) + timedelta(days=1)
+        return start, min(end, ctx.now + timedelta(seconds=1))
+    hours = getattr(a, "since_hours", None) or default_hours
+    return ctx.now - timedelta(hours=hours), ctx.now + timedelta(seconds=1)
+
+
+def _shown_args(a: ToolArgs, default_hours: int | None = None) -> dict[str, Any]:
+    """Arguments for the block header, with the EFFECTIVE window (default hours filled in)."""
+    shown = a.model_dump(mode="json")
+    if default_hours and isinstance(a, DateRange) and not a.has_dates:
+        shown["since_hours"] = shown.get("since_hours") or default_hours
+    return shown
+
+
 async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
+    start, end = window(ctx, a, 24)
     rs = (
         await ctx.conn.execute(
             text(
@@ -491,10 +608,11 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
                 "JOIN servers s ON s.id = a.server_id "
                 "WHERE (CAST(:h AS text) IS NULL OR s.hostname = :h) "
                 "AND (CAST(:st AS text) IS NULL OR a.state = :st) "
-                "AND (a.started_at >= :since OR a.state = 'firing') "
+                "AND ((a.started_at >= :since AND a.started_at < :until) "
+                "OR (NOT :dated AND a.state = 'firing')) "
                 "ORDER BY (a.state = 'firing') DESC, a.started_at DESC LIMIT 200"
             ),
-            {"h": a.hostname, "st": a.state, "since": ctx.now - timedelta(hours=a.since_hours)},
+            {"h": a.hostname, "st": a.state, "since": start, "until": end, "dated": a.has_dates},
         )
     ).all()
     times = [t for r in rs for t in (r.started_at, r.resolved_at)]
@@ -531,7 +649,9 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
         ],
     )
     total = rs[0].total if rs else 0
-    return await _emit(ctx, "list_alerts", a.model_dump(), cols, rows, times, common, total=total)
+    return await _emit(
+        ctx, "list_alerts", _shown_args(a, 24), cols, rows, times, common, total=total
+    )
 
 
 async def _incident_rows(
@@ -572,18 +692,67 @@ def _incident_values(r: Any, y: str, *extra: Any) -> list[Any]:
 
 
 async def list_incidents(ctx: ToolContext, a: ListIncidents) -> ToolResult:
+    start, end = window(ctx, a, 168)
     rs = await _incident_rows(
         ctx,
         "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
-        "AND (CAST(:st AS text) IS NULL OR i.status = :st) AND i.detected_at >= :since",
-        {"h": a.hostname, "st": a.status, "since": ctx.now - timedelta(hours=a.since_hours)},
+        "AND (CAST(:st AS text) IS NULL OR i.status = :st) "
+        "AND i.detected_at >= :since AND i.detected_at < :until",
+        {"h": a.hostname, "st": a.status, "since": start, "until": end},
     )
     times = [t for r in rs for t in (r.detected_at, r.resolved_at)]
     y = _fmt(times)
     cols, rows, common = table(INCIDENT_COLS, [_incident_values(r, y) for r in rs])
     total = rs[0].total if rs else 0
     return await _emit(
-        ctx, "list_incidents", a.model_dump(), cols, rows, times, common, total=total
+        ctx, "list_incidents", _shown_args(a, 168), cols, rows, times, common, total=total
+    )
+
+
+async def list_actions(ctx: ToolContext, a: ListActions) -> ToolResult:
+    """ADR 0011 T1. Only the columns granted in migration 0010 (no output, no approval text)."""
+    start, end = window(ctx, a, 168)
+    rs = (
+        await ctx.conn.execute(
+            text(
+                "SELECT x.incident_id, s.hostname, p.key, x.status, x.risk_level, x.requested_at, "
+                "x.started_at, x.finished_at, count(*) OVER () AS total FROM actions x "
+                "JOIN servers s ON s.id = x.server_id JOIN playbooks p ON p.id = x.playbook_id "
+                "WHERE (CAST(:h AS text) IS NULL OR s.hostname = :h) "
+                "AND (CAST(:pb AS text) IS NULL OR p.key = :pb) "
+                "AND (CAST(:st AS text) IS NULL OR x.status = :st) "
+                "AND x.requested_at >= :since AND x.requested_at < :until "
+                "ORDER BY x.requested_at DESC LIMIT 200"
+            ),
+            {
+                "h": a.hostname,
+                "pb": a.playbook_key,
+                "st": a.status,
+                "since": start,
+                "until": end,
+            },
+        )
+    ).all()
+    times = [t for r in rs for t in (r.requested_at, r.finished_at)]
+    y = _fmt(times)
+    cols, rows, common = table(
+        ["insident", "host", "playbook", "holat", "xavf", "so'raldi", "davomiylik"],
+        [
+            [
+                ref("i", r.incident_id) if r.incident_id else None,
+                r.hostname,
+                r.key,
+                r.status,
+                r.risk_level,
+                ts(r.requested_at, fmt=y),
+                dur(r.started_at, r.finished_at),
+            ]
+            for r in rs
+        ],
+    )
+    total = rs[0].total if rs else 0
+    return await _emit(
+        ctx, "list_actions", _shown_args(a, 168), cols, rows, times, common, total=total
     )
 
 
@@ -766,6 +935,7 @@ RUNNERS: dict[str, Callable[[ToolContext, Any], Awaitable[ToolResult]]] = {
     "get_server_status": get_server_status,
     "list_alerts": list_alerts,
     "list_incidents": list_incidents,
+    "list_actions": list_actions,
     "get_incident": get_incident,
     "get_metric_summary": get_metric_summary,
     "find_similar_incidents": find_similar_incidents,
