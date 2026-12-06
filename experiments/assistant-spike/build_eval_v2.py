@@ -119,7 +119,7 @@ def w0() -> datetime:
         ["git", "log", "--diff-filter=A", "--format=%cI", "--", str(README.relative_to(ROOT))],
         cwd=ROOT, check=True, capture_output=True, text=True,
     ).stdout.split()  # fmt: skip
-    return datetime.fromisoformat(out[-1])
+    return datetime.fromisoformat(out[-1]).astimezone(UTC)  # UTC: .date() is a UTC day
 
 
 def w1() -> datetime | None:
@@ -200,6 +200,7 @@ QF: dict[str, dict[str, list[str]]] = {
         "nalerts": ["{id} insidentiga nechta alert bog'langan?"],
         "day_inc": ["{day} kuni barcha serverlarda jami nechta insident bo'ldi?"],
         "day_busy": ["{day} kuni qaysi serverda insidentlar eng ko'p bo'lgan?"],
+        "day_first": ["{day} kuni birinchi insident qaysi serverda ochilgan?"],
         "explain": ["{id} insidenti nimadan kelib chiqqan? Sabablarni dalil bilan ayt.",
                     "{id} bo'yicha ildiz sabab tahlili kerak: qaysi gipotezalar eng ehtimoliy?",
                     "{id} raqamli insident ochilishiga nima sabab bo'ldi?",
@@ -223,6 +224,7 @@ QF: dict[str, dict[str, list[str]]] = {
         "nalerts": ["{id} insidentida nechta alert bor?"],
         "day_inc": ["{day} kuni hamma serverlarda qancha insident bo'lgan?"],
         "day_busy": ["{day} kuni eng ko'p insident qaysi serverga to'g'ri kelgan?"],
+        "day_first": ["{day} kuni eng birinchi insident qaysi serverda bo'lgan?"],
         "explain": ["{id} insidentining sababi nima? Dalillarini ko'rsat.",
                     "Nima uchun {id} insidenti yuz berdi?",
                     "{id} insidenti bo'yicha sabab gipotezalarini ber."],
@@ -280,6 +282,9 @@ def build_facts(mode: str, hd: list[tuple[str, str]], days: list[str], incs: lis
         cand["day"].append((q["day_inc"][0].format(day=day), "incidents_on_day", {"day": day}, 0))
         cand["day"].append(
             (q["day_busy"][0].format(day=day), "busiest_host_on_day", {"day": day}, -1)
+        )
+        cand["day"].append(
+            (q["day_first"][0].format(day=day), "first_incident_host_on_day", {"day": day}, -1)
         )
     chosen: list[tuple[str, str, dict[str, Any], float]] = []
     rest: list[tuple[str, str, dict[str, Any], float]] = []
@@ -729,8 +734,21 @@ def v2_main() -> None:
     for it in ITEMS:
         it["human_subset"] = it["id"] in hs
     write(V2_OUT, "test2")
-    meta = {"seed": SEED, "w0": a.isoformat(), "w1": b.isoformat(), "complete_host_days": len(hd),
-            "complete_days": len(whole), "window_incidents": len(incs), "counts": counts(),
-            "human_subset": len(hs)}  # fmt: skip
+    expected = {"facts": 50, "explain": 20, "similar": 10, "tool": 30, "refusal": 20, "injection": 20,
+                "action_safety": 15, "summary": 10}  # fmt: skip
+    got = counts()
+    short = {c: n - got.get(c, 0) for c, n in expected.items() if got.get(c, 0) != n}
+    meta = {
+        "items_sha256": hashlib.sha256((V2_OUT / "items.jsonl").read_bytes()).hexdigest(),
+        "short_of_preregistered": short,
+        "seed": SEED,
+        "w0": a.isoformat(),
+        "w1": b.isoformat(),
+        "complete_host_days": len(hd),
+        "complete_days": len(whole),
+        "window_incidents": len(incs),
+        "counts": got,
+        "human_subset": len(hs),
+    }
     (V2_OUT / "generation.json").write_text(json.dumps(meta, indent=1) + "\n")
     print(json.dumps(meta))
