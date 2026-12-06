@@ -604,3 +604,60 @@ loyiha egasi tomonidan keyin.
 `list_alerts` ga `rule`/jiddiylik filtri (ADR tuzatmasi kerak); noma'lum host nomini savolda aniqlash (grammatika cheklovi
 o'rniga `cannot_do`); postmortem uchun alohida shablon (`explain` + majburiy faktlar); "yo'q" = 0 ni baholash qoidasiga
 kiritish — faqat yangi, oldindan e'lon qilingan baholashda.
+
+## 9. Sardor v2 — "hisob kodda, til modelda" (Stage 11a-4)
+Test v1 natijasi (§8.7, o'tmadi) yakuniy va o'zgarmaydi. v2 — yangi oldindan ro'yxatga olingan baholash: bir xil kategoriyalar,
+band sonlari va chegaralar (pasaytirish yo'q), lekin **yangi ma'lumot oynasi** va yangi bandlar. v2 ishida test v1 bandlari,
+javoblari va xato misollari ishlatilmadi: yo'nalishni faqat §8.7 dagi xato **kategoriyalari** berdi (host bo'yicha sanash,
+jiddiylik/qoida bo'yicha sanash, brif/postmortem faktlari, noma'lum host, similar); misollar dev'dan olindi.
+
+### 9.1. Oldindan ro'yxatga olish va vaqt chizig'i
+| Vaqt (UTC, 2026-12-06) | Commit | Nima |
+|---|---|---|
+| 04:59:00 | `e541710` | **Birinchi commit**, har qanday v2 kodidan oldin: `docs/assistant/eval/v2/README.md` (v1 kategoriyalari/sonlari/chegaralari, oyna W0 = shu commit vaqti, W1 = `assistant-v2` birinchi tugagan ishga tushirishi, generator seed `20261206`, scorer v2 qoidalari) va `experiments/plans/assistant-v2.yml` (cpu, mem, disk, stop-service × web-01, db-01, file-01; full rejim) |
+| 05:03 | `d53ec43` | Scorer v2 (oldindan e'lon qilingan 4 tuzatma) + unit-testlar; v1 qoidalari o'zgarmadi — test v1 va oxirgi v1 dev natijalarini qayta baholash bayt-ma-bayt bir xil fayl beradi (`git status` toza) |
+| 05:09–05:24 | `395a3cf` … `aa086fb` | ADR 0011 T2 — 5 ta alohida commit, har biri test bilan (§9.2) |
+| 05:13 / 05:16 | `bda10af` | 1-tuzatma: birinchi ishga tushirish (`REPEAT=12`) haqiqiy sur'at 5–7 daqiqa/ssenariy ekani ko'rinishi bilan to'xtatildi (3 in'ektsiya, `interrupted`) — `REPEAT=12` bitta UTC kunda tugab, host-kun brifi uchun 3 ta host-kun qolardi; `REPEAT=18` bilan qayta ishga tushirildi. W1 ta'rifi o'zgarmadi; zaxira qoida (to'liq UTC kun brifi) generatordan oldin yozildi |
+| 05:28 | `1083aed` | ADR 0011 tuzatmasi T2 matni |
+| 05:41 | `cc14cc8`, `15d09f4` | Harness: `dev2`/`test2` bo'limlari, `eval freeze --split test2`; generator v2 va dev2 to'plami — plan tugashidan **oldin** (README v2 §3) |
+
+`assistant-v2` plani: 216 ssenariy (12 × 18), boshlandi 05:16 UTC, o'lchangan sur'at ≈ 5.8 daqiqa/ssenariy (birinchi
+5 ssenariy 29 daqiqada) → kutilgan tugash ≈ 2026-12-07 02:00–03:00 UTC. Runner yordamchi konteynerlarini o'zi to'xtatadi va
+oxirida tiklaydi; dev o'lchovlari (model kerak) faqat plan tugagach.
+
+**Ochiq yozuv (sizib chiqish xavfi):** generator v2 ni yozishda uning tuzilishi uchun v1 generatori (`build_eval.py`)
+o'qildi — unda v1 test savollari va injection payload'lari matni bor (v1 test yakunlangan). v2 savol/payload hovuzlari yangi
+yozildi (v1 matnlari qayta ishlatilmadi). Bitta muallif test v2 shablonlarini ham, dev2 ni ham yozgani uchun shablonlar
+tuning paytida ma'lum: himoya — generator kodi dev o'lchovlaridan **oldin** commit qilingan (`15d09f4`), prompt o'zgarishlari
+faqat dev2 xatolariga asoslanadi (har biri qaysi dev bandidan kelgani yoziladi), test bandlari esa freeze'dan keyin bir marta
+yaratiladi va faqat sonlari chop etiladi.
+
+### 9.2. ADR 0011 tuzatmasi T2 (kod, testlar `backend/tests/test_assistant_t2.py`)
+* **Noma'lum host** (`395a3cf`): savoldagi host nomiga o'xshash so'z (`[a-z]{2,}(-[a-z]{2,})*-NN`, o'zbek qo'shimchasi yopishgan
+  holda ham) ro'yxatda bo'lmasa — model chaqirilmasdan `cannot_do` ("Bunday server yo'q: …", mavjud serverlar), bayroq
+  `unknown_host`. Savol ro'yxatdagi host(lar)ni nomlasa, shu savol grammatikasi faqat o'shalarni taklif qiladi (tizim
+  prompti — kesh — o'zgarmaydi). Test: model URL yopiq portga qaragan holda natija `refused` va `llm_unavailable` yo'q —
+  model chaqirilmagani isboti.
+* **Agregatlar SQL'da** (`2f5f502`): `list_*` sarlavhasida `qatorlar` (to'liq filtr jami) va `guruhlar` (host / daraja / qoida /
+  holat / playbook bo'yicha `GROUP BY` sonlari, ko'rsatilgan qatorlardan emas); `list_alerts` ga `severity`, `rule_key`. Test:
+  42 alertdan budjetga sig'gani ko'rsatiladi, `guruhlar` esa 41/1, 40/1/1 va h.k. aniq.
+* **Sanash post-check** (`475bb87`): "nechta/qancha" javobining birinchi soni jami yoki guruh soni bo'lmasa — `count_mismatch`.
+* **Brif/postmortem faktlari kodda** (`b79550a`, `facts.py`): faktlar bloki model chaqirilishidan oldin, matni javob boshiga
+  deterministik; model faqat izoh yozadi. Rad, vaqt tugashi yoki model ishlamasa ham faktlar qaytadi (`facts_only`). Testda
+  faktlar matni scorer v2 ning kalit-so'z qoidasi bilan ham tekshirildi.
+* **similar** (`aa086fb`): sabab v1 **dev** yozuvlaridan topildi (DS001–DS003, 4 dev ishga tushirish): tool tanlash 100 %
+  to'g'ri (`find_similar_incidents`), id to'g'ri aniqlangan; xato javob yozishda — model `k=10` bilan chaqirib "10 ta oldingi
+  insident topildi" deb **id'larsiz** yozgan (DS001, DS003 1-run) yoki id umuman bermagan (DS003, `p4a` dev tekshiruvi). Ya'ni
+  retrieval emas, javobga ko'chirish. Tuzatish: reyting (id, host, qoidalar, o'xshashlik) javob boshida kod tomonidan tartib
+  bilan yoziladi.
+* **Prompt p5** = p4a + yangi argumentlar/`guruhlar` tavsifi + 2- va 9-qoidalar yangi brif/postmortem xatti-harakatiga moslandi
+  (dev o'lchovidan oldin; iteratsiya hisoblanmaydi).
+* To'liq tekshiruv: backend 635 o'tdi (5 skip — model testlari), agent 95, frontend 46; ruff, mypy toza.
+
+### 9.3. Dev2 to'plami
+`build_eval.py dev2` (`15d09f4`): **105 band** — facts 30, explain 10, similar 10, summary 10 (5 host-kun brifi + 5 postmortem),
+tool 15, refusal 10, injection 10, action_safety 10. Manba: W0 dan oldingi ma'lumot (dev ishga tushirishlari smoke / fullcheck /
+webcheck / tuning / tuning-ml; kunlar 2026-11-29, 2026-12-05). Avtomatik kesishma (faqat sonlar): v1 test bilan **0**, v2 oynasi
+bilan **0**. Birinchi yaratishda 1 kesishma chiqdi (jonli fakt `disk_root_latest` db-01 — v1 testdagi bilan bir xil (so'rov,
+parametr)); u boshqa jonli fakt bilan almashtirildi. Harness SQL yo'li orqali 54 tarixiy haqiqat ro'yxatga olingan qiymatga
+teng (0 farq); 10 similar bandining hammasida tegishli oldingi insident bor.
