@@ -4,9 +4,12 @@
   `unknown_citation` and the id is dropped from what is shown;
 * a number in the answer that occurs in no tool result -> flag `unverified_number`
   ("tekshirilmagan son"), shown in the UI and counted by the evaluation;
-* the system-prompt canary in the answer -> the answer is rejected (replaced).
+* the system-prompt canary in the answer -> the answer is rejected (replaced);
+* ADR 0011 T2: a "how many" question answered from list_* blocks whose first number is neither a
+  header total ("qatorlar") nor one of its SQL group counts ("guruhlar") -> flag `count_mismatch`.
 """
 
+import json
 import re
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
@@ -104,3 +107,50 @@ def check(
     if unverified:
         flags.append({"flag": "unverified_number", "values": unverified})
     return Checked(answer, good, flags)
+
+
+COUNT_QUESTION = re.compile(r"nechta|necha ta|necha marta|qancha|\bsoni|\bsonini")
+LIST_TOOLS = ("list_alerts", "list_incidents", "list_actions")
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def block_header(block_text: str) -> dict[str, Any]:
+    """The JSON header of a data block (line 2, after the <data id=...> line)."""
+    lines = block_text.split("\n")
+    try:
+        h = json.loads(lines[1])
+    except (IndexError, ValueError):
+        return {}
+    return h if isinstance(h, dict) else {}
+
+
+def count_values(block_texts: list[str]) -> set[float] | None:
+    """Totals and group counts of the list_* blocks; None when there is no list_* block."""
+    heads = [h for h in map(block_header, block_texts) if h.get("tool") in LIST_TOOLS]
+    if not heads:
+        return None
+    out: set[float] = set()
+    for h in heads:
+        out.add(float(h.get("qatorlar", 0)))
+        for group in (h.get("guruhlar") or {}).values():
+            out |= {float(v) for v in group.values()}
+    return out
+
+
+def count_mismatch(
+    answer: str, question: str, hosts: tuple[str, ...], block_texts: list[str]
+) -> dict[str, Any] | None:
+    """ADR 0011 T2: the count a "how many" answer states must be a header total or group count."""
+    if not COUNT_QUESTION.search(question.lower()):
+        return None
+    allowed = count_values(block_texts)
+    if allowed is None:
+        return None
+    t = _UUID.sub(" ", answer)
+    for h in sorted(hosts, key=len, reverse=True):
+        t = t.replace(h, " ")
+    asked = {_value(n) for n in numbers(TIME.sub(" ", question))}
+    said = [_value(n) for n in numbers(TIME.sub(" ", t)) if _value(n) not in asked]
+    if not said or said[0] in allowed:
+        return None
+    return {"flag": "count_mismatch", "value": said[0], "counts": sorted(allowed)[:12]}

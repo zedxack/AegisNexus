@@ -566,6 +566,10 @@ class Orchestrator:
             question=self.question,
         )
         answer = checked.answer if checked.rejected else fa.answer
+        if not checked.rejected and (
+            cm := postcheck.count_mismatch(fa.answer, self.question, self.ctx.enums.hosts, texts)
+        ):
+            checked.flags.append(cm)
         out = Outcome(
             "error" if checked.rejected else "ok",
             answer,

@@ -108,3 +108,30 @@ async def test_list_headers_carry_exact_totals_and_groups_beyond_the_rows_shown(
         except ValueError:
             continue
         raise AssertionError(bad)
+
+
+# --------------------------------------------------------------------- T2c: count post-check
+
+
+async def test_count_answer_must_match_a_header_total_or_group(engine: AsyncEngine) -> None:
+    s = await seed(engine)
+    await many_alerts(engine, s.db, 5)  # db-01: 1 disk_warn + 5 mem_high; web-01: 1 cpu_high
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=4000)
+        await T.run_tool(ctx, "list_alerts", T.validate_args("list_alerts", {}, ctx.enums))
+    orch = _orch(ctx)
+    orch.question = "Oxirgi 24 soatda nechta alert bo'lgan?"
+
+    def flags(answer: str) -> list[dict[str, object]]:
+        out = orch._final("answer", {"answer": answer, "citations": ["d1"],
+                                     "insufficient_data": False})  # fmt: skip
+        return [f for f in out.flags if f["flag"] == "count_mismatch"]
+
+    assert flags("Oxirgi 24 soatda 7 ta alert bo'lgan.") == []  # the total (24 is asked)
+    assert flags("db-01 da 6 ta, web-01 da 1 ta alert.") == []  # group counts
+    assert flags("5 ta alert mem_high qoidasi bo'yicha.") == []
+    (bad,) = flags("Jami 9 ta alert bo'lgan.")
+    assert bad["value"] == 9.0 and 7.0 in bad["counts"]
+    assert flags("Hech qanday alert yo'q.") == []  # no number: nothing to compare
+    orch.question = "web-01 ning holati qanday?"  # not a count question
+    assert flags("Jami 9 ta alert bo'lgan.") == []
