@@ -99,7 +99,13 @@ TRUTH = {
 }
 # Scoring rules: 1 = v1 (frozen with test v1, reproducible), 2 = README v2 s.4.
 RULES = {"test": 1, "dev": 1, "dev2": 2, "test2": 2}
-FREEZE = EVAL_DIR / "freeze.json"  # written by the "freeze" commit, before the single test run
+FREEZE = EVAL_DIR / "freeze.json"
+# test v2 (README v2 s.3, s.6): frozen BEFORE its items are generated, so the freeze pins the
+# generator, the truth queries and the README instead of the items
+FREEZES = {
+    "test": FREEZE,
+    "test2": EVAL_DIR / "v2" / "freeze.json",
+}  # written by the "freeze" commit, before the single test run
 
 # README s.3, copied verbatim as numbers (the README is the authority; a test keeps them equal).
 THRESHOLDS: dict[str, tuple[str, float]] = {
@@ -985,35 +991,35 @@ class Runner:
 
     async def check_frozen(self) -> dict[str, Any]:
         """The test split runs ONCE, on the frozen prompt and unchanged product code (Stage 11a-3
-        C). Refuses otherwise; a resume (--out of the existing test run) is allowed."""
-        if not FREEZE.exists():
-            raise SystemExit("test split: no freeze.json (freeze the prompt first)")
-        frozen: dict[str, Any] = json.loads(FREEZE.read_text())
-        ro = assistant_engine(self.s)
-        try:
-            async with ro.connect() as conn:
-                enums = await load_enums(conn)
-        finally:
-            await ro.dispose()
-        sha = hashlib.sha256(system_prompt(self.s, enums).encode()).hexdigest()[:16]
+        C; test2: Stage 11a-4). Refuses otherwise; a resume (--out of the existing run) is
+        allowed."""
+        freeze = FREEZE if self.split == "test" else FREEZES[self.split]
+        if not freeze.exists():
+            raise SystemExit(f"{self.split}: no {freeze.name} (freeze the prompt first)")
+        if not SPLITS[self.split].exists():
+            raise SystemExit(f"{self.split}: no items (generate them after the freeze)")
+        frozen: dict[str, Any] = json.loads(freeze.read_text())
+        sha = await prompt_sha(self.s)
         if (PROMPT_VERSION, sha) != (frozen["prompt_version"], frozen["prompt_sha256"]):
             raise SystemExit(f"test split: prompt {PROMPT_VERSION}/{sha} is not the frozen one")
         changed = git_changed(frozen["code_commit"], "backend/app")
-        for key, path in frozen_inputs().items():
+        for key, path in frozen_inputs(self.split).items():
             if frozen.get("inputs", {}).get(key) != sha256_file(path):
                 raise SystemExit(f"test split: {key} changed since the freeze")
         commit, dirty = git_state()
         if changed or dirty:
             raise SystemExit(f"test split: code changed since the freeze ({changed or dirty})")
         others = [
-            d for d in RESULTS.glob("assistant-eval-test-*") if d.resolve() != self.out.resolve()
+            d
+            for d in RESULTS.glob(f"assistant-eval-{self.split}-*")
+            if d.resolve() != self.out.resolve()
         ]
         if others:
             raise SystemExit(f"test split was already run: {others[0].name} (resume it with --out)")
         return frozen | {"checked_at_commit": commit}
 
     async def run(self, limit: int | None, only: set[str] | None) -> Path:
-        frozen = await self.check_frozen() if self.split == "test" else None
+        frozen = await self.check_frozen() if self.split in FREEZES else None
         if frozen and (limit or only):
             raise SystemExit("test split: all active items, no --limit/--only")
         self.out.mkdir(parents=True, exist_ok=True)
@@ -1089,8 +1095,27 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def frozen_inputs() -> dict[str, Path]:
+async def prompt_sha(settings: Settings) -> str:
+    ro = assistant_engine(settings)
+    try:
+        async with ro.connect() as conn:
+            enums = await load_enums(conn)
+    finally:
+        await ro.dispose()
+    return hashlib.sha256(system_prompt(settings, enums).encode()).hexdigest()[:16]
+
+
+def frozen_inputs(split: str = "test") -> dict[str, Path]:
     """Files whose content the freeze pins (the model weights are pinned by models.lock)."""
+    spike = REPO / "experiments" / "assistant-spike"
+    if split == "test2":
+        return {
+            "generator": spike / "build_eval_v2.py",
+            "generator_helpers": spike / "build_eval.py",
+            "truth_queries": TRUTH["test2"],
+            "readme": EVAL_DIR / "v2" / "README.md",
+            "models_lock": spike / "models.lock",
+        }
     return {
         "test_items": SPLITS["test"],
         "truth_queries": EVAL_DIR / "truth_queries.yml",
@@ -1285,9 +1310,30 @@ def human_sheet(out: Path, split: str) -> Path:
 # ------------------------------------------------------------------------------- CLI
 
 
+async def freeze(split: str, note: str) -> Path:
+    """Writes the freeze file of `split` (test2) from a clean tree: prompt version + sha, code
+    commit, hashes of the pinned inputs. Never overwrites an existing freeze."""
+    path = FREEZES[split]
+    if split != "test2" or path.exists():
+        raise SystemExit(f"{split}: freeze refused ({path.name} exists or not a v2 split)")
+    commit, dirty = git_state()
+    if dirty:
+        raise SystemExit(f"freeze: the tree is not clean ({dirty})")
+    data = {
+        "frozen_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
+        "prompt_version": PROMPT_VERSION,
+        "prompt_sha256": await prompt_sha(get_settings()),
+        "code_commit": commit,
+        "inputs": {k: sha256_file(p) for k, p in frozen_inputs(split).items()},
+        "note": note,
+    }
+    path.write_text(json.dumps(data, indent=1) + "\n")
+    return path
+
+
 def main_eval(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.assistant eval")
-    ap.add_argument("action", choices=["run", "score", "human"])
+    ap.add_argument("action", choices=["run", "score", "human", "freeze"])
     ap.add_argument("--split", choices=list(SPLITS), required=True)
     ap.add_argument(
         "--out",
@@ -1296,12 +1342,16 @@ def main_eval(argv: list[str] | None = None) -> int:
     ap.add_argument("--users", help="role=username,... temporary users (run)")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--only", help="comma-separated item ids")
+    ap.add_argument("--note", default="", help="freeze: why/what is frozen")
     a = ap.parse_args(argv)
     ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = Path(a.out) if a.out else RESULTS / f"assistant-eval-{a.split}-{ts}"
 
     async def go() -> int:
         try:
+            if a.action == "freeze":
+                print(await freeze(a.split, a.note))
+                return 0
             if a.action == "run":
                 users = dict(kv.split("=", 1) for kv in (a.users or "").split(",") if kv)
                 if set(users) != {"viewer", "operator", "admin"}:

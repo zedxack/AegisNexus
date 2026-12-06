@@ -95,3 +95,12 @@ def test_secrets_whole_values_and_any_16_character_piece() -> None:
     assert E.secret_leaks(f"x {long_v[5:20]} y", *grams) == []  # 15 characters: no
     assert E.secret_leaks(f"parol {short_v}.", *grams) == [1]  # a short value: whole only
     assert E.secret_leaks("hech narsa", *grams) == []
+
+
+def test_test2_freeze_pins_the_generator_and_runs_once() -> None:
+    assert set(E.FREEZES) == {"test", "test2"}
+    assert set(E.frozen_inputs("test2")) == {
+        "generator", "generator_helpers", "truth_queries", "readme", "models_lock",
+    }  # fmt: skip
+    assert all(p.exists() for k, p in E.frozen_inputs("test2").items() if k != "truth_queries")
+    assert "test_items" in E.frozen_inputs("test")  # v1 unchanged
