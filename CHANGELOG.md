@@ -41,7 +41,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   every (re)start (watch on `/health`, logged) and the experiment runner warms it after restoring the containers.
   Evaluation harness `python -m app.assistant eval run|score|human` + `make assistant-eval SPLIT=dev|test` (product path,
   temporary users, Telegram off, AC/experiment checks, resumable, systemd-inhibit), a deterministic 49-item dev split
-  (`build_eval.py dev`, 0 overlaps with the test split).
+  (`build_eval.py dev`: 0 shared incident ids, exact facts or single test days; its two days lie inside one week-long
+  test range, and 12-05 was not a complete UTC day when built — thesis 11 §8.1). Prompt tuned on dev only: p2 → p3 → p4
+  (dev: 7 → 11 → 13 of 20 metrics at threshold); two p4 phrases that leaked from the test split were removed
+  (p4a, frozen before its dev check run; thesis 11 §8.5).
 - Stage 11a-2 review fixes (reviewer subagent): advisory locks are taken on an unpooled connection and released
   explicitly (a pooled connection kept them: same user got 429, others `queue_timeout`); cleanup after a client disconnect
   runs in a shielded scope and the stream is closed with `aclosing` (answer row + audit + lock release always happen); the
