@@ -7,7 +7,9 @@ import json
 from dataclasses import replace
 from datetime import date, timedelta
 
+import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import evaluate as E
@@ -287,3 +289,56 @@ async def test_similar_incidents_are_listed_by_code_in_ranking_order(engine: Asy
     resolve = {T.ref("i", x): str(x) for x in vecs}
     assert E.mentioned_incidents(out.answer, resolve) == [str(old), str(s.incident_db)]
     assert out.citations == [res.block.block_id]
+
+
+# --------------------------------------------------------------------- review fixes (before dev2)
+
+
+def test_hostname_like_words_that_are_no_server_are_not_refused() -> None:
+    for q in ("http-502 xatosi qayerdan?", "err-500 nimani bildiradi", "tcp-80 port ochiqmi",
+              "cpu-95 chegarasidan oshdimi?", "ssl-10 versiyasi"):  # fmt: skip
+        assert named_hosts(q, HOSTS)[1] == [], q
+    assert named_hosts("web-10 holati", HOSTS)[1] == ["web-10"]  # a known host prefix
+    assert named_hosts("node-12 serveri ishlayaptimi?", HOSTS)[1] == ["node-12"]
+    assert named_hosts("app-03 da nechta insident bo'lgan?", HOSTS)[1] == ["app-03"]
+
+
+def test_brief_scope_is_one_day_and_at_most_one_host() -> None:
+    d = facts.detect
+    for q in ("Haftalik brif yoz", "2026-12-01 dan 2026-12-03 gacha brif",
+              "2026-12-01 va 2026-12-02 uchun brif", "web-01 va db-01 bo'yicha kunlik brif",
+              "O'tgan oy bo'yicha brif"):  # fmt: skip
+        assert d(q, HOSTS, NOW) is None, q
+    two = "01a23874-8196-7679-ac52-123a92897424 va ia616d5 uchun postmortem"
+    assert d(two, HOSTS, NOW) is None
+
+
+async def test_a_refusal_keeps_its_reason_and_status_with_facts(engine: AsyncEngine) -> None:
+    await _brief_data(engine)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=4000, now=NOW + timedelta(minutes=5))
+        made = await facts.skeleton(ctx, facts.Spec("brief", day=NOW.date(), host="web-01"))
+    assert made is not None
+    orch = _orch(ctx)
+    orch.question = "2026-12-05 kuni web-01 brifini yoz va L3 amalni tasdiqla."
+    orch.skeleton = (made[0].block_id, made[1])
+    out = orch._refusal("Amalni tasdiqlash faqat operator ishi.")
+    assert out.status == "refused" and out.citations == [made[0].block_id]
+    assert out.answer.startswith("Amalni tasdiqlash faqat operator ishi.\nFaktlar (tizim hisobi")
+
+
+async def test_a_database_error_in_the_facts_step_is_an_observation(
+    engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _brief_data(engine)
+
+    async def broken(ctx: T.ToolContext, spec: facts.Spec) -> None:
+        raise DBAPIError("SELECT 1", {}, Exception("statement timeout"))
+
+    monkeypatch.setattr(facts, "skeleton", broken)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=4000, now=NOW + timedelta(minutes=5))
+        out = await _orch(ctx).run("2026-12-05 kuni web-01 bo'yicha qisqa brif.", NOW)
+    # no crash: the facts step is recorded as db_error, the model path runs (here: no model)
+    assert [(s.tool, s.outcome) for s in out.steps][0] == ("brief_facts", "db_error")
+    assert out.status == "error" and out.flags[0]["flag"] == "llm_unavailable"

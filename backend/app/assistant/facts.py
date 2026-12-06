@@ -29,6 +29,17 @@ INCIDENT = re.compile(
     r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|i[0-9a-f]{6})\b"
 )
 OPEN = ("open", "acknowledged", "mitigating")
+NOT_ONE_DAY = (
+    "hafta",
+    "oy ",
+    "oylik",
+    "oyi",
+    "oydagi",
+    "oralig",
+    " gacha",
+    " dan beri",
+    "davomida",
+)
 
 INSTRUCTION = {
     "brief": (
@@ -73,20 +84,24 @@ def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     today) and optionally one named host."""
     q = _lower(question)
     if POSTMORTEM.search(q):
-        m = INCIDENT.search(q)
-        return Spec("postmortem", incident=m.group(1)) if m else None
+        ids = list(dict.fromkeys(INCIDENT.findall(q)))
+        return Spec("postmortem", incident=ids[0]) if len(ids) == 1 else None
     if not any(w in q for w in BRIEF_WORDS):
         return None
+    days = list(dict.fromkeys(DAY.findall(q)))
+    if len(days) > 1 or any(w in q + " " for w in NOT_ONE_DAY):
+        return None  # a range, a week or a month: not one computed day (the model path)
     today = now.astimezone(UTC).date()
-    m = DAY.search(q)
     try:
-        day = date.fromisoformat(m.group(1)) if m else None
+        day = date.fromisoformat(days[0]) if days else None
     except ValueError:
         return None
     if day is None:
         day = today - timedelta(days=1) if "kecha" in q else today
     named = [h for h in hosts if re.search(rf"(?<![\w-]){re.escape(h)}(?!\d)", q)]
-    return Spec("brief", day=day, host=named[0] if len(named) == 1 else None)
+    if len(named) > 1:
+        return None  # several hosts: the model path (one computed host or the whole day only)
+    return Spec("brief", day=day, host=named[0] if named else None)
 
 
 def minutes(start: datetime, end: datetime) -> int:

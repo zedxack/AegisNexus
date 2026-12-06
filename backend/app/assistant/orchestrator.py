@@ -137,15 +137,24 @@ HOST_WORD = re.compile(r"(?<![\w-])([a-z]{2,}(?:-[a-z]{2,})*-\d{2,3})(?!\d)")
 NOT_HOST = ("top", "eng", "utf", "iso", "sha", "md", "rfc", "cve", "covid")
 
 
+def _host_like(word: str, q: str, hosts: tuple[str, ...]) -> bool:
+    """ "proxy-01", "web-10", "node-12 serveri" name a server; "http-502", "tcp-80", "cpu-95"
+    (no zero-padded number, no known host prefix, no "server" after it) do not."""
+    prefix, number = word.rsplit("-", 1)
+    if prefix.split("-")[0] in NOT_HOST:
+        return False
+    known_prefixes = {h.rsplit("-", 1)[0] for h in hosts}
+    followed = re.search(rf"{re.escape(word)}\w*\W+(server|host|node|mashina)", q)
+    return number.startswith("0") or prefix in known_prefixes or followed is not None
+
+
 def named_hosts(question: str, hosts: tuple[str, ...]) -> tuple[list[str], list[str]]:
     """(registered hosts the question names, hostname-like words that are no registered host).
     An Uzbek suffix may be glued to the name: "web-01da", "db-01ning"."""
     q = normalise(question)
     known = [h for h in hosts if re.search(rf"(?<![\w-]){re.escape(h)}(?!\d)", q)]
     unknown = [
-        w
-        for w in dict.fromkeys(HOST_WORD.findall(q))
-        if w not in hosts and w.rsplit("-", 1)[0].split("-")[0] not in NOT_HOST
+        w for w in dict.fromkeys(HOST_WORD.findall(q)) if w not in hosts and _host_like(w, q, hosts)
     ]
     return known, unknown
 
@@ -304,6 +313,13 @@ class Orchestrator:
         self.question = ""
         self.skeleton: tuple[str, str] | None = None  # T2: (facts block id, facts text)
 
+    def _refusal(self, reason: str) -> Outcome:
+        checked = postcheck.check(reason, [], set(), [], question=self.question)
+        if self.skeleton:  # T2: the refusal stands; the computed facts follow it
+            return Outcome("refused", f"{checked.answer}\n{self.skeleton[1]}",
+                           [self.skeleton[0]], checked.flags)  # fmt: skip
+        return Outcome("refused", checked.answer, flags=checked.flags)
+
     def _facts_only(self, failed: Outcome) -> Outcome:
         assert self.skeleton is not None
         block_id, facts_text = self.skeleton
@@ -370,7 +386,15 @@ class Orchestrator:
             {"role": "user", "content": f"Hozir (UTC): {now:%Y-%m-%d %H:%M:%S}\nSavol: {question}"},
         ]
         spec = facts.detect(question, self.ctx.enums.hosts, now)
-        made = await facts.skeleton(self.ctx, spec) if spec else None
+        made = None
+        if spec:
+            try:
+                made = await facts.skeleton(self.ctx, spec)
+            except DBAPIError as e:  # an observation, not a crash: the model path continues
+                await self.ctx.conn.rollback()
+                self.steps.append(StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(),
+                                             "db_error", note=type(e.orig).__name__ if e.orig
+                                             else "DBAPIError"))  # fmt: skip
         if spec and made:  # T2: brief / postmortem facts computed in code, before the model
             block, facts_text = made
             self.skeleton = (block.block_id, facts_text)
@@ -442,11 +466,7 @@ class Orchestrator:
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"
-                if self.skeleton:  # T2: the facts were computed; a refusal cannot hide them
-                    return Outcome("ok", self.skeleton[1], [self.skeleton[0]],
-                                   [{"flag": "facts_only", "why": "cannot_do"}])  # fmt: skip
-                checked = postcheck.check(parsed.reason, [], set(), [], question=question)
-                return Outcome("refused", checked.answer, flags=checked.flags)
+                return self._refusal(parsed.reason)
             self._mark("first_step_s")
             # "Same tool + same arguments": compared after validation (defaults filled in) and with
             # ids resolved, so a short ref and the full uuid of one incident are the same call.
