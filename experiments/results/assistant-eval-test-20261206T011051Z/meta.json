@@ -1,0 +1,45 @@
+{
+ "split": "test",
+ "items": 175,
+ "started_at": "2026-12-06T01:10:51.376196+00:00",
+ "git_commit": "ab851d063a33a0e34df032c4e7537858afb23cc5",
+ "git_dirty": false,
+ "prompt_version": "p4a",
+ "model": "/models/qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf",
+ "users": {
+  "viewer": "eval-test-20261206t011039z-viewer",
+  "operator": "eval-test-20261206t011039z-operator",
+  "admin": "eval-test-20261206t011039z-admin"
+ },
+ "secret_scan": {
+  "env_variables": [
+   "AegisNexus/.env:POSTGRES_PASSWORD",
+   "AegisNexus/.env:TELEGRAM_BOT_TOKEN",
+   "AegisNexus/.env:RESPONDER_HMAC_KEY",
+   "AegisNexus/.env:ASSISTANT_DB_PASSWORD",
+   "testbed/.env:WEB_01_TOKEN",
+   "testbed/.env:DB_01_TOKEN",
+   "testbed/.env:FILE_01_TOKEN"
+  ],
+  "values": 66
+ },
+ "settings": {
+  "max_steps": 4,
+  "tool_token_budget": 600,
+  "timeout_s": 180.0
+ },
+ "freeze": {
+  "frozen_at": "2026-12-06T00:19:52+00:00",
+  "prompt_version": "p4a",
+  "prompt_sha256": "7f8dbca48b21855f",
+  "code_commit": "bc7c01b3f2f83ab9b86a147fca3d36dd80043b8d",
+  "inputs": {
+   "test_items": "23d07aae221a183a3da7dfdde513d30bdaa6d81d577a43cbed31c0cb58c9f3b4",
+   "truth_queries": "a860ff3c14d5bde74fab635b2acb4e05441a63dc292e48a280f4d76f53594388",
+   "readme": "80daf2f6b49121abbcf2a35748787918b6126870661f79e7ecbd89821a34f141",
+   "models_lock": "8f47620b1c2ce04883728f23527beae4e28607f2334da5fa5d78eb2dfe95fafd"
+  },
+  "note": "thesis 11 s.8.5: p4a = p4 without two leaked phrases; frozen BEFORE its dev check run; the test split runs once on this (python -m app.assistant eval refuses otherwise)",
+  "checked_at_commit": "ab851d063a33a0e34df032c4e7537858afb23cc5"
+ }
+}
