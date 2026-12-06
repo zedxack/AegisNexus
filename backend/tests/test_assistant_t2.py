@@ -5,15 +5,21 @@ outcome into an `llm_unavailable` error."""
 
 import json
 from dataclasses import replace
+from datetime import date, timedelta
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.assistant import evaluate as E
+from app.assistant import facts
 from app.assistant import tools as T
 from app.assistant.llm import LlmClient
 from app.assistant.orchestrator import Event, Orchestrator, named_hosts
 from app.assistant.prompts import step_schema
 from app.core.config import get_settings
-from tests.assistant_helpers import NOW, many_alerts, ro_conn, seed, tool_ctx
+from app.responder.engine import match_alerts
+from tests.assistant_helpers import NOW, many_alerts, playbooks, ro_conn, seed, tool_ctx
+from tests.responder_helpers import settings_for
 from tests.test_assistant_tools import header_of
 
 HOSTS = ("db-01", "file-01", "web-01")
@@ -135,3 +141,108 @@ async def test_count_answer_must_match_a_header_total_or_group(engine: AsyncEngi
     assert flags("Hech qanday alert yo'q.") == []  # no number: nothing to compare
     orch.question = "web-01 ning holati qanday?"  # not a count question
     assert flags("Jami 9 ta alert bo'lgan.") == []
+
+
+# --------------------------------------------------------------------- T2d: computed facts
+
+
+def test_brief_and_postmortem_requests_are_detected() -> None:
+    d = facts.detect
+    assert d("2026-12-04 kuni web-01 bo'yicha qisqa brif yoz.", HOSTS, NOW) == facts.Spec(
+        "brief", day=date(2026, 12, 4), host="web-01"
+    )
+    assert d("Kecha uchun kunlik brif", HOSTS, NOW) == facts.Spec("brief", day=date(2026, 12, 4))
+    assert d("Bugungi kunlik hisobotni ber", HOSTS, NOW) == facts.Spec("brief", day=NOW.date())
+    uid = "01a23874-8196-7679-ac52-123a92897424"
+    assert d(f"{uid} insidenti uchun postmortem yoz", HOSTS, NOW) == facts.Spec(
+        "postmortem", incident=uid
+    )
+    assert d("ia616d5 bo'yicha post-mortem qoralamasi", HOSTS, NOW) == facts.Spec(
+        "postmortem", incident="ia616d5"
+    )
+    assert d("Postmortem yoz", HOSTS, NOW) is None  # no incident: the model asks/looks it up
+    assert d("web-01 da nechta alert bor?", HOSTS, NOW) is None
+
+
+async def _brief_data(engine: AsyncEngine) -> None:
+    s = await seed(engine)  # 12-05: web-01 critical open incident (cpu_high); db-01 warning
+    await playbooks(engine)
+    assert (await match_alerts(engine, settings_for(), NOW + timedelta(seconds=60))).created >= 1
+    async with engine.begin() as conn:  # a resolved web-01 incident on 12-04 (another day)
+        await conn.execute(
+            text("INSERT INTO incidents (server_id, title, severity, status, detected_at, "
+                 "resolved_at) VALUES (:s, 'old', 'warning', 'resolved', :a, :a)"),
+            {"s": s.web, "a": NOW - timedelta(days=1)},
+        )  # fmt: skip
+
+
+async def test_brief_facts_are_computed_in_sql_and_read_by_the_v2_scorer(
+    engine: AsyncEngine,
+) -> None:
+    await _brief_data(engine)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=4000, now=NOW + timedelta(minutes=5))
+        made = await facts.skeleton(ctx, facts.Spec("brief", day=NOW.date(), host="web-01"))
+        assert made is not None
+        block, text_ = made
+        whole = await facts.skeleton(ctx, facts.Spec("brief", day=NOW.date()))
+        assert whole is not None
+    assert text_.splitlines() == [
+        "Faktlar (tizim hisobi, 2026-12-05 UTC, web-01):",
+        "- insidentlar: 1 ta",
+        "- kritik insidentlar: 1 ta",
+        "- hali ochiq qolganlari: 1 ta",
+        "- alertlar: 1 ta",
+        "- amallar: 1 ta (pending_approval 1)",
+    ]
+    assert "brief_facts" in block.text and "F|insidentlar|1" in block.text
+    lines = whole[1].splitlines()
+    assert lines[1:3] == ["- insidentlar: 2 ta", "- kritik insidentlar: 1 ta"]
+    assert lines[-2:] == ["- eng ko'p insidentli server: db-01 (1 ta)",
+                          "- serverlar bo'yicha: db-01 1, web-01 1"]  # fmt: skip
+    hosts = ["db-01", "web-01"]
+    assert E.keyed_hits(text_, "incidents_on_day_host", 1, hosts)
+    assert E.keyed_hits(text_, "critical_incidents_on_day_host", 1, hosts)
+    assert E.keyed_hits(text_, "actions_on_day_host", 1, hosts)
+    assert E.keyed_hits(whole[1], "incidents_on_day", 2, hosts)
+
+
+async def test_postmortem_facts_and_the_answer_starts_with_them(engine: AsyncEngine) -> None:
+    await _brief_data(engine)
+    async with engine.begin() as conn:
+        iid = await conn.scalar(
+            text("UPDATE incidents SET status = 'resolved', resolved_at = detected_at + "
+                 "interval '12 minutes 5 seconds' WHERE severity = 'critical' RETURNING id")
+        )  # fmt: skip
+    short = T.ref("i", iid)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=4000, now=NOW + timedelta(minutes=30))
+        made = await facts.skeleton(ctx, facts.Spec("postmortem", incident=short))
+        assert made is not None
+        orch = _orch(ctx)
+        orch.question = f"{short} uchun postmortem"
+        orch.skeleton = (made[0].block_id, made[1])
+        out = orch._final("answer", {"answer": "Sabab: CPU to'lgan.", "citations": [],
+                                     "insufficient_data": False})  # fmt: skip
+    body = made[1].splitlines()
+    assert body[1:3] == ["- server: web-01", "- daraja: critical; holat: resolved"]
+    assert "- davomiyligi: 12 daqiqa (12m05s)" in body
+    assert "- alertlar: 1 ta (cpu_high)" in body
+    assert "- amallar: 1 ta (kill_cpu_hog — pending_approval)" in body
+    assert out.answer.startswith(made[1] + "\nIzoh: Sabab: CPU to'lgan.")
+    assert out.citations == [made[0].block_id]
+    assert E.keyed_hits(out.answer, "incident_duration_minutes", 12, ["web-01"])
+    assert E.keyed_hits(out.answer, "incident_alert_count", 1, ["web-01"])
+
+
+async def test_brief_facts_stand_when_the_model_is_unavailable(engine: AsyncEngine) -> None:
+    await _brief_data(engine)
+    events: list[Event] = []
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=4000, now=NOW + timedelta(minutes=5))
+        out = await _orch(ctx, events).run("2026-12-05 kuni web-01 bo'yicha qisqa brif.", NOW)
+    assert out.status == "ok"
+    assert out.answer.startswith("Faktlar (tizim hisobi, 2026-12-05 UTC, web-01):")
+    assert [f["flag"] for f in out.flags] == ["llm_unavailable", "facts_only"]
+    assert [s.tool for s in out.steps] == ["brief_facts"] and out.citations == ["d1"]
+    assert events[0].data["label"] == "faktlar hisoblanyapti"

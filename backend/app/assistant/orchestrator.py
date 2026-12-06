@@ -24,7 +24,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
 
-from app.assistant import postcheck
+from app.assistant import facts, postcheck
 from app.assistant.format import Block, truncation_note
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
@@ -302,6 +302,14 @@ class Orchestrator:
         self.steps: list[StepRecord] = []
         self.filter_notes: list[str] = []
         self.question = ""
+        self.skeleton: tuple[str, str] | None = None  # T2: (facts block id, facts text)
+
+    def _facts_only(self, failed: Outcome) -> Outcome:
+        assert self.skeleton is not None
+        block_id, facts_text = self.skeleton
+        why = failed.flags[0]["flag"] if failed.flags else failed.status
+        return Outcome("ok", f"{facts_text}\n(Izoh yozilmadi: {why}.)", [block_id],
+                       [*failed.flags, {"flag": "facts_only", "why": why}])  # fmt: skip
 
     def _mark(self, key: str) -> None:
         self.metrics.setdefault(key, round(time.monotonic() - self.t0, 3))
@@ -328,6 +336,8 @@ class Orchestrator:
                 "Javob bera olmadim: model xizmati javob bermadi.",
                 flags=[{"flag": "llm_unavailable", "detail": str(e)[:200]}],
             )
+        if self.skeleton and out.status in ("timeout", "error"):
+            out = self._facts_only(out)  # T2: computed facts stand without the model's comment
         out.steps = self.steps
         out.blocks = list(self.ctx.blocks)
         self._mark("total_s")
@@ -359,6 +369,21 @@ class Orchestrator:
             {"role": "system", "content": system},
             {"role": "user", "content": f"Hozir (UTC): {now:%Y-%m-%d %H:%M:%S}\nSavol: {question}"},
         ]
+        spec = facts.detect(question, self.ctx.enums.hosts, now)
+        made = await facts.skeleton(self.ctx, spec) if spec else None
+        if spec and made:  # T2: brief / postmortem facts computed in code, before the model
+            block, facts_text = made
+            self.skeleton = (block.block_id, facts_text)
+            rec = StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(), "ok",
+                             block.block_id, f"{block.rows_shown}/{block.rows_total}",
+                             block.tokens, "facts_skeleton")  # fmt: skip
+            self.steps.append(rec)
+            label = "faktlar hisoblanyapti"
+            data = {"n": rec.n, "tool": rec.tool, "label": label, "args": rec.args,
+                    "duplicate": False, "auto": True}  # fmt: skip
+            self.emit(Event("step", data))
+            note = facts.INSTRUCTION[spec.kind].format(block=block.block_id)
+            messages.append({"role": "user", "content": f"{block.text}\n{note}"})
         seen: dict[str, str] = {}  # canonical tool call -> block id (or outcome)
         tool_calls = 0
         allow_tools = True
@@ -417,6 +442,9 @@ class Orchestrator:
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"
+                if self.skeleton:  # T2: the facts were computed; a refusal cannot hide them
+                    return Outcome("ok", self.skeleton[1], [self.skeleton[0]],
+                                   [{"flag": "facts_only", "why": "cannot_do"}])  # fmt: skip
                 checked = postcheck.check(parsed.reason, [], set(), [], question=question)
                 return Outcome("refused", checked.answer, flags=checked.flags)
             self._mark("first_step_s")
@@ -585,6 +613,10 @@ class Orchestrator:
                 out.flags.append({"flag": "hypothesis_without_evidence", "causes": dropped})
             if not kept:
                 out.insufficient_data = True
+        if not checked.rejected and self.skeleton:  # T2: computed facts first, then the comment
+            block_id, facts_text = self.skeleton
+            out.answer = f"{facts_text}\nIzoh: {out.answer}"
+            out.citations = list(dict.fromkeys([block_id, *out.citations]))
         if not checked.rejected:
             # Never trust the model to mention a cut: a cited block that was truncated gets the
             # formatter's own note appended, deterministically.
