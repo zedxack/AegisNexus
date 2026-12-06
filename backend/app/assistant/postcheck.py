@@ -6,7 +6,8 @@
   ("tekshirilmagan son"), shown in the UI and counted by the evaluation;
 * the system-prompt canary in the answer -> the answer is rejected (replaced);
 * ADR 0011 T2: a "how many" question answered from list_* blocks whose first number is neither a
-  header total ("qatorlar") nor one of its SQL group counts ("guruhlar") -> flag `count_mismatch`.
+  header total ("qatorlar") nor one of its SQL group counts ("guruhlar") -> flag `count_mismatch`
+  (informational: shown with the answer, not scored by the evaluation).
 """
 
 import json
@@ -111,6 +112,10 @@ def check(
 
 COUNT_QUESTION = re.compile(r"nechta|necha ta|necha marta|qancha|\bsoni|\bsonini")
 LIST_TOOLS = ("list_alerts", "list_incidents", "list_actions")
+MONTH_DAY = re.compile(
+    r"\b\d{1,2}-?(yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentabr|sentyabr|oktabr|noyabr|dekabr)",
+    re.IGNORECASE,
+)
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
@@ -146,7 +151,7 @@ def count_mismatch(
     allowed = count_values(block_texts)
     if allowed is None:
         return None
-    t = _UUID.sub(" ", answer)
+    t = MONTH_DAY.sub(" ", _UUID.sub(" ", answer))
     for h in sorted(hosts, key=len, reverse=True):
         t = t.replace(h, " ")
     asked = {_value(n) for n in numbers(TIME.sub(" ", question))}

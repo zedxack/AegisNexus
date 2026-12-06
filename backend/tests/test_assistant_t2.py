@@ -141,6 +141,7 @@ async def test_count_answer_must_match_a_header_total_or_group(engine: AsyncEngi
     (bad,) = flags("Jami 9 ta alert bo'lgan.")
     assert bad["value"] == 9.0 and 7.0 in bad["counts"]
     assert flags("Hech qanday alert yo'q.") == []  # no number: nothing to compare
+    assert flags("29-noyabr kuni 7 ta alert bo'lgan.") == []  # a date is no count
     orch.question = "web-01 ning holati qanday?"  # not a count question
     assert flags("Jami 9 ta alert bo'lgan.") == []
 
