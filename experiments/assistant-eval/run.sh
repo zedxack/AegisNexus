@@ -59,9 +59,9 @@ log "Telegram OFF for the evaluation (analyzer + responder with deploy/docker-co
 spec=""
 for role in viewer operator admin; do
   u="eval-${split}-${ts,,}-${role}"
+  users+=("$u")  # before `add`: a half-created user is disabled by the trap too
   openssl rand -hex 24 | "${uvb[@]}" python -m app.cli users add --username "$u" --role "$role" \
     --password-stdin >/dev/null
-  users+=("$u")
   spec+="${spec:+,}${role}=${u}"
 done
 log "temporary users: ${users[*]}"

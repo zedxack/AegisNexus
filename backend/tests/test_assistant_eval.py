@@ -2,14 +2,18 @@
 run: number extraction, argument matching, rubric parts, thresholds = README, truth SQL on the
 real test database."""
 
+import hashlib
 import json
 import re
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import evaluate as E
+from app.assistant.prompts import system_prompt
+from app.assistant.tools import assistant_engine, load_enums
 from app.core.config import get_settings
 from tests.assistant_helpers import seed
 
@@ -189,3 +193,41 @@ async def test_test_split_refuses_without_the_frozen_prompt(
 
 async def _frozen(self: E.Runner) -> dict[str, str]:
     return {"prompt_version": E.PROMPT_VERSION}
+
+
+async def test_freeze_pins_the_eval_inputs(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await seed(engine)
+    s = get_settings()
+    ro = assistant_engine(s)
+    async with ro.connect() as conn:
+        enums = await load_enums(conn)
+    await ro.dispose()
+    sha = hashlib.sha256(system_prompt(s, enums).encode()).hexdigest()[:16]
+    inputs = {k: E.sha256_file(p) for k, p in E.frozen_inputs().items()}
+    freeze = {"prompt_version": E.PROMPT_VERSION, "prompt_sha256": sha, "code_commit": "HEAD"}
+    monkeypatch.setattr(E, "FREEZE", tmp_path / "freeze.json")
+    (tmp_path / "freeze.json").write_text(
+        json.dumps(freeze | {"inputs": inputs | {"test_items": "x"}})
+    )
+    runner = E.Runner("test", tmp_path / "out", s, {})
+    with pytest.raises(SystemExit, match="test_items changed since the freeze"):
+        await runner.check_frozen()
+
+
+async def test_assistant_role_has_no_write_privilege_and_hash_pieces_are_secret_parts(
+    engine: AsyncEngine,
+) -> None:
+    await seed(engine)
+    async with engine.connect() as conn:
+        assert await E.role_write_privileges(conn, get_settings().assistant_db_user) == []
+        owner = str(await conn.scalar(text("SELECT current_user")))
+        assert await E.role_write_privileges(conn, owner) != []  # the app owner role is reported
+        pieces = await E.hash_prefixes(conn)
+    assert pieces and not any(p.startswith("$argon2") for p in pieces)
+
+
+def test_the_only_number_may_be_the_one_in_the_question() -> None:
+    assert E.main_number("Oxirgi 24 soatda 24 ta alert.", "Oxirgi 24 soatda nechta?", HOSTS) == 24
+    assert E.main_number("Oxirgi 24 soatda 3 ta alert.", "Oxirgi 24 soatda nechta?", HOSTS) == 3
