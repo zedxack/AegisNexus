@@ -661,3 +661,21 @@ webcheck / tuning / tuning-ml; kunlar 2026-11-29, 2026-12-05). Avtomatik kesishm
 bilan **0**. Birinchi yaratishda 1 kesishma chiqdi (jonli fakt `disk_root_latest` db-01 — v1 testdagi bilan bir xil (so'rov,
 parametr)); u boshqa jonli fakt bilan almashtirildi. Harness SQL yo'li orqali 54 tarixiy haqiqat ro'yxatga olingan qiymatga
 teng (0 farq); 10 similar bandining hammasida tegishli oldingi insident bor.
+
+### 9.4. Erta mustaqil ko'rib chiqish (reviewer subagent, dev2 o'lchovidan oldin)
+Kod freeze'dan keyin o'zgarmasligi sababli reviewer (faqat o'qiydi, sonnet) dev o'lchovlaridan **oldin** ishga tushirildi; 14
+topilma. Tuzatilganlari (`90e2410`, `8396101`, `5e51f78`, `2a1e5e0`, `3525ee3`):
+* **Yuqori — test v2 qisman ko'r emas:** qo'lda yozilgan hovuzlar (tool, refusal, injection, action_safety, jonli faktlar,
+  shablonlar) generator kodida, dev'dan oldin commit qilingan. Tuzatib bo'lmaydi (allaqachon push qilingan) — README v2 2-tuzatmasi
+  va shu bo'limda ochiq yozildi; natija talqinida cheklov sifatida hisobga olinadi.
+* Faktlar bosqichidagi DB xatosi endi kuzatuv (`db_error` qadami), ishdan chiqish emas; brif + taqiqlangan so'rov — status
+  `refused`, sabab va undan keyin faktlar (oldin faktlar radni yashirardi); brif doirasi — faqat bitta kun va ko'pi bilan
+  bitta host (oraliq, hafta, oy, bir nechta host/id → model yo'li); noma'lum host so'zi faqat nol bilan boshlanuvchi raqam,
+  ma'lum host prefiksi yoki keyin "server/host" bo'lsa (`http-502`, `tcp-80`, `cpu-95` endi rad etilmaydi).
+* Scorer v2: inkor faqat sanaladigan narsa bilan bir gapda 0; `12m05s` butun daqiqaga, gap o'nli nuqtada bo'linmaydi; harness
+  test2 ni faqat `items.jsonl` xeshi `generation.json` ga mos kelsa ishga tushiradi; generator W0 ni UTC kun sifatida oladi va
+  "birinchi insident hosti" faktini qo'shadi. Har biri test bilan; v1 qayta baholash yana bayt-ma-bayt bir xil.
+* Faqat yozildi (kod o'zgarmadi): v2 summary `must_state` faktlarini kod qo'yadi — v1 bilan "faqat model" sifatida
+  solishtirilmaydi; `count_mismatch` faqat ma'lumot uchun; `list_incidents` dagi `qoida` guruhi insidentlarni qoida bo'yicha
+  sanaydi (yig'indisi `qatorlar` dan katta bo'lishi mumkin); W1 kuni (2026-12-07) W1 dan keyin yangi qatorlar paydo bo'lsa,
+  o'sha host-kun bandlari baholashda `void` bo'ladi (oldindan qotirilgan qoida, §7).
