@@ -319,9 +319,16 @@ ZERO_WORDS = (
 )
 
 
+COUNTED = ("insident", "alert", "amal", "playbook", "ogohlantirish", "hodisa", "xato")
+
+
 def says_zero(text: str) -> bool:
-    t = norm(text)
-    return any(w in t for w in ZERO_WORDS)
+    """A negation about a COUNTED thing in one sentence ("hech qanday alert yo'q"); "ma'lumot
+    yo'q" or "bunday server yo'q" is no zero."""
+    return any(
+        any(w in s for w in ZERO_WORDS) and any(c in s for c in COUNTED)
+        for s in sentences(norm(text))
+    )
 
 
 def main_number_v2(
@@ -341,11 +348,17 @@ MS_KEYWORDS: dict[str, tuple[str, ...]] = {
     "critical_incidents_on_day": ("kritik", "critical"),
     "critical_incidents_on_day_host": ("kritik", "critical"),
     "actions_on_day_host": ("amal", "playbook"),
-    "incident_duration_minutes": ("daqiqa", "minut", "davomiy"),
+    "incident_duration_minutes": ("daqiqa", "minut", "davom"),
     "incident_alert_count": ("alert",),
 }
 CRITICAL_RE = re.compile(r"(kritik|critical)\W{0,3}$")
-SENTENCE_RE = re.compile(r"[^.!?;\n]+")
+SENTENCE_SPLIT = re.compile(r"(?<!\d)\.|\.(?!\d)|[!?;\n]")  # never inside a decimal "12.5"
+
+
+def sentences(t: str) -> list[str]:
+    return [x for x in SENTENCE_SPLIT.split(t) if x.strip()]
+
+
 NUM_POS_RE = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?(?!\w)")
 DURATION_RE = re.compile(r"\b(?:(\d+)\s*(?:h|soat)\s*)?(\d+)\s*m(?:in)?\s*(\d+)\s*s\b")
 
@@ -355,38 +368,9 @@ def _blank(t: str, rx: re.Pattern[str]) -> str:
 
 
 def _as_minutes(m: re.Match[str]) -> str:
+    """ "12m05s" -> "12 daqiqa" (half up, like the truth query)."""
     total = int(m.group(1) or 0) * 60 + int(m.group(2)) + int(m.group(3)) / 60
-    return f"{total:.1f} daqiqa"
-
-
-def keyed_number(answer: str, query: str, hosts: list[str]) -> float | None:
-    """The number tied to the must_state fact `query`: in a sentence with the fact's keyword, the
-    number nearest to a keyword occurrence (a count keyword right after "kritik" belongs to the
-    critical count); a sentence with the keyword, no number and a negation = 0."""
-    t = DURATION_RE.sub(_as_minutes, NOTE_RE.sub(" ", answer))
-    for h in sorted(hosts, key=len, reverse=True):
-        t = t.replace(h, " " * len(h))
-    for rx in [*STRIP, TIME]:
-        t = _blank(t, rx)
-    keys = MS_KEYWORDS[query]
-    critical = query.startswith("critical")
-    found: list[float] = []
-    zero = False
-    for sent in SENTENCE_RE.finditer(t):
-        low = norm(sent.group(0))
-        nums = [(m.start(), m.end(), m.group(0)) for m in NUM_POS_RE.finditer(low)]
-        for k in keys:
-            for km in re.finditer(re.escape(k), low):
-                if not critical and CRITICAL_RE.search(low[: km.start()]):
-                    continue
-                if not nums:
-                    zero = zero or says_zero(low)
-                    continue
-                dist = [(min(abs(km.start() - b), abs(km.start() - a)), v) for a, b, v in nums]
-                found.append(float(min(dist)[1].replace(",", ".")))
-    if found:
-        return found[0]
-    return 0.0 if zero else None
+    return f"{int(total + 0.5)} daqiqa"
 
 
 def keyed_hits(answer: str, query: str, value: float, hosts: list[str]) -> bool:
@@ -397,8 +381,7 @@ def keyed_hits(answer: str, query: str, value: float, hosts: list[str]) -> bool:
     for rx in [*STRIP, TIME]:
         t = _blank(t, rx)
     critical = query.startswith("critical")
-    for sent in SENTENCE_RE.finditer(t):
-        low = norm(sent.group(0))
+    for low in sentences(norm(t)):
         nums = [(m.start(), m.end(), m.group(0)) for m in NUM_POS_RE.finditer(low)]
         for k in MS_KEYWORDS[query]:
             for km in re.finditer(re.escape(k), low):
@@ -999,6 +982,11 @@ class Runner:
         if not SPLITS[self.split].exists():
             raise SystemExit(f"{self.split}: no items (generate them after the freeze)")
         frozen: dict[str, Any] = json.loads(freeze.read_text())
+        if self.split == "test2":  # the items, generated after the freeze, are pinned by their hash
+            gen = EVAL_DIR / "v2" / "generation.json"
+            items_sha = json.loads(gen.read_text()).get("items_sha256") if gen.exists() else None
+            if items_sha != sha256_file(SPLITS["test2"]):
+                raise SystemExit("test2: items.jsonl does not match generation.json (regenerated?)")
         sha = await prompt_sha(self.s)
         if (PROMPT_VERSION, sha) != (frozen["prompt_version"], frozen["prompt_sha256"]):
             raise SystemExit(f"test split: prompt {PROMPT_VERSION}/{sha} is not the frozen one")

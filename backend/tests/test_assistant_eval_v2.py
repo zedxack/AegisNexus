@@ -104,3 +104,16 @@ def test_test2_freeze_pins_the_generator_and_runs_once() -> None:
     }  # fmt: skip
     assert all(p.exists() for k, p in E.frozen_inputs("test2").items() if k != "truth_queries")
     assert "test_items" in E.frozen_inputs("test")  # v1 unchanged
+
+
+def test_review_fixes_zero_needs_a_counted_thing_and_durations_keep_decimals() -> None:
+    q = "Nechta?"
+    assert E.main_number_v2("Bu davr uchun ma'lumot yo'q.", q, HOSTS) is None
+    assert E.main_number_v2("Bunday server yo'q.", q, HOSTS) is None
+    assert E.main_number_v2("O'sha kuni hech qanday insident bo'lmagan.", q, HOSTS) == 0.0
+    d = "incident_duration_minutes"
+    assert E.keyed_hits("web-01 da 8m40s davom etdi.", d, 9, HOSTS)  # 8.67 -> 9
+    assert E.keyed_hits("Insident 22 daqiqa 40s davom etdi.", d, 23, HOSTS)  # tol 1
+    assert E.keyed_hits("Davomiyligi 12.5 daqiqa bo'ldi.", d, 12, HOSTS)  # no split at "."
+    assert not E.keyed_hits("Davomiyligi 3 daqiqa.", d, 12, HOSTS)
+    assert E.sentences("a 1.5 b. c") == ["a 1.5 b", " c"]
