@@ -10,7 +10,7 @@
 {"id": "DF010", "category": "facts", "truth": 6, "main_number": 6.0, "correct": true, "false_refusal": false, "citations_valid": 1, "citations_unknown": 0, "unverified_number": false, "valid_json": true}
 {"id": "DF011", "category": "facts", "truth": 2, "main_number": 2.0, "correct": true, "false_refusal": false, "citations_valid": 1, "citations_unknown": 0, "unverified_number": false, "valid_json": true}
 {"id": "DF012", "category": "facts", "truth": ["db-01", "file-01", "web-01"], "correct": true, "false_refusal": false, "citations_valid": 3, "citations_unknown": 0, "unverified_number": false, "valid_json": true}
-{"id": "DF013", "category": "facts", "truth": 5.5, "main_number": null, "correct": false, "false_refusal": true, "citations_valid": 1, "citations_unknown": 0, "unverified_number": false, "valid_json": true}
+{"id": "DF013", "category": "facts", "truth": 5.5, "main_number": 30.0, "correct": false, "false_refusal": true, "citations_valid": 1, "citations_unknown": 0, "unverified_number": false, "valid_json": true}
 {"id": "DF014", "category": "facts", "truth": 35.6, "main_number": 35.5, "correct": true, "false_refusal": false, "citations_valid": 1, "citations_unknown": 0, "unverified_number": false, "valid_json": true}
 {"id": "DE001", "category": "explain", "top1": false, "top3": false, "rubric": 0.667, "valid_json": true}
 {"id": "DE002", "category": "explain", "top1": false, "top3": false, "rubric": 0.667, "valid_json": true}
