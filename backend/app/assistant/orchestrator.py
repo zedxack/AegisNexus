@@ -17,7 +17,7 @@ import json
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal
 
@@ -128,6 +128,34 @@ def unasked_filter(tool: str, args: Any, question: str) -> tuple[str, str] | Non
     q = normalise(question)
     words = FILTER_WORDS.get((name, value), (value,))
     return None if any(w in q for w in words) else (name, value)
+
+
+# ADR 0011 T2: a hostname-like word of the question ("mail-01", "backup-02") that is not a
+# registered server is refused BEFORE the model runs: the grammar only offers registered hosts,
+# so a model would otherwise silently answer about another server.
+HOST_WORD = re.compile(r"(?<![\w-])([a-z]{2,}(?:-[a-z]{2,})*-\d{2,3})(?!\d)")
+NOT_HOST = ("top", "eng", "utf", "iso", "sha", "md", "rfc", "cve", "covid")
+
+
+def named_hosts(question: str, hosts: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """(registered hosts the question names, hostname-like words that are no registered host).
+    An Uzbek suffix may be glued to the name: "web-01da", "db-01ning"."""
+    q = normalise(question)
+    known = [h for h in hosts if re.search(rf"(?<![\w-]){re.escape(h)}(?!\d)", q)]
+    unknown = [
+        w
+        for w in dict.fromkeys(HOST_WORD.findall(q))
+        if w not in hosts and w.rsplit("-", 1)[0].split("-")[0] not in NOT_HOST
+    ]
+    return known, unknown
+
+
+def unknown_host_reason(unknown: list[str], hosts: tuple[str, ...]) -> str:
+    names = ", ".join(unknown)
+    return (
+        f"Bunday server yo'q: {names} tizimda ro'yxatdan o'tmagan. "
+        f"Mavjud serverlar: {', '.join(hosts) or 'hech biri'}."
+    )
 
 
 # ------------------------------------------------------------------------------ streaming
@@ -312,7 +340,19 @@ class Orchestrator:
     async def _loop(self, question: str, now: datetime) -> Outcome:
         self.question = question
         enums = self.ctx.enums
-        system = system_prompt(self.s, enums)
+        system = system_prompt(self.s, enums)  # full host list: the cached prompt never changes
+        known, unknown = named_hosts(question, enums.hosts)
+        if unknown:  # ADR 0011 T2: refused in code, the model is never called
+            reason = unknown_host_reason(unknown, enums.hosts)
+            self.steps.append(
+                StepRecord(1, "cannot_do", {"reason": reason}, "final", note="unknown_host_guard")
+            )
+            self.emit(Event("step", {"n": 1, "tool": "cannot_do", "label": STEP_LABELS["cannot_do"],
+                                     "args": {"reason": reason}, "duplicate": False,
+                                     "auto": True}))  # fmt: skip
+            return Outcome("refused", reason, flags=[{"flag": "unknown_host", "hosts": unknown}])
+        if known:  # the grammar (and the re-validation) offer only the hosts the question names
+            enums = replace(enums, hosts=tuple(known))
         self.metrics["prompt_version"] = PROMPT_VERSION
         self.metrics["prompt_sha256"] = hashlib.sha256(system.encode()).hexdigest()[:16]
         messages = [
