@@ -1449,5 +1449,9 @@ if __name__ == "__main__":
         dev_main()
     elif sys.argv[1:] == ["test"]:
         main()  # rebuilds the TEST split: never after it was frozen (README s.7)
+    elif sys.argv[1:] in (["v2"], ["dev2"]):  # Stage 11a-4: docs/assistant/eval/v2/README.md
+        import build_eval_v2
+
+        build_eval_v2.v2_main() if sys.argv[1] == "v2" else build_eval_v2.dev2_main()
     else:
-        sys.exit("usage: build_eval.py test|amend|dev")
+        sys.exit("usage: build_eval.py test|amend|dev|dev2|v2")
