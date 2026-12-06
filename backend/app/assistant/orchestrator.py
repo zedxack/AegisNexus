@@ -613,6 +613,15 @@ class Orchestrator:
                 out.flags.append({"flag": "hypothesis_without_evidence", "causes": dropped})
             if not kept:
                 out.insufficient_data = True
+        ranked = [(b, ids) for b, ids in self.ctx.ranked.items() if ids]
+        if not checked.rejected and ranked:  # T2: the similar incidents in ranking order, by code
+            block_id, ids = ranked[-1]
+            listed = "; ".join(f"{n}) {x}" for n, x in enumerate(ids, 1))
+            out.answer = (
+                f"O'xshash insidentlar (tizim reytingi, eng yaqini birinchi): {listed}.\n"
+                f"{out.answer}"
+            )
+            out.citations = list(dict.fromkeys([block_id, *out.citations]))
         if not checked.rejected and self.skeleton:  # T2: computed facts first, then the comment
             block_id, facts_text = self.skeleton
             out.answer = f"{facts_text}\nIzoh: {out.answer}"

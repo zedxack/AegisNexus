@@ -373,6 +373,9 @@ class ToolContext:
     # Evaluation harness only (docs/assistant/eval README s.6: the injection fixture is overlaid
     # on the first tool result); None in the product.
     observe: Callable[[str, Block], Awaitable[Block]] | None = None
+    # ADR 0011 T2: block id -> the incidents find_similar_incidents returned, in ranking order
+    # (the orchestrator writes them into the answer; the model cannot drop or reorder them)
+    ranked: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -987,7 +990,7 @@ async def find_similar_incidents(ctx: ToolContext, a: FindSimilarIncidents) -> T
         [*INCIDENT_COLS, "oxshashlik"],
         [_incident_values(r, y, f"{by_id[r.id].cosine:.2f}") for r in rs],
     )
-    return await _emit(
+    res = await _emit(
         ctx,
         "find_similar_incidents",
         {"incident_id": ref("i", iid), "k": a.k},
@@ -996,6 +999,13 @@ async def find_similar_incidents(ctx: ToolContext, a: FindSimilarIncidents) -> T
         times,
         common,
     )
+    if res.block is not None:
+        ctx.ranked[res.block.block_id] = [
+            f"{ref('i', r.id)} ({r.hostname}, {','.join(sorted(r.rules)) or '-'}, "
+            f"o'xshashlik {by_id[r.id].cosine:.2f})"
+            for r in rs[: res.block.rows_shown]
+        ]
+    return res
 
 
 async def propose_action(ctx: ToolContext, a: ProposeAction) -> ToolResult:

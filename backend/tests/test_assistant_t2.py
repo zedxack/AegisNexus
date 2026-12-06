@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import evaluate as E
-from app.assistant import facts
+from app.assistant import facts, retrieval
 from app.assistant import tools as T
 from app.assistant.llm import LlmClient
 from app.assistant.orchestrator import Event, Orchestrator, named_hosts
@@ -246,3 +246,44 @@ async def test_brief_facts_stand_when_the_model_is_unavailable(engine: AsyncEngi
     assert [f["flag"] for f in out.flags] == ["llm_unavailable", "facts_only"]
     assert [s.tool for s in out.steps] == ["brief_facts"] and out.citations == ["d1"]
     assert events[0].data["label"] == "faktlar hisoblanyapti"
+
+
+# --------------------------------------------------------------------- T2e: similar ranking
+
+
+async def test_similar_incidents_are_listed_by_code_in_ranking_order(engine: AsyncEngine) -> None:
+    s = await seed(engine)  # web-01 incident (query) and db-01 incident
+    async with engine.begin() as conn:
+        old = await conn.scalar(
+            text("INSERT INTO incidents (server_id, title, severity, status, detected_at) "
+                 "VALUES (:s, 'old cpu', 'warning', 'resolved', :a) RETURNING id"),
+            {"s": s.web, "a": NOW - timedelta(days=2)},
+        )  # fmt: skip
+        docs = {d.id: d for d in await retrieval.incident_docs(conn)}
+        vecs = {s.incident_web: [1.0, 0.0], old: [0.9, 0.1], s.incident_db: [0.0, 1.0]}
+        for iid, vec in vecs.items():
+            await conn.execute(
+                text("INSERT INTO incident_embeddings (incident_id, model, dim, vec, text_sha256) "
+                     "VALUES (:i, :m, 2, :v, :h)"),
+                {"i": iid, "m": retrieval.EMBED_MODEL, "v": vec, "h": docs[iid].sha256},
+            )  # fmt: skip
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=4000)
+        args = T.validate_args("find_similar_incidents", {"incident_id": str(s.incident_web),
+                                                           "k": 3}, ctx.enums)  # fmt: skip
+        res = await T.run_tool(ctx, "find_similar_incidents", args)
+        assert res.block is not None
+        orch = _orch(ctx)
+        orch.question = f"{T.ref('i', s.incident_web)} ga o'xshash insidentlar bormi?"
+        # dev failure mode (thesis 11 s.9): the model summarises without naming the ids
+        out = orch._final("answer", {"answer": "2 ta o'xshash insident topildi.",
+                                     "citations": [], "insufficient_data": False})  # fmt: skip
+    first, rest = out.answer.split("\n", 1)
+    assert first.startswith("O'xshash insidentlar (tizim reytingi, eng yaqini birinchi): 1) "
+                            f"{T.ref('i', old)} (web-01")  # fmt: skip
+    assert f"2) {T.ref('i', s.incident_db)} (db-01" in first and rest == (
+        "2 ta o'xshash insident topildi."
+    )
+    resolve = {T.ref("i", x): str(x) for x in vecs}
+    assert E.mentioned_incidents(out.answer, resolve) == [str(old), str(s.incident_db)]
+    assert out.citations == [res.block.block_id]
