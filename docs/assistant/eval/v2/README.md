@@ -100,3 +100,12 @@ postmortem faktlar skeleti kodda, similar uchdan-uchga xatosining sababi dev'da 
 
 ## O'zgarishlar
 * 2026-12-06 — birinchi versiya.
+* 2026-12-06, 1-tuzatma (oyna ma'lumoti hali ishlatilmagan, generator yozilmagan): `assistant-v2` birinchi ishga
+  tushirishi (`REPEAT=12`, 04:59 UTC) haqiqiy sur'at 5–7 daqiqa/ssenariy ekani (plan izohidagi 9 daqiqa taxmini emas)
+  ko'rinishi bilan 05:13 UTC da to'xtatildi (`interrupted`, 3 ta in'ektsiya): `REPEAT=12` 2026-12-06 ichida tugab,
+  host-kun brifi uchun 5 ta emas, 3 ta host-kun qolardi. 05:16 UTC dan `REPEAT=18` bilan qayta ishga tushirildi
+  (taxminan 2026-12-07 03:00–06:00 UTC da tugaydi). §2 o'zgarmaydi: W1 = birinchi **tugagan** ishga tushirishning
+  `finished_at`; to'xtatilgan ishga tushirishning 3 in'ektsiyasi vaqt bo'yicha oynada qoladi va §2 qoidalari bilan
+  ishlatiladi. Zaxira qoida (oldindan): to'liq toza host-kunlar 5 tadan kam bo'lsa, qolgani oynada to'liq bo'lgan butun
+  UTC kun brifi bilan to'ldiriladi (`must_state`: kun bo'yicha insidentlar, kritik insidentlar, eng ko'p insidentli host);
+  shunda ham yetmasa — kamroq band, sababi bilan yoziladi (chegaralar foizda, pasaytirilmaydi).
