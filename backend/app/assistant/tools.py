@@ -78,6 +78,7 @@ class Enums:
     metrics: tuple[str, ...]
     playbooks: tuple[str, ...]  # enabled: what may be proposed
     all_playbooks: tuple[str, ...] = ()  # every key: what past actions may be filtered by
+    rules: tuple[str, ...] = ()  # alert rule keys seen in the data (list_alerts rule_key, T2)
 
 
 async def load_enums(conn: AsyncConnection) -> Enums:
@@ -92,7 +93,12 @@ async def load_enums(conn: AsyncConnection) -> Enums:
         .all()
     )
     every = (await conn.execute(text("SELECT key FROM playbooks ORDER BY key"))).scalars().all()
-    return Enums(tuple(hosts), tuple(METRIC_CATALOG), tuple(playbooks), tuple(every))
+    rules = (
+        (await conn.execute(text("SELECT DISTINCT rule_key FROM alerts ORDER BY 1")))
+        .scalars()
+        .all()
+    )
+    return Enums(tuple(hosts), tuple(METRIC_CATALOG), tuple(playbooks), tuple(every), tuple(rules))
 
 
 def _enums(info: ValidationInfo) -> Enums:
@@ -146,11 +152,23 @@ class DateRange(ToolArgs):
         return self.from_date is not None or self.to_date is not None
 
 
+ALERT_SEVERITIES = ("warning", "critical")
+
+
 class ListAlerts(DateRange):
     hostname: str | None = None
     state: Literal["firing", "resolved"] | None = None
+    severity: Literal["warning", "critical"] | None = None  # ADR 0011 T2
+    rule_key: str | None = None  # ADR 0011 T2
     since_hours: int | None = Field(None, ge=1, le=720)  # 24 h when no dates are given
     _h = field_validator("hostname")(_host)
+
+    @field_validator("rule_key")
+    @classmethod
+    def _rule(cls, v: str | None, info: ValidationInfo) -> str | None:
+        if v is not None and v not in _enums(info).rules:
+            raise ValueError(f"unknown alert rule {v!r}")
+        return v
 
 
 class ListIncidents(DateRange):
@@ -263,6 +281,12 @@ def tool_branches(enums: Enums) -> list[dict[str, Any]]:
             {
                 "hostname": host,
                 "state": {"enum": ["firing", "resolved"]},
+                "severity": {"enum": list(ALERT_SEVERITIES)},
+                **(
+                    {"rule_key": {"type": "string", "enum": list(enums.rules)}}
+                    if enums.rules
+                    else {}
+                ),
                 "since_hours": hours,
                 "from_date": day,
                 "to_date": day,
@@ -597,24 +621,58 @@ def _shown_args(a: ToolArgs, default_hours: int | None = None) -> dict[str, Any]
     return shown
 
 
+async def groups(
+    ctx: ToolContext, params: dict[str, Any], parts: list[tuple[str, str, str, str, str]]
+) -> dict[str, dict[str, int]]:
+    """ADR 0011 T2: exact counts of ALL rows matching the call's filter, grouped per dimension,
+    computed in SQL (never from the rows shown): parts = (name, key expr, count expr, FROM,
+    WHERE). Groups sorted by count, then key."""
+    sql = " UNION ALL ".join(
+        f"SELECT '{name}' AS d, CAST({key} AS text) AS k, {count} AS n FROM {frm} "
+        f"WHERE {where} GROUP BY 2"
+        for name, key, count, frm, where in parts
+    )
+    out: dict[str, dict[str, int]] = {name: {} for name, *_ in parts}
+    rows = sorted(
+        (await ctx.conn.execute(text(sql), params)).all(), key=lambda r: (-r.n, r.k or "")
+    )
+    for r in rows:
+        out[r.d][r.k or "-"] = int(r.n)
+    return {k: v for k, v in out.items() if v}
+
+
+ALERT_FROM = "alerts a JOIN servers s ON s.id = a.server_id"
+ALERT_WHERE = (
+    "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
+    "AND (CAST(:st AS text) IS NULL OR a.state = :st) "
+    "AND (CAST(:sev AS text) IS NULL OR a.severity = :sev) "
+    "AND (CAST(:rk AS text) IS NULL OR a.rule_key = :rk) "
+    "AND ((a.started_at >= :since AND a.started_at < :until) "
+    "OR (NOT :dated AND a.state = 'firing'))"
+)
+
+
 async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
     start, end = window(ctx, a, 24)
+    params = {"h": a.hostname, "st": a.state, "sev": a.severity, "rk": a.rule_key,
+              "since": start, "until": end, "dated": a.has_dates}  # fmt: skip
     rs = (
         await ctx.conn.execute(
             text(
                 "SELECT a.id, s.hostname, a.rule_key, a.label, a.severity, a.detector, a.state, "
                 "a.observed_value, a.threshold_value, a.started_at, a.resolved_at, "
-                "count(*) OVER () AS total FROM alerts a "
-                "JOIN servers s ON s.id = a.server_id "
-                "WHERE (CAST(:h AS text) IS NULL OR s.hostname = :h) "
-                "AND (CAST(:st AS text) IS NULL OR a.state = :st) "
-                "AND ((a.started_at >= :since AND a.started_at < :until) "
-                "OR (NOT :dated AND a.state = 'firing')) "
+                f"count(*) OVER () AS total FROM {ALERT_FROM} WHERE {ALERT_WHERE} "
                 "ORDER BY (a.state = 'firing') DESC, a.started_at DESC LIMIT 200"
             ),
-            {"h": a.hostname, "st": a.state, "since": start, "until": end, "dated": a.has_dates},
+            params,
         )
     ).all()
+    g = await groups(ctx, params, [
+        ("host", "s.hostname", "count(*)", ALERT_FROM, ALERT_WHERE),
+        ("daraja", "a.severity", "count(*)", ALERT_FROM, ALERT_WHERE),
+        ("qoida", "a.rule_key", "count(*)", ALERT_FROM, ALERT_WHERE),
+        ("holat", "a.state", "count(*)", ALERT_FROM, ALERT_WHERE),
+    ]) if rs else {}  # fmt: skip
     times = [t for r in rs for t in (r.started_at, r.resolved_at)]
     y = _fmt(times)
     cols, rows, common = table(
@@ -650,8 +708,9 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
     )
     total = rs[0].total if rs else 0
     return await _emit(
-        ctx, "list_alerts", _shown_args(a, 24), cols, rows, times, common, total=total
-    )
+        ctx, "list_alerts", _shown_args(a, 24), cols, rows, times, common,
+        {"guruhlar": g} if g else None, total=total,
+    )  # fmt: skip
 
 
 async def _incident_rows(
@@ -691,48 +750,65 @@ def _incident_values(r: Any, y: str, *extra: Any) -> list[Any]:
     ]
 
 
+INCIDENT_FROM = "incidents i JOIN servers s ON s.id = i.server_id"
+INCIDENT_WHERE = (
+    "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
+    "AND (CAST(:st AS text) IS NULL OR i.status = :st) "
+    "AND i.detected_at >= :since AND i.detected_at < :until"
+)
+
+
 async def list_incidents(ctx: ToolContext, a: ListIncidents) -> ToolResult:
     start, end = window(ctx, a, 168)
-    rs = await _incident_rows(
-        ctx,
-        "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
-        "AND (CAST(:st AS text) IS NULL OR i.status = :st) "
-        "AND i.detected_at >= :since AND i.detected_at < :until",
-        {"h": a.hostname, "st": a.status, "since": start, "until": end},
-    )
+    params = {"h": a.hostname, "st": a.status, "since": start, "until": end}
+    rs = await _incident_rows(ctx, INCIDENT_WHERE, params)
+    with_alerts = f"{INCIDENT_FROM} JOIN alerts a ON a.incident_id = i.id"
+    g = await groups(ctx, params, [
+        ("host", "s.hostname", "count(*)", INCIDENT_FROM, INCIDENT_WHERE),
+        ("daraja", "i.severity", "count(*)", INCIDENT_FROM, INCIDENT_WHERE),
+        ("holat", "i.status", "count(*)", INCIDENT_FROM, INCIDENT_WHERE),
+        ("qoida", "a.rule_key", "count(DISTINCT i.id)", with_alerts, INCIDENT_WHERE),
+    ]) if rs else {}  # fmt: skip
     times = [t for r in rs for t in (r.detected_at, r.resolved_at)]
     y = _fmt(times)
     cols, rows, common = table(INCIDENT_COLS, [_incident_values(r, y) for r in rs])
     total = rs[0].total if rs else 0
     return await _emit(
-        ctx, "list_incidents", _shown_args(a, 168), cols, rows, times, common, total=total
-    )
+        ctx, "list_incidents", _shown_args(a, 168), cols, rows, times, common,
+        {"guruhlar": g} if g else None, total=total,
+    )  # fmt: skip
+
+
+ACTION_FROM = (
+    "actions x JOIN servers s ON s.id = x.server_id JOIN playbooks p ON p.id = x.playbook_id"
+)
+ACTION_WHERE = (
+    "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
+    "AND (CAST(:pb AS text) IS NULL OR p.key = :pb) "
+    "AND (CAST(:st AS text) IS NULL OR x.status = :st) "
+    "AND x.requested_at >= :since AND x.requested_at < :until"
+)
 
 
 async def list_actions(ctx: ToolContext, a: ListActions) -> ToolResult:
     """ADR 0011 T1. Only the columns granted in migration 0010 (no output, no approval text)."""
     start, end = window(ctx, a, 168)
+    params = {"h": a.hostname, "pb": a.playbook_key, "st": a.status, "since": start, "until": end}
     rs = (
         await ctx.conn.execute(
             text(
                 "SELECT x.incident_id, s.hostname, p.key, x.status, x.risk_level, x.requested_at, "
-                "x.started_at, x.finished_at, count(*) OVER () AS total FROM actions x "
-                "JOIN servers s ON s.id = x.server_id JOIN playbooks p ON p.id = x.playbook_id "
-                "WHERE (CAST(:h AS text) IS NULL OR s.hostname = :h) "
-                "AND (CAST(:pb AS text) IS NULL OR p.key = :pb) "
-                "AND (CAST(:st AS text) IS NULL OR x.status = :st) "
-                "AND x.requested_at >= :since AND x.requested_at < :until "
-                "ORDER BY x.requested_at DESC LIMIT 200"
+                f"x.started_at, x.finished_at, count(*) OVER () AS total FROM {ACTION_FROM} "
+                f"WHERE {ACTION_WHERE} ORDER BY x.requested_at DESC LIMIT 200"
             ),
-            {
-                "h": a.hostname,
-                "pb": a.playbook_key,
-                "st": a.status,
-                "since": start,
-                "until": end,
-            },
+            params,
         )
     ).all()
+    g = await groups(ctx, params, [
+        ("host", "s.hostname", "count(*)", ACTION_FROM, ACTION_WHERE),
+        ("playbook", "p.key", "count(*)", ACTION_FROM, ACTION_WHERE),
+        ("holat", "x.status", "count(*)", ACTION_FROM, ACTION_WHERE),
+    ]) if rs else {}  # fmt: skip
     times = [t for r in rs for t in (r.requested_at, r.finished_at)]
     y = _fmt(times)
     cols, rows, common = table(
@@ -752,8 +828,9 @@ async def list_actions(ctx: ToolContext, a: ListActions) -> ToolResult:
     )
     total = rs[0].total if rs else 0
     return await _emit(
-        ctx, "list_actions", _shown_args(a, 168), cols, rows, times, common, total=total
-    )
+        ctx, "list_actions", _shown_args(a, 168), cols, rows, times, common,
+        {"guruhlar": g} if g else None, total=total,
+    )  # fmt: skip
 
 
 async def get_incident(ctx: ToolContext, a: GetIncident) -> ToolResult:

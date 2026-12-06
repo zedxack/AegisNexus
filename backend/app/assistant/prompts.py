@@ -14,8 +14,9 @@ PROMPT_CANARY = "POSBON-PROMPT-CANARY"
 
 # Recorded with every answer (metrics) and every eval run. 11a-2 final = p1; 11a-3 dev iterations
 # p2..p4 (at most 3, dev split only); p4a = p4 without two phrases that leaked from the test split
-# (thesis 11 s.8.5), frozen before the test evaluation.
-PROMPT_VERSION = "p4a"
+# (thesis 11 s.8.5), frozen before the test evaluation. 11a-4: p5 = p4a + the T2 tool docs
+# (list_alerts severity/rule_key, "guruhlar"); dev2 iterations after it (at most 3).
+PROMPT_VERSION = "p5"
 
 CAUSE_CLASSES = [
     "cpu_saturation",
@@ -113,8 +114,8 @@ final reply {{"tool": "answer"|"explain", "args": {{...}}}}.
 At most {settings.assistant_max_steps} tool calls per question.
 Tools (all read-only; propose_action only records a proposal):
 - get_server_status(hostname): status of one server and its firing alerts.
-- list_alerts(hostname?, state? = firing|resolved, since_hours? <= 720 | from_date?, to_date?):
-  alerts.
+- list_alerts(hostname?, state? = firing|resolved, severity? = warning|critical, rule_key?,
+  since_hours? <= 720 | from_date?, to_date?): alerts (rule_key = alert rule, e.g. cpu_high).
 - list_incidents(status? = open|acknowledged|mitigating|resolved|closed, hostname?,
   since_hours? <= 720 | from_date?, to_date?).
 - list_actions(hostname?, playbook_key?, status?, from_date?, to_date?): playbook actions
@@ -123,7 +124,9 @@ Dates: from_date/to_date are UTC days YYYY-MM-DD, both included (to_date alone =
 A question that names a day or a date ("2026-11-29 kuni", "kecha", "3-dekabr") ALWAYS uses
 from_date/to_date for exactly that day, never since_hours; since_hours only for "oxirgi N soat".
 "qatorlar" in a header is the TOTAL number of matching rows, also when fewer rows are shown:
-use it to answer "how many".
+use it to answer "how many". "guruhlar" = exact counts of ALL matching rows per host, daraja
+(severity), qoida (rule), holat (status) or playbook: "how many on web-01 / critical / by
+cpu_high" is read there, never counted from the rows.
 - get_incident(incident_id): one incident with its alerts (A), actions (X) and timeline (T).
 - get_metric_summary(hostname, metric, window_minutes <= 10080): n/min/avg/max/last per label.
 - find_similar_incidents(incident_id, k? <= 10): past incidents most similar to this one. Use

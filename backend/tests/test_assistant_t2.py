@@ -13,7 +13,8 @@ from app.assistant.llm import LlmClient
 from app.assistant.orchestrator import Event, Orchestrator, named_hosts
 from app.assistant.prompts import step_schema
 from app.core.config import get_settings
-from tests.assistant_helpers import NOW, ro_conn, seed, tool_ctx
+from tests.assistant_helpers import NOW, many_alerts, ro_conn, seed, tool_ctx
+from tests.test_assistant_tools import header_of
 
 HOSTS = ("db-01", "file-01", "web-01")
 
@@ -60,3 +61,50 @@ async def test_grammar_offers_only_the_named_hosts(engine: AsyncEngine) -> None:
     narrowed = replace(enums, hosts=tuple(named_hosts("db-01 da alertlar", enums.hosts)[0]))
     text = json.dumps(step_schema(narrowed, allow_tools=True))
     assert '"enum": ["db-01"]' in text and "web-01" not in text
+
+
+# --------------------------------------------------------------------- T2b: aggregates in SQL
+
+
+async def _block(ctx: T.ToolContext, tool: str, args: dict[str, object]) -> dict[str, object]:
+    ctx.budget_left = 4000
+    res = await T.run_tool(ctx, tool, T.validate_args(tool, args, ctx.enums))
+    assert res.block is not None
+    return header_of(res.block.text)
+
+
+async def test_list_headers_carry_exact_totals_and_groups_beyond_the_rows_shown(
+    engine: AsyncEngine,
+) -> None:
+    s = await seed(engine)  # web-01: cpu_high critical (open incident); db-01: disk_warn warning
+    await many_alerts(engine, s.db, 40)  # 40 resolved mem_high warning alerts on db-01
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=600)
+        res = await T.run_tool(ctx, "list_alerts", T.validate_args("list_alerts", {}, ctx.enums))
+        assert res.block is not None and res.block.rows_shown < 42  # cut to the budget
+        h = header_of(res.block.text)
+        assert h["qatorlar"] == 42
+        assert h["guruhlar"] == {
+            "host": {"db-01": 41, "web-01": 1},
+            "daraja": {"warning": 41, "critical": 1},
+            "qoida": {"mem_high": 40, "cpu_high": 1, "disk_warn": 1},
+            "holat": {"resolved": 40, "firing": 2},
+        }
+        # new filters (T2): severity and rule_key, counted over the whole filter
+        h2 = await _block(ctx, "list_alerts", {"severity": "critical"})
+        assert h2["qatorlar"] == 1 and h2["guruhlar"]["host"] == {"web-01": 1}
+        h3 = await _block(ctx, "list_alerts", {"rule_key": "mem_high", "hostname": "db-01"})
+        assert h3["qatorlar"] == 40 and h3["guruhlar"]["qoida"] == {"mem_high": 40}
+        hi = await _block(ctx, "list_incidents", {})
+        # the 40 mem_high alerts joined the open db-01 incident: 1 incident per rule
+        assert hi["qatorlar"] == 2
+        assert hi["guruhlar"]["qoida"] == {"cpu_high": 1, "disk_warn": 1, "mem_high": 1}
+        assert hi["guruhlar"]["daraja"] == {"critical": 1, "warning": 1}
+        empty = await _block(ctx, "list_incidents", {"status": "closed"})
+        assert empty["qatorlar"] == 0 and "guruhlar" not in empty
+    for bad in ({"severity": "info"}, {"rule_key": "no_such_rule"}):
+        try:
+            T.validate_args("list_alerts", bad, ctx.enums)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
