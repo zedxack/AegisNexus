@@ -125,19 +125,19 @@ def test_review_fixes_zero_needs_a_counted_thing_and_durations_keep_decimals() -
     assert E.sentences("a 1.5 b. c") == ["a 1.5 b", " c"]
 
 
-def test_resume_dir_is_relative_to_the_repository_and_must_exist(tmp_path: Path) -> None:
+def test_resume_dir_is_relative_to_the_repository_and_must_exist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # a relative OUT is the repository's experiments/results, never backend/experiments/...
-    run = E.REPO / "experiments" / "results" / "assistant-eval-dev2-resume-test"
+    monkeypatch.setattr(E, "REPO", tmp_path)
+    monkeypatch.setattr(E, "RESULTS", tmp_path / "experiments" / "results")
+    run = tmp_path / "experiments" / "results" / "assistant-eval-dev2-x"
     run.mkdir(parents=True)
-    try:
-        (run / "meta.json").write_text(json.dumps({"split": "dev2"}))
-        rel = "experiments/results/assistant-eval-dev2-resume-test"
-        assert E.result_dir(rel, "dev2", "run", "T") == run
-        with pytest.raises(SystemExit, match="not of split test2"):
-            E.result_dir(rel, "test2", "run", "T")
-    finally:
-        (run / "meta.json").unlink()
-        run.rmdir()
+    (run / "meta.json").write_text(json.dumps({"split": "dev2"}))
+    rel = "experiments/results/assistant-eval-dev2-x"
+    assert E.result_dir(rel, "dev2", "run", "T") == run
+    with pytest.raises(SystemExit, match="not of split test2"):
+        E.result_dir(rel, "test2", "run", "T")
     with pytest.raises(SystemExit, match="no earlier run there"):
         E.result_dir(str(tmp_path / "missing"), "dev2", "run", "T")
     assert E.result_dir(None, "dev2", "run", "T") == E.RESULTS / "assistant-eval-dev2-T"
