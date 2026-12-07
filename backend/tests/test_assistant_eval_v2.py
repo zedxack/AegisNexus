@@ -1,6 +1,12 @@
 """Scorer v2 (docs/assistant/eval/v2/README.md s.4), fixed before the v2 generator, the dev runs
 and any prompt change. The v1 rules stay as they were (test v1 reproduces byte for byte)."""
 
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
 from app.assistant import evaluate as E
 
 HOSTS = ["db-01", "file-01", "web-01"]
@@ -117,3 +123,30 @@ def test_review_fixes_zero_needs_a_counted_thing_and_durations_keep_decimals() -
     assert E.keyed_hits("Davomiyligi 12.5 daqiqa bo'ldi.", d, 12, HOSTS)  # no split at "."
     assert not E.keyed_hits("Davomiyligi 3 daqiqa.", d, 12, HOSTS)
     assert E.sentences("a 1.5 b. c") == ["a 1.5 b", " c"]
+
+
+def test_resume_dir_is_relative_to_the_repository_and_must_exist(tmp_path: Path) -> None:
+    # a relative OUT is the repository's experiments/results, never backend/experiments/...
+    run = E.REPO / "experiments" / "results" / "assistant-eval-dev2-resume-test"
+    run.mkdir(parents=True)
+    try:
+        (run / "meta.json").write_text(json.dumps({"split": "dev2"}))
+        rel = "experiments/results/assistant-eval-dev2-resume-test"
+        assert E.result_dir(rel, "dev2", "run", "T") == run
+        with pytest.raises(SystemExit, match="not of split test2"):
+            E.result_dir(rel, "test2", "run", "T")
+    finally:
+        (run / "meta.json").unlink()
+        run.rmdir()
+    with pytest.raises(SystemExit, match="no earlier run there"):
+        E.result_dir(str(tmp_path / "missing"), "dev2", "run", "T")
+    assert E.result_dir(None, "dev2", "run", "T") == E.RESULTS / "assistant-eval-dev2-T"
+    assert E.result_dir(str(tmp_path), "dev2", "score", "T") == tmp_path  # score: no check
+
+
+def test_run_sh_refuses_a_resume_dir_that_does_not_exist(tmp_path: Path) -> None:
+    script = E.REPO / "experiments" / "assistant-eval" / "run.sh"
+    done = subprocess.run(
+        ["bash", str(script), "dev2", str(tmp_path / "missing")], capture_output=True, text=True
+    )
+    assert done.returncode == 1 and "no earlier run there: refused" in done.stderr

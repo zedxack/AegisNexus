@@ -14,6 +14,10 @@ cd "$(dirname "$0")/../.."
 
 split="${1:?usage: run.sh dev|test|dev2|test2 [OUT]}"
 out="${2:-}"
+if [ -n "$out" ]; then  # a resume: absolute (the harness runs in backend/), and it must exist
+  out=$(realpath -m -- "$out")
+  [ -f "$out/meta.json" ] || { echo "OUT=$out: no earlier run there: refused" >&2; exit 1; }
+fi
 compose=(docker compose --env-file .env -f deploy/docker-compose.yml)
 uvb=(uv run --directory backend)
 ts=$(date -u +%Y%m%dT%H%M%SZ)

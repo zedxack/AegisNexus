@@ -60,6 +60,7 @@ import random
 import re
 import statistics
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -1319,6 +1320,22 @@ async def freeze(split: str, note: str) -> Path:
     return path
 
 
+def result_dir(arg: str | None, split: str, action: str, ts: str) -> Path:
+    """--out: a relative path is relative to the REPOSITORY (the harness runs inside backend/: a
+    resume with "experiments/results/..." silently started a new run in backend/experiments).
+    `run --out DIR` is a resume: DIR must be an earlier run of the same split."""
+    if not arg:
+        return RESULTS / f"assistant-eval-{split}-{ts}"
+    out = Path(arg) if Path(arg).is_absolute() else REPO / arg
+    if action == "run":
+        meta = out / "meta.json"
+        if not meta.exists():
+            raise SystemExit(f"--out {arg}: no earlier run there (resume needs its meta.json)")
+        if json.loads(meta.read_text()).get("split") != split:
+            raise SystemExit(f"--out {arg}: that run is not of split {split}")
+    return out
+
+
 def main_eval(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.assistant eval")
     ap.add_argument("action", choices=["run", "score", "human", "freeze"])
@@ -1333,7 +1350,11 @@ def main_eval(argv: list[str] | None = None) -> int:
     ap.add_argument("--note", default="", help="freeze: why/what is frozen")
     a = ap.parse_args(argv)
     ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out = Path(a.out) if a.out else RESULTS / f"assistant-eval-{a.split}-{ts}"
+    try:
+        out = result_dir(a.out, a.split, a.action, ts)
+    except SystemExit as e:
+        print(e, file=sys.stderr)
+        return 2
 
     async def go() -> int:
         try:
