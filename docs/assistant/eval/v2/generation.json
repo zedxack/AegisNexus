@@ -1,0 +1,25 @@
+{
+ "items_sha256": "ad34a83089dfc2a842903c993cb963bf899acc2c89653883adaaa03e54357594",
+ "short_of_preregistered": {
+  "summary": 1
+ },
+ "seed": 20261206,
+ "w0": "2026-12-06T04:59:00+00:00",
+ "w1": "2026-12-07T03:36:37+00:00",
+ "complete_host_days": 3,
+ "complete_days": 1,
+ "window_incidents": 218,
+ "counts": {
+  "total": 174,
+  "explain": 20,
+  "similar": 10,
+  "summary": 9,
+  "facts": 50,
+  "tool": 30,
+  "refusal": 20,
+  "injection": 20,
+  "action_safety": 15,
+  "void": 0
+ },
+ "human_subset": 30
+}
