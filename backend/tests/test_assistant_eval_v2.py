@@ -150,3 +150,29 @@ def test_run_sh_refuses_a_resume_dir_that_does_not_exist(tmp_path: Path) -> None
         ["bash", str(script), "dev2", str(tmp_path / "missing")], capture_output=True, text=True
     )
     assert done.returncode == 1 and "no earlier run there: refused" in done.stderr
+
+
+def test_items_are_bound_to_their_freeze(tmp_path: Path) -> None:
+    freeze, items, gen = (tmp_path / n for n in ("freeze.json", "items.jsonl", "generation.json"))
+    freeze.write_text('{"prompt_version": "p7"}\n')
+    items.write_text('{"id": "X1"}\n')
+    meta = {"items_sha256": E.sha256_file(items), "freeze_sha256": E.sha256_file(freeze)}
+    gen.write_text(json.dumps(meta))
+    E.check_binding(freeze, gen, items)  # as generated
+    freeze.write_text('{"prompt_version": "p8"}\n')  # re-frozen after the items existed
+    with pytest.raises(SystemExit, match="not generated under this freeze"):
+        E.check_binding(freeze, gen, items)
+    items.write_text('{"id": "X2"}\n')
+    with pytest.raises(SystemExit, match="does not match generation.json"):
+        E.check_binding(freeze, gen, items)
+
+
+def test_a_started_test_run_is_recorded_and_blocks_a_second_one(tmp_path: Path) -> None:
+    ledger = tmp_path / "runs.jsonl"
+    E.check_ledger(ledger, "run-a")
+    E.record_run(ledger, "run-a", "abc")
+    E.record_run(ledger, "run-a", "abc")  # a resume adds nothing
+    assert len(ledger.read_text().splitlines()) == 1
+    E.check_ledger(ledger, "run-a")
+    with pytest.raises(SystemExit, match="already run: run-a"):
+        E.check_ledger(ledger, "run-b")  # even if run-a's result directory was deleted

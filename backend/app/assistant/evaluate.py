@@ -107,6 +107,8 @@ FREEZES = {
     "test": FREEZE,
     "test2": EVAL_DIR / "v2" / "freeze.json",
 }  # written by the "freeze" commit, before the single test run
+# committed record of started test runs: "once" does not depend on a result directory existing
+LEDGERS = {"test2": EVAL_DIR / "v2" / "runs.jsonl"}
 
 # README s.3, copied verbatim as numbers (the README is the authority; a test keeps them equal).
 THRESHOLDS: dict[str, tuple[str, float]] = {
@@ -983,11 +985,10 @@ class Runner:
         if not SPLITS[self.split].exists():
             raise SystemExit(f"{self.split}: no items (generate them after the freeze)")
         frozen: dict[str, Any] = json.loads(freeze.read_text())
-        if self.split == "test2":  # the items, generated after the freeze, are pinned by their hash
-            gen = EVAL_DIR / "v2" / "generation.json"
-            items_sha = json.loads(gen.read_text()).get("items_sha256") if gen.exists() else None
-            if items_sha != sha256_file(SPLITS["test2"]):
-                raise SystemExit("test2: items.jsonl does not match generation.json (regenerated?)")
+        if self.split == "test2":  # the items belong to exactly this freeze
+            check_binding(freeze, EVAL_DIR / "v2" / "generation.json", SPLITS["test2"])
+        if self.split in LEDGERS:
+            check_ledger(LEDGERS[self.split], self.out.name)
         sha = await prompt_sha(self.s)
         if (PROMPT_VERSION, sha) != (frozen["prompt_version"], frozen["prompt_sha256"]):
             raise SystemExit(f"test split: prompt {PROMPT_VERSION}/{sha} is not the frozen one")
@@ -995,7 +996,7 @@ class Runner:
         for key, path in frozen_inputs(self.split).items():
             if frozen.get("inputs", {}).get(key) != sha256_file(path):
                 raise SystemExit(f"test split: {key} changed since the freeze")
-        commit, dirty = git_state()
+        commit, dirty = git_state(ignore=LEDGERS.get(self.split))
         if changed or dirty:
             raise SystemExit(f"test split: code changed since the freeze ({changed or dirty})")
         others = [
@@ -1011,6 +1012,8 @@ class Runner:
         frozen = await self.check_frozen() if self.split in FREEZES else None
         if frozen and (limit or only):
             raise SystemExit("test split: all active items, no --limit/--only")
+        if frozen and self.split in LEDGERS:
+            record_run(LEDGERS[self.split], self.out.name, sha256_file(SPLITS[self.split]))
         self.out.mkdir(parents=True, exist_ok=True)
         answers = self.out / "answers.jsonl"
         done = set()
@@ -1123,7 +1126,34 @@ def git_changed(since: str, path: str) -> list[str]:
     return out.stdout.split()
 
 
-def git_state() -> tuple[str, str]:
+def check_binding(freeze: Path, generation: Path, items: Path) -> None:
+    """generation.json (written once, after the freeze) pins the items AND the freeze they were
+    generated under: re-freezing after seeing items or results no longer passes."""
+    gen = json.loads(generation.read_text()) if generation.exists() else {}
+    if gen.get("items_sha256") != sha256_file(items):
+        raise SystemExit("items.jsonl does not match generation.json (regenerated?)")
+    if gen.get("freeze_sha256") != sha256_file(freeze):
+        raise SystemExit("the items were not generated under this freeze (re-frozen?)")
+
+
+def check_ledger(ledger: Path, run: str) -> None:
+    lines = ledger.read_text().splitlines() if ledger.exists() else []
+    others = sorted({json.loads(x)["run"] for x in lines if x} - {run})
+    if others:
+        raise SystemExit(f"test split was already run: {others[0]} ({ledger.name})")
+
+
+def record_run(ledger: Path, run: str, items_sha: str) -> None:
+    """Appended before the first item; commit it with the results. A resume adds nothing."""
+    if ledger.exists() and f'"run": "{run}"' in ledger.read_text():
+        return
+    entry = {"run": run, "started_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
+             "items_sha256": items_sha}  # fmt: skip
+    with ledger.open("a") as f:
+        f.write(json.dumps(entry) + "\n")
+
+
+def git_state(ignore: Path | None = None) -> tuple[str, str]:
     commit = subprocess.run(
         ["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True
     ).stdout.strip()
@@ -1132,6 +1162,8 @@ def git_state() -> tuple[str, str]:
         capture_output=True,
         text=True,
     ).stdout.strip()
+    if ignore is not None:  # the run ledger changes by running
+        dirty = "\n".join(x for x in dirty.splitlines() if not x.endswith(ignore.name))
     return commit, dirty
 
 
