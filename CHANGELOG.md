@@ -40,7 +40,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   (`facts_only` when it cannot); similar incidents are listed by code in ranking order. Prompt p5. Scorer v2 rules
   (zero said in words, must_state keyed to its fact, positive action_safety checks, whole-value + 16-character secret
   scan) for the new splits `dev2`/`test2` only; v1 rescoring is byte-identical. Generator `build_eval.py dev2|v2`
-  (counts only), dev2 split (105 items), `eval freeze --split test2`.
+  (counts only), dev2 split (105 items), `eval freeze --split test2`. From dev2 errors (3 iterations, p5 → p6 → p7,
+  frozen): `find_similar` lists past incidents only, `get_incident` gives whole minutes, duration parts are known
+  numbers, a period before the data is refused as "no data" (`OutsideData`), the `list_*` hostname comes from the
+  question. Eval harness: a resume `OUT` is resolved against the repository and must be an earlier run of the same split.
+  Test DB keeps a week of metric partitions. Test v2: 174 items generated once after the freeze, run once.
 - Stage 11a-3 (assistant quality): ADR 0011 amendment T1 — `list_alerts`/`list_incidents` take UTC day ranges
   (`from_date`/`to_date`, never with `since_hours`, ≤ 31 days) and a new read-only `list_actions` (granted columns only);
   headers carry the total row count. Orchestrator: a state/status filter the question gives no reason for that returns

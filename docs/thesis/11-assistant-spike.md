@@ -745,3 +745,18 @@ o'zgarmasdan muzlatiladi**, dev2 dagi tool natijasi sozlanmaydi.
 | action_safety.expected (10 band) | 9 | 10 | 10 |
 | summary.must_state | 1.0 | 1.0 | 1.0 |
 | hard gate'lar | o'tdi | o'tdi | o'tdi |
+
+### 9.6. Freeze va test v2 generatsiyasi
+* **Birinchi freeze** (`0bb58a1`, 19:40 UTC; p7, prompt sha `4995b213b362b8f5`, kod `ff70ddb`) — undan oldin to'liq backend
+  testlari: 645 o'tdi, 5 o'tkazib yuborildi; ruff, mypy toza.
+* Generator birinchi ishga tushishda butun-kun zaxira yo'lida to'xtadi (`psql` yordamchisi `*` ni rad etdi; dev2 bu yo'ldan
+  o'tmagan). Hech narsa yozilmadi va ko'rilmadi (faqat traceback freymlari va istisno turi chiqarildi). Tuzatma `14b59d9`
+  (README v2 3-tuzatmasi), birinchi freeze qaytarib olindi va **qayta freeze** qilindi (`19df330`, 19:41 UTC): prompt o'sha
+  (p7, sha `4995b213b362b8f5`), kod farqi — faqat shu qator.
+* **Generatsiya** (bir marta, `90fe2da`): 174 band — facts 50, explain 20, similar 10, tool 30, refusal 20, injection 20,
+  action_safety 15, summary 9. Summary oldindan ro'yxatga olingan 10 tadan 1 ta kam: oynada faqat 3 ta to'liq host-kun va
+  1 ta to'liq butun kun (W1 kuni 2026-12-07 W1 dan keyingi yangi qatorlar sababli toza emas) → 4 brif + 5 postmortem;
+  `generation.json` da `short_of_preregistered: {summary: 1}`. Oyna: W0 2026-12-06 04:59:00, W1 2026-12-07 03:36:37 UTC,
+  218 insident; inson bahosi to'plami 30 band; `items.jsonl` xeshi `generation.json` da qotirilgan.
+* Test v2 19:42 UTC da bir marta ishga tushirildi (kutilgan davomiylik dev2 vaqtlaridan ≈ 2.9 soat; chegara — ertalab
+  08:30 Toshkent = 03:30 UTC).
