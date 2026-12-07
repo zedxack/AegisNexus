@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import PlainTextResponse
 
+from app.assistant import service as assistant
 from app.auth.deps import Engine, Viewer, utcnow
 from app.core.config import get_settings
 from app.models.action import ACTION_STATUSES
@@ -24,6 +25,13 @@ def _404(what: str) -> HTTPException:
 async def overview(_: Viewer, engine: Engine) -> dict[str, Any]:
     async with engine.connect() as conn:
         return await svc.overview(conn, get_settings(), utcnow())
+
+
+@router.get("/assistant-status")
+async def assistant_status(_: Viewer, engine: Engine) -> dict[str, Any]:
+    """Name and state of the assistant. Outside `/assistant/*` on purpose: those answer 404 when
+    it is off, and the dashboard still has to show the page under the configured name."""
+    return await assistant.status(engine, get_settings())
 
 
 @router.get("/servers")
