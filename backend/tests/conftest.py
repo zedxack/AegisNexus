@@ -57,11 +57,13 @@ async def _ensure_test_database() -> None:
 async def _ensure_yesterday_partition() -> None:
     """The migration creates partitions from TODAY on, the maintenance loop also keeps yesterday
     (days_back=1). Tests write samples up to a few minutes into the past, which fell into the
-    missing yesterday partition during the first minutes after 00:00 UTC (flaky CheckViolation)."""
+    missing yesterday partition during the first minutes after 00:00 UTC (flaky CheckViolation).
+    Some assistant tests write samples at a fixed date (2026-12-05): a week back keeps them valid
+    for the days after it."""
     eng = create_async_engine(get_settings().database_url, poolclass=NullPool)
     try:
         async with eng.begin() as conn:
-            await ensure_partitions(conn, days_ahead=3, days_back=1)
+            await ensure_partitions(conn, days_ahead=3, days_back=7)
     finally:
         await eng.dispose()
 
