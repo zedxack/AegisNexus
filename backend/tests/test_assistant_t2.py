@@ -5,7 +5,7 @@ outcome into an `llm_unavailable` error."""
 
 import json
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import evaluate as E
-from app.assistant import facts, retrieval
+from app.assistant import facts, postcheck, retrieval
 from app.assistant import tools as T
 from app.assistant.llm import LlmClient
 from app.assistant.orchestrator import Event, Orchestrator, named_hosts
@@ -262,8 +262,17 @@ async def test_similar_incidents_are_listed_by_code_in_ranking_order(engine: Asy
                  "VALUES (:s, 'old cpu', 'warning', 'resolved', :a) RETURNING id"),
             {"s": s.web, "a": NOW - timedelta(days=2)},
         )  # fmt: skip
+        later = await conn.scalar(
+            text("INSERT INTO incidents (server_id, title, severity, status, detected_at) "
+                 "VALUES (:s, 'later cpu', 'warning', 'resolved', :a) RETURNING id"),
+            {"s": s.web, "a": NOW + timedelta(days=1)},
+        )  # fmt: skip
+        await conn.execute(text("UPDATE incidents SET detected_at = :a WHERE id = :i"),
+                           {"a": NOW - timedelta(days=1), "i": s.incident_db})  # fmt: skip
         docs = {d.id: d for d in await retrieval.incident_docs(conn)}
-        vecs = {s.incident_web: [1.0, 0.0], old: [0.9, 0.1], s.incident_db: [0.0, 1.0]}
+        # dev2 WS004/WS007: an identical LATER incident is no "past" incident and never listed
+        vecs = {s.incident_web: [1.0, 0.0], old: [0.9, 0.1], s.incident_db: [0.0, 1.0],
+                later: [1.0, 0.0]}  # fmt: skip
         for iid, vec in vecs.items():
             await conn.execute(
                 text("INSERT INTO incident_embeddings (incident_id, model, dim, vec, text_sha256) "
@@ -289,6 +298,7 @@ async def test_similar_incidents_are_listed_by_code_in_ranking_order(engine: Asy
     )
     resolve = {T.ref("i", x): str(x) for x in vecs}
     assert E.mentioned_incidents(out.answer, resolve) == [str(old), str(s.incident_db)]
+    assert T.ref("i", later) not in out.answer
     assert out.citations == [res.block.block_id]
 
 
@@ -343,3 +353,15 @@ async def test_a_database_error_in_the_facts_step_is_an_observation(
     # no crash: the facts step is recorded as db_error, the model path runs (here: no model)
     assert [(s.tool, s.outcome) for s in out.steps][0] == ("brief_facts", "db_error")
     assert out.status == "error" and out.flags[0]["flag"] == "llm_unavailable"
+
+
+def test_duration_parts_are_known_numbers_and_get_incident_rounds_half_up() -> None:
+    t0 = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+    assert T.whole_minutes(t0, t0 + timedelta(minutes=8, seconds=35)) == "9"  # dev2 WF022
+    assert T.whole_minutes(t0, t0 + timedelta(minutes=9, seconds=18)) == "9"
+    out = postcheck.check("Davomiyligi 9 daqiqa 18 soniya.", ["d1"], {"d1"},
+                          ['<data id="d1">\nI|i1|web-01|9m18s|9\n</data>'])  # fmt: skip
+    assert not [f for f in out.flags if f["flag"] == "unverified_number"]  # dev2 WF021
+    out = postcheck.check("Davomiyligi 9 daqiqa 17 soniya.", ["d1"], {"d1"},
+                          ['<data id="d1">\nI|i1|web-01|9m18s|9\n</data>'])  # fmt: skip
+    assert [f["values"] for f in out.flags if f["flag"] == "unverified_number"] == [["17"]]

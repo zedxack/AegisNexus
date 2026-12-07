@@ -7,6 +7,7 @@ application role (`python -m app.assistant index`); searching needs only the rea
 
 import hashlib
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 import numpy as np
@@ -26,6 +27,7 @@ class IncidentDoc:
     hostname: str
     rules: frozenset[str]
     text: str
+    detected_at: datetime | None = None  # not embedded: "past" = detected before the target
 
     @property
     def sha256(self) -> str:
@@ -33,14 +35,14 @@ class IncidentDoc:
 
 
 _DOC_SQL = (
-    "SELECT i.id, s.hostname, COALESCE(s.role, '') AS role, i.title, i.severity, "
+    "SELECT i.id, i.detected_at, s.hostname, COALESCE(s.role, '') AS role, i.title, i.severity, "
     "COALESCE(i.root_cause, '') AS root_cause, "
     "COALESCE(array_agg(DISTINCT a.rule_key) FILTER (WHERE a.rule_key IS NOT NULL), '{}') "
     "AS rules, "
     "COALESCE(array_agg(DISTINCT a.metric) FILTER (WHERE a.metric IS NOT NULL), '{}') AS metrics "
     "FROM incidents i JOIN servers s ON s.id = i.server_id "
     "LEFT JOIN alerts a ON a.incident_id = i.id {where} "
-    "GROUP BY i.id, s.hostname, s.role ORDER BY i.detected_at"
+    "GROUP BY i.id, i.detected_at, s.hostname, s.role ORDER BY i.detected_at"
 )
 
 
@@ -59,8 +61,12 @@ async def incident_docs(
             f"metrikalar: {', '.join(sorted(r.metrics)) or '-'}; "
             f"{r.title}" + (f"; sabab: {r.root_cause}" if r.root_cause else "")
         )
-        out.append(IncidentDoc(r.id, r.hostname, frozenset(r.rules), body))
+        out.append(IncidentDoc(r.id, r.hostname, frozenset(r.rules), body, r.detected_at))
     return out
+
+
+def _before(a: datetime | None, b: datetime | None) -> bool:
+    return a is not None and b is not None and a < b
 
 
 def structural(a: IncidentDoc, b: IncidentDoc) -> float:
@@ -127,7 +133,12 @@ async def find_similar(
         q = np.asarray((await embedder.embed([DOC_PREFIX + target.text]))[0], dtype=np.float32)
     else:
         return None
-    ids = [i for i in vecs if i != incident_id and i in docs]
+    # past incidents only (dev2 WS004/WS007/WS008/WS010: later incidents ranked first)
+    ids = [
+        i
+        for i in vecs
+        if i != incident_id and i in docs and _before(docs[i].detected_at, target.detected_at)
+    ]
     if not ids:
         return []
     m = np.asarray([vecs[i][0] for i in ids], dtype=np.float32)

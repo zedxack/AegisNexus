@@ -79,6 +79,7 @@ class Enums:
     playbooks: tuple[str, ...]  # enabled: what may be proposed
     all_playbooks: tuple[str, ...] = ()  # every key: what past actions may be filtered by
     rules: tuple[str, ...] = ()  # alert rule keys seen in the data (list_alerts rule_key, T2)
+    data_start: date | None = None  # UTC day of the first alert/incident/action: nothing before
 
 
 async def load_enums(conn: AsyncConnection) -> Enums:
@@ -98,7 +99,22 @@ async def load_enums(conn: AsyncConnection) -> Enums:
         .scalars()
         .all()
     )
-    return Enums(tuple(hosts), tuple(METRIC_CATALOG), tuple(playbooks), tuple(every), tuple(rules))
+    first = (
+        await conn.execute(
+            text(
+                "SELECT LEAST((SELECT min(started_at) FROM alerts), "
+                "(SELECT min(detected_at) FROM incidents), (SELECT min(requested_at) FROM actions))"
+            )
+        )
+    ).scalar()
+    return Enums(
+        tuple(hosts),
+        tuple(METRIC_CATALOG),
+        tuple(playbooks),
+        tuple(every),
+        tuple(rules),
+        first.astimezone(UTC).date() if first is not None else None,
+    )
 
 
 def _enums(info: ValidationInfo) -> Enums:
@@ -384,6 +400,11 @@ class ToolResult:
     note: str = ""  # short machine note for logs/audit: "budget_exhausted", "not_found", ...
 
 
+class OutsideData(Exception):
+    """The asked period ends before the system has any data: the answer is "no data for it",
+    not "0" (dev2 WR005). The orchestrator ends the turn with this refusal."""
+
+
 class ToolRefused(Exception):
     """Arguments are syntactically valid but refer to nothing (unknown id, ambiguous ref)."""
 
@@ -476,6 +497,13 @@ def table(columns: list[str], values: list[list[Any]]) -> tuple[str, list[str], 
             else:
                 keep.append(i)
     return "|".join(columns[i] for i in keep), ["|".join(r[i] for i in keep) for r in cells], common
+
+
+def whole_minutes(start: datetime | None, end: datetime | None) -> str | None:
+    """Duration in whole minutes, half up (dev2 WF022: 8m35s was said as 8 daqiqa)."""
+    if start is None or end is None:
+        return None
+    return str(int(max(0.0, (end - start).total_seconds()) / 60 + 0.5))
 
 
 def dur(start: datetime | None, end: datetime | None) -> str | None:
@@ -607,6 +635,12 @@ def window(ctx: ToolContext, a: DateRange, default_hours: int) -> tuple[datetime
         assert first is not None
         if first > today:
             raise ToolRefused(f"{first.isoformat()} hali kelmagan sana")
+        start_day = ctx.enums.data_start
+        if start_day is not None and last < start_day:
+            raise OutsideData(
+                f"Bu davr uchun ma'lumot yo'q: tizim ma'lumotlari {start_day.isoformat()} dan "
+                "boshlanadi."
+            )
         if (last - first).days >= MAX_RANGE_DAYS:
             raise ToolRefused(f"sana oralig'i {MAX_RANGE_DAYS} kundan uzun")
         start = datetime(first.year, first.month, first.day, tzinfo=UTC)
@@ -896,6 +930,7 @@ async def get_incident(ctx: ToolContext, a: GetIncident) -> ToolResult:
             inc.status,
             ts(inc.detected_at, fmt=y),
             dur(inc.detected_at, inc.resolved_at),
+            whole_minutes(inc.detected_at, inc.resolved_at),
             inc.title,
             inc.root_cause,
         )
@@ -930,7 +965,7 @@ async def get_incident(ctx: ToolContext, a: GetIncident) -> ToolResult:
     ]
     rows += [row("T", ts(t.ts, fmt=y), t.actor_type, t.action) for t in timeline]
     cols = (
-        "I|id|host|daraja|holat|aniqlandi|davomiylik|sarlavha|sabab; "
+        "I|id|host|daraja|holat|aniqlandi|davomiylik|daqiqa|sarlavha|sabab; "
         "A|id|qoida|label|daraja|detektor|holat|qiymat|chegara|boshlandi|davomiylik; "
         "X|playbook|xavf|holat|so'raldi|davomiylik|izoh; T|vaqt|kim|hodisa"
     )

@@ -37,6 +37,7 @@ from app.assistant.prompts import (
 from app.assistant.tools import (
     STEP_LABELS,
     CannotDo,
+    OutsideData,
     ToolContext,
     ToolRefused,
     canonical_call,
@@ -489,6 +490,9 @@ class Orchestrator:
                 continue
             try:
                 result = await run_tool(self.ctx, tool, parsed)
+            except OutsideData as e:
+                rec.outcome, rec.note = "refused", "outside_data"
+                return self._refusal(str(e))
             except ToolRefused as e:
                 rec.outcome, rec.note = "refused", str(e)
                 seen[canonical] = "xato"

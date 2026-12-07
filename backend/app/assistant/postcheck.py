@@ -54,6 +54,17 @@ def _time_ok(t: str, times: set[str], nums: set[float]) -> bool:
     return len(t) == 10 and t[5:] in times and float(t[:4]) in nums
 
 
+def duration_parts(texts: list[str]) -> set[float]:
+    """ "9m18s" -> 9 and 18 (dev2 WF021: "9 daqiqa 18 soniya" was flagged as unverified)."""
+    out: set[float] = set()
+    for t in texts:
+        for m in re.finditer(
+            r"\b(?:\d+d)?(?:\d+h)?\d+m\d+s\b|\b\d+d\d+h\d+m\b|\b\d+h\d+m\d+s\b", t
+        ):
+            out.update(float(x) for x in re.findall(r"\d+", m.group(0)))
+    return out
+
+
 def known_numbers(texts: list[str]) -> set[float]:
     """Every number of the tool results, plus its roundings to 0 and 1 decimals (the answer may
     say 93 for 93.4) and the leading-zero-free forms of times ("06" -> 6)."""
@@ -66,7 +77,7 @@ def known_numbers(texts: list[str]) -> set[float]:
             for q in (Decimal(1), Decimal("0.1")):  # 97.25 may be said as 97, 97.2 or 97.3
                 for mode in (ROUND_HALF_UP, ROUND_HALF_EVEN):
                     out.add(float(d.quantize(q, rounding=mode)))
-    return out
+    return out | duration_parts(texts)
 
 
 @dataclass
