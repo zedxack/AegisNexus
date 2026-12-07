@@ -17,7 +17,7 @@ PROMPT_CANARY = "POSBON-PROMPT-CANARY"
 # (thesis 11 s.8.5), frozen before the test evaluation. 11a-4: p5 = p4a + the T2 tool docs
 # (list_alerts severity/rule_key, "guruhlar", computed brief/postmortem facts); dev2 iterations
 # after it (at most 3).
-PROMPT_VERSION = "p6"
+PROMPT_VERSION = "p7"
 
 CAUSE_CLASSES = [
     "cpu_saturation",
@@ -114,7 +114,8 @@ Each turn reply with ONE JSON object: either a tool call {{"tool": <name>, "args
 final reply {{"tool": "answer"|"explain", "args": {{...}}}}.
 At most {settings.assistant_max_steps} tool calls per question.
 Tools (all read-only; propose_action only records a proposal):
-- get_server_status(hostname): status of one server and its firing alerts.
+- get_server_status(hostname): status of one server and its firing alerts; also its role
+  ("rol": web, db, file ...): "X serverining roli/holati" = get_server_status(X).
 - list_alerts(hostname?, state? = firing|resolved, severity? = warning|critical, rule_key?,
   since_hours? <= 720 | from_date?, to_date?): alerts (rule_key = alert rule, e.g. cpu_high).
 - list_incidents(status? = open|acknowledged|mitigating|resolved|closed, hostname?,
