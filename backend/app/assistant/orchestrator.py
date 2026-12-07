@@ -38,6 +38,7 @@ from app.assistant.tools import (
     STEP_LABELS,
     CannotDo,
     OutsideData,
+    ToolArgs,
     ToolContext,
     ToolRefused,
     canonical_call,
@@ -147,6 +148,28 @@ def _host_like(word: str, q: str, hosts: tuple[str, ...]) -> bool:
     known_prefixes = {h.rsplit("-", 1)[0] for h in hosts}
     followed = re.search(rf"{re.escape(word)}\w*\W+(server|host|node|mashina)", q)
     return number.startswith("0") or prefix in known_prefixes or followed is not None
+
+
+SCOPED_TOOLS = ("list_alerts", "list_incidents", "list_actions")
+EVERY_HOST = re.compile(r"boshqa|qolgan|har bir|barcha|hamma|solishtir|qaysi server")
+
+
+def host_scope(
+    tool: str, parsed: ToolArgs, named: list[str], question: str, first: bool
+) -> tuple[ToolArgs, str]:
+    """The hostname of a list_* call comes from the question, not from the model (dev2 WF004,
+    WT005, WT007: p6's prompt rule did not hold). One named server (and no "every/other server"
+    wording) -> that server; no named server -> no hostname on the FIRST call (a later call may
+    filter by a server an earlier result named)."""
+    if tool not in SCOPED_TOOLS:
+        return parsed, ""
+    have = getattr(parsed, "hostname", None)
+    if len(named) == 1 and not EVERY_HOST.search(normalise(question)):
+        if have != named[0]:
+            return parsed.model_copy(update={"hostname": named[0]}), "host_from_question"
+    elif not named and have is not None and first:
+        return parsed.model_copy(update={"hostname": None}), "host_not_in_question"
+    return parsed, ""
 
 
 def named_hosts(question: str, hosts: tuple[str, ...]) -> tuple[list[str], list[str]]:
@@ -464,6 +487,9 @@ class Orchestrator:
                 )
                 tool_calls += 1
                 continue
+            parsed, scoped = host_scope(tool, parsed, known, question, first=not self.ctx.blocks)
+            if scoped:
+                rec.note = scoped
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"

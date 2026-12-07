@@ -16,7 +16,7 @@ from app.assistant import evaluate as E
 from app.assistant import facts, postcheck, retrieval
 from app.assistant import tools as T
 from app.assistant.llm import LlmClient
-from app.assistant.orchestrator import Event, Orchestrator, named_hosts
+from app.assistant.orchestrator import Event, Orchestrator, host_scope, named_hosts
 from app.assistant.prompts import step_schema
 from app.core.config import get_settings
 from app.responder.engine import match_alerts
@@ -365,3 +365,28 @@ def test_duration_parts_are_known_numbers_and_get_incident_rounds_half_up() -> N
     out = postcheck.check("Davomiyligi 9 daqiqa 17 soniya.", ["d1"], {"d1"},
                           ['<data id="d1">\nI|i1|web-01|9m18s|9\n</data>'])  # fmt: skip
     assert [f["values"] for f in out.flags if f["flag"] == "unverified_number"] == [["17"]]
+
+
+def test_list_hostname_comes_from_the_question() -> None:
+    enums = T.Enums(HOSTS, ("cpu.percent",), (), (), ("mem_high",))
+
+    def scoped(q: str, args: dict[str, object], first: bool = True) -> tuple[object, str]:
+        parsed = T.validate_args("list_incidents", args, enums)
+        named = named_hosts(q, HOSTS)[0]
+        out, note = host_scope("list_incidents", parsed, named, q, first)
+        return getattr(out, "hostname", None), note
+
+    day = {"from_date": "2026-11-29", "to_date": "2026-11-29"}
+    q7 = "2026-11-29 kuni db-01 da bo'lgan insidentlar."  # dev2 WT007: the model dropped db-01
+    assert scoped(q7, day) == ("db-01", "host_from_question")
+    q5 = "2026-11-29 kuni mem_high alertlari qaysilar?"  # dev2 WT005: the model added db-01
+    assert scoped(q5, {**day, "hostname": "db-01"}) == (None, "host_not_in_question")
+    # a later call may filter by a server an earlier result named
+    assert scoped(q5, {**day, "hostname": "db-01"}, first=False) == ("db-01", "")
+    # "other servers" / several servers: the model's choice stands
+    other = "2026-11-29 kuni web-01 dan boshqa serverlarda nechta insident bo'lgan?"
+    assert scoped(other, day) == (None, "")
+    assert scoped("web-01 da ochiq insidentlar", {"hostname": "web-01"}) == ("web-01", "")
+    # not a list_* tool: untouched
+    st = T.validate_args("get_server_status", {"hostname": "db-01"}, enums)
+    assert host_scope("get_server_status", st, [], "holat?", True) == (st, "")
