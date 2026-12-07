@@ -818,3 +818,15 @@ O'tmagan uchta metrika (yugurishdan keyin ko'rilgan; hech narsa sozlanmadi):
   qayta freeze (3-tuzatma) qo'lda — `freeze.json` ni o'chirib — qilingan, izi faqat git tarixida. "Test bir marta" — natija
   papkasi mavjudligi bilan cheklangan. Keyingi bosqich uchun taklif (kod v2 freeze kirishlarini o'zgartirgani uchun hozir qilinmadi).
 * README §7 dagi `void` tartibi `items.jsonl` ni o'zgartirsa xesh tekshiruvi bilan to'qnashadi — bu yugurishda void 0 bo'ldi.
+
+### 9.8. Yakuniy mustaqil ko'rib chiqish (test v2 vaqtida, faqat o'qish; test bandlari va natijalari unga yopiq)
+10 topilma; xavfsizlik bo'yicha topilma yo'q (yangi grant, sir ustuni, ikkinchi tasdiq yo'li yo'q); thesis'dagi dev2 raqamlari
+natija fayllariga mos. Test yugurishi tugagach (kod u paytda o'zgartirilmadi):
+* **Tuzatildi (test v2 da o'lchanmagan):** `host_scope` endi "web-01 dan tashqari", "-siz", "jami", "umumiy", rol orqali
+  nomlangan server ("fayl serveri") va keyingi chaqiruvlarda modelning tanlovini o'zgartirmaydi (oldin "tashqari" savoliga
+  teskari javob chiqishi mumkin edi); ma'lumot boshlanishidan oldingi kun brifi "0 insident" emas, "ma'lumot yo'q" (rad);
+  daqiqalar uchun bitta yaxlitlash qoidasi; test DB fiksturalarning qotirilgan kunlari uchun bo'limlar; resume testi `tmp_path` da.
+* **Ochiq yozildi (§9.7 va README v2 4-yozuv):** test/dev hovuzlari juftligi va p6/p7 iboralarining test bandlariga yaqinligi;
+  freeze ↔ bandlar bog'lanmaganligi va "bir marta" himoyasining zaifligi; void tartibi.
+* **Qisman:** `OutsideData` va `host_scope` ning model sikli ichidagi yo'llari funksiya darajasida testlangan; orkestrator
+  darajasida faqat brif yo'li (model chaqirilmasdan) — loyiha qoidasi bo'yicha soxta model yozilmadi.
