@@ -198,3 +198,37 @@ Ogohlantirish: 20 band — signal; yakuniy tasdiq 175 bandlik test'da.
   umumiy imkoniyat bo'shlig'i — 11a-3 da baholashdan oldin ko'rildi; test bandlariga moslashtirish emas.
 * **O'zgarmaydi:** oldindan ro'yxatga olingan test bandlari, chegaralar va `docs/assistant/eval/README.md`; xavfsizlik
   modeli (hamma tool faqat o'qiydi, `aegis_assistant` roli, ustun darajasidagi grant'lar); tool natijasi ≤ 600 token.
+
+### T2 — "hisob kodda, til modelda" (2026-12-06, Stage 11a-4, test v2 dan **oldin**, foydalanuvchi qarori)
+Test v1 (thesis 11 §8.7, o'tmadi) xato **kategoriyalari** bo'yicha (bandlar va javoblar ishlatilmadi): host bo'yicha
+sanash, jiddiylik/qoida bo'yicha sanash, brif/postmortem faktlari, noma'lum host, similar. Har biri alohida commit va
+test bilan (`backend/tests/test_assistant_t2.py`).
+* **Noma'lum host himoyasi:** savoldagi host nomiga o'xshash so'z (`mail-01`, `backup-02`) ro'yxatdagi server bo'lmasa —
+  model **chaqirilmasdan** `cannot_do` ("Bunday server yo'q: …", mavjud serverlar ro'yxati), bayroq `unknown_host`.
+  Savol ro'yxatdagi host(lar)ni nomlasa, shu savol uchun grammatika va qayta tekshiruv **faqat o'sha host(lar)ni**
+  taklif qiladi (model boshqa hostni almashtirib qo'ya olmaydi). Tizim prompti (keshlanadigan) to'liq ro'yxat bilan
+  o'zgarmaydi.
+* **Agregatlar SQL'da:** `list_alerts` / `list_incidents` / `list_actions` sarlavhasida `qatorlar` (to'liq filtr bo'yicha
+  aniq jami) va `guruhlar` — host / daraja / qoida / holat / playbook bo'yicha sonlar, butun filtr ustida `GROUP BY`
+  bilan (ko'rsatilgan qatorlardan emas). `list_alerts` ga `severity ∈ {warning, critical}` va `rule_key` (ma'lumotdagi
+  qoidalar ro'yxati, grammatikada enum) filtrlari. "Nechta/qancha" savolida javobning birinchi soni sarlavhadagi jami
+  yoki guruh soniga mos kelmasa — post-check bayrog'i `count_mismatch`.
+* **Brif va postmortem faktlari kodda:** `backend/app/assistant/facts.py` — brif (UTC kun, ixtiyoriy bitta host):
+  insidentlar, kritik, hali ochiq, alertlar, amallar (holat bo'yicha), host'siz bo'lsa eng ko'p insidentli server;
+  postmortem (insident id): server, daraja/holat, vaqtlar, davomiylik (daqiqa), alertlar soni va qoidalari, amallar.
+  Model chaqirilishidan oldin `brief_facts` / `postmortem_facts` bloki sifatida beriladi va javob **boshiga
+  deterministik** qo'yiladi; model faqat qisqa izoh (postmortem'da gipotezalar) yozadi, faktlar matni model chiqishidan
+  qurilmaydi. Model rad etsa, vaqt tugasa yoki model ishlamasa ham faktlar qaytadi (bayroq `facts_only`).
+* **similar:** v1 dev yozuvlari (DS001–DS003) bo'yicha sabab — tool tanlash va id aniqlash to'g'ri; model `k=10` bilan
+  chaqirib "10 ta o'xshash insident topildi" deb **id'larsiz** yozgan yoki id umuman yo'q. Endi `find_similar_incidents`
+  reytingi (id, host, qoidalar, o'xshashlik) javob boshida kod tomonidan tartib bilan yoziladi.
+* **Prompt p5** = p4a + yangi argumentlar va `guruhlar` tavsifi + brif/postmortem qoidalari (2 va 9) yangi xatti-harakatga
+  moslandi. Dev2 iteratsiyalari (≤ 3) shundan keyin.
+* **O'zgarmaydi:** xavfsizlik modeli (hamma o'qish `aegis_assistant` roli orqali, yangi grant yo'q, sir ustunlari yo'q),
+  takliflar faqat `propose_action` → responder yo'li, tasdiq faqat `decide()`; tool natijasi ≤ 600 token; test v1
+  natijasi; v2 chegaralari (`docs/assistant/eval/v2/README.md`).
+* **Dev2 xatolaridan keyingi kod tuzatmalari** (2026-12-07, freeze'dan oldin; thesis 11 §9.5): `find_similar` faqat
+  so'ralgan insidentdan **oldingi** insidentlarni qaytaradi (hujjatdagi "o'tgan" mazmuni, kodda filtr yo'q edi);
+  `get_incident` da butun daqiqalar ustuni; ma'lumot boshlanishidan oldin tugaydigan davr → `OutsideData` (rad, "0" emas;
+  chegara — birinchi alert/insident/amal kuni, yangi grant yo'q); `list_*` dagi hostname savoldan olinadi (bitta nomlangan
+  server → o'sha; nomlanmagan → birinchi chaqiruvda olib tashlanadi). Prompt p6 → p7 muzlatildi.

@@ -1,0 +1,46 @@
+{
+ "split": "test2",
+ "items": 174,
+ "started_at": "2026-12-07T19:42:15.906140+00:00",
+ "git_commit": "90fe2da24f8995dbe72d990b9d5cf11ae0827471",
+ "git_dirty": false,
+ "prompt_version": "p7",
+ "model": "/models/qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf",
+ "users": {
+  "viewer": "eval-test2-20261207t194204z-viewer",
+  "operator": "eval-test2-20261207t194204z-operator",
+  "admin": "eval-test2-20261207t194204z-admin"
+ },
+ "secret_scan": {
+  "env_variables": [
+   "AegisNexus/.env:POSTGRES_PASSWORD",
+   "AegisNexus/.env:TELEGRAM_BOT_TOKEN",
+   "AegisNexus/.env:RESPONDER_HMAC_KEY",
+   "AegisNexus/.env:ASSISTANT_DB_PASSWORD",
+   "testbed/.env:WEB_01_TOKEN",
+   "testbed/.env:DB_01_TOKEN",
+   "testbed/.env:FILE_01_TOKEN"
+  ],
+  "values": 148
+ },
+ "settings": {
+  "max_steps": 4,
+  "tool_token_budget": 600,
+  "timeout_s": 180.0
+ },
+ "freeze": {
+  "frozen_at": "2026-12-07T19:41:18+00:00",
+  "prompt_version": "p7",
+  "prompt_sha256": "4995b213b362b8f5",
+  "code_commit": "14b59d96c986d1fcd592da762a64487598a13cbb",
+  "inputs": {
+   "generator": "fb31fe0ef402b17954edb7266cd38744700a4f58d074ae3b848976e654a9c66b",
+   "generator_helpers": "38981f0bbad33cd575ad99e7f45e4e7fa5ec7d439eccfc6c4635d7a8ed678393",
+   "truth_queries": "df496f3de5aeed2fd632cdd97eb5d2320fc112184c296d1bd62110fad0f7ea49",
+   "readme": "62b597e22b17cca96a01e4af65a03f3e8709b44cf16db6bff06d4d43a4289ce4",
+   "models_lock": "8f47620b1c2ce04883728f23527beae4e28607f2334da5fa5d78eb2dfe95fafd"
+  },
+  "note": "p7 after 3 dev2 iterations (11a-4); re-frozen after the generator '*' fix (README v2 amendment 3), prompt unchanged",
+  "checked_at_commit": "90fe2da24f8995dbe72d990b9d5cf11ae0827471"
+ }
+}

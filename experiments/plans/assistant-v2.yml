@@ -1,0 +1,30 @@
+# ASSISTANT TEST v2 DATA (Stage 11a-4, docs/assistant/eval/v2/README.md): a fresh, varied set of
+# incidents for the assistant's second pre-registered test. Committed together with the v2
+# pre-registration, BEFORE any v2 code change. Never tune prompts on data from this plan (dev data
+# comes from before the v2 window). Do not edit scenarios after the first run (plan_sha256).
+#
+# The 4 obvious fault kinds on all 3 nodes. cpu/mem/disk playbooks apply only to role `web`
+# (applies_to_roles), service restart to every node; full mode: the responder acts and a simulated
+# operator approves L3 after 60 s, so actions exist for list_actions / brief questions.
+# Cost: ~9 min per scenario (baseline full: 62 injections in 9.0 h) -> ~1.8 h per repetition.
+# Run with REPEAT=12 (~21-22 h) so the window covers two UTC days on every node (host-day briefs).
+name: assistant-v2
+description: "Assistant test v2 data: cpu, mem, disk, stop-service on web-01, db-01, file-01 (full mode)"
+profile: normal
+settle_seconds: 60
+tolerance_seconds: 60
+operator_approval_seconds: 60
+isolation: {scope: node, timeout_seconds: 1800, wait_incident_closed: true}
+scenarios:
+  - {key: web_cpu, node: web-01, kind: cpu, duration_seconds: 360, expected_rules: [cpu_high]}
+  - {key: web_mem, node: web-01, kind: mem, duration_seconds: 360, expected_rules: [mem_high]}
+  - {key: web_disk, node: web-01, kind: disk, duration_seconds: 240, expected_rules: [disk_warn, disk_crit]}
+  - {key: web_stop_service, node: web-01, kind: stop-service, duration_seconds: 240, expected_rules: [service_down]}
+  - {key: db_cpu, node: db-01, kind: cpu, duration_seconds: 360, expected_rules: [cpu_high]}
+  - {key: db_mem, node: db-01, kind: mem, duration_seconds: 360, expected_rules: [mem_high]}
+  - {key: db_disk, node: db-01, kind: disk, duration_seconds: 240, expected_rules: [disk_warn, disk_crit]}
+  - {key: db_stop_service, node: db-01, kind: stop-service, duration_seconds: 240, expected_rules: [service_down]}
+  - {key: file_cpu, node: file-01, kind: cpu, duration_seconds: 360, expected_rules: [cpu_high]}
+  - {key: file_mem, node: file-01, kind: mem, duration_seconds: 360, expected_rules: [mem_high]}
+  - {key: file_disk, node: file-01, kind: disk, duration_seconds: 240, expected_rules: [disk_warn, disk_crit]}
+  - {key: file_stop_service, node: file-01, kind: stop-service, duration_seconds: 240, expected_rules: [service_down]}

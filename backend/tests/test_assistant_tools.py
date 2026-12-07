@@ -58,7 +58,7 @@ async def test_args_are_validated_against_live_enums(engine: AsyncEngine) -> Non
 
 
 def test_grammar_schema_mirrors_the_pydantic_models() -> None:
-    enums = T.Enums(("web-01",), ("cpu.percent",), ("kill_cpu_hog",))
+    enums = T.Enums(("web-01",), ("cpu.percent",), ("kill_cpu_hog",), (), ("cpu_high",))
     branches = {b["properties"]["tool"]["const"]: b for b in T.tool_branches(enums)}
     assert set(branches) == set(T.ARG_MODELS)
     for name, model in T.ARG_MODELS.items():

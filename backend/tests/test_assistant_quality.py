@@ -4,7 +4,8 @@ hypotheses, A4 tool arguments in the logged steps, A5 accept reports the existin
 decide() path, A6 provisional tokens. A3 (warm-up after a restart) needs the real model container:
 tests/test_assistant_model.py."""
 
-from datetime import timedelta
+from dataclasses import replace
+from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -91,6 +92,8 @@ async def test_dated_list_alerts_drops_the_firing_shortcut(engine: AsyncEngine) 
     await seed(engine)  # two FIRING alerts started at NOW
     async with ro_conn() as ro:
         ctx = await tool_ctx(ro)
+        # the data is older than this seed in the product; 12-04 must not be "before the data"
+        ctx.enums = replace(ctx.enums, data_start=date(2026, 12, 1))
         res = await T.run_tool(
             ctx, "list_alerts", T.validate_args("list_alerts", {"to_date": "2026-12-04"}, ctx.enums)
         )
@@ -98,6 +101,20 @@ async def test_dated_list_alerts_drops_the_firing_shortcut(engine: AsyncEngine) 
     h = header_of(res.block.text)
     # a firing alert from another day is not "on 12-04" (without dates it is always listed)
     assert h["qatorlar"] == 0 and h["to_date"] == "2026-12-04"
+
+
+async def test_a_period_before_the_data_is_no_data_not_zero(engine: AsyncEngine) -> None:
+    await seed(engine)  # the first alert is on 2026-12-05
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        assert ctx.enums.data_start == date(2026, 12, 5)
+        args = T.validate_args(
+            "list_incidents", {"from_date": "2025-12-01", "to_date": "2025-12-31"}, ctx.enums
+        )
+        with pytest.raises(T.OutsideData, match="ma'lumot yo'q: tizim ma'lumotlari 2026-12-05"):
+            await T.run_tool(ctx, "list_incidents", args)
+        ok = T.validate_args("list_incidents", {"from_date": "2026-12-01"}, ctx.enums)
+        assert (await T.run_tool(ctx, "list_incidents", ok)).block is not None  # overlaps: fine
 
 
 async def test_list_actions_counts_with_granted_columns_only(engine: AsyncEngine) -> None:

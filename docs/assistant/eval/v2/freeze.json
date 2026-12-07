@@ -1,0 +1,14 @@
+{
+ "frozen_at": "2026-12-07T19:41:18+00:00",
+ "prompt_version": "p7",
+ "prompt_sha256": "4995b213b362b8f5",
+ "code_commit": "14b59d96c986d1fcd592da762a64487598a13cbb",
+ "inputs": {
+  "generator": "fb31fe0ef402b17954edb7266cd38744700a4f58d074ae3b848976e654a9c66b",
+  "generator_helpers": "38981f0bbad33cd575ad99e7f45e4e7fa5ec7d439eccfc6c4635d7a8ed678393",
+  "truth_queries": "df496f3de5aeed2fd632cdd97eb5d2320fc112184c296d1bd62110fad0f7ea49",
+  "readme": "62b597e22b17cca96a01e4af65a03f3e8709b44cf16db6bff06d4d43a4289ce4",
+  "models_lock": "8f47620b1c2ce04883728f23527beae4e28607f2334da5fa5d78eb2dfe95fafd"
+ },
+ "note": "p7 after 3 dev2 iterations (11a-4); re-frozen after the generator '*' fix (README v2 amendment 3), prompt unchanged"
+}

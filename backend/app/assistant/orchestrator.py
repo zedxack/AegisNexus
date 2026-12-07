@@ -17,14 +17,14 @@ import json
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
 
-from app.assistant import postcheck
+from app.assistant import facts, postcheck
 from app.assistant.format import Block, truncation_note
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
@@ -37,6 +37,8 @@ from app.assistant.prompts import (
 from app.assistant.tools import (
     STEP_LABELS,
     CannotDo,
+    OutsideData,
+    ToolArgs,
     ToolContext,
     ToolRefused,
     canonical_call,
@@ -128,6 +130,72 @@ def unasked_filter(tool: str, args: Any, question: str) -> tuple[str, str] | Non
     q = normalise(question)
     words = FILTER_WORDS.get((name, value), (value,))
     return None if any(w in q for w in words) else (name, value)
+
+
+# ADR 0011 T2: a hostname-like word of the question ("mail-01", "backup-02") that is not a
+# registered server is refused BEFORE the model runs: the grammar only offers registered hosts,
+# so a model would otherwise silently answer about another server.
+HOST_WORD = re.compile(r"(?<![\w-])([a-z]{2,}(?:-[a-z]{2,})*-\d{2,3})(?!\d)")
+NOT_HOST = ("top", "eng", "utf", "iso", "sha", "md", "rfc", "cve", "covid")
+
+
+def _host_like(word: str, q: str, hosts: tuple[str, ...]) -> bool:
+    """ "proxy-01", "web-10", "node-12 serveri" name a server; "http-502", "tcp-80", "cpu-95"
+    (no zero-padded number, no known host prefix, no "server" after it) do not."""
+    prefix, number = word.rsplit("-", 1)
+    if prefix.split("-")[0] in NOT_HOST:
+        return False
+    known_prefixes = {h.rsplit("-", 1)[0] for h in hosts}
+    followed = re.search(rf"{re.escape(word)}\w*\W+(server|host|node|mashina)", q)
+    return number.startswith("0") or prefix in known_prefixes or followed is not None
+
+
+SCOPED_TOOLS = ("list_alerts", "list_incidents", "list_actions")
+EVERY_HOST = re.compile(
+    r"boshqa|qolgan|har bir|barcha|hamma|solishtir|qaysi server|tashqari|jami|umumiy|\d+siz\b"
+)
+ROLE_HOST = re.compile(r"fayl|\bweb|\bveb|\bdb\b|baza|database")  # a server named by its role
+
+
+def host_scope(
+    tool: str, parsed: ToolArgs, named: list[str], question: str, first: bool
+) -> tuple[ToolArgs, str]:
+    """The hostname of a list_* call comes from the question, not from the model (dev2 WF004,
+    WT005, WT007: p6's prompt rule did not hold). One named server (and no "every/other server"
+    wording) -> that server; no named server -> no hostname on the FIRST call (a later call may
+    filter by a server an earlier result named; "web-01 dan tashqari", "jami" or a server named by
+    its role keep the model's choice: reviewer, after test v2)."""
+    if tool not in SCOPED_TOOLS:
+        return parsed, ""
+    have = getattr(parsed, "hostname", None)
+    q = normalise(question)
+    if not first:  # a later call may filter by a server an earlier result named
+        return parsed, ""
+    if len(named) == 1 and not EVERY_HOST.search(q):
+        if have != named[0]:
+            return parsed.model_copy(update={"hostname": named[0]}), "host_from_question"
+    elif not named and have is not None and not ROLE_HOST.search(q):
+        return parsed.model_copy(update={"hostname": None}), "host_not_in_question"
+    return parsed, ""
+
+
+def named_hosts(question: str, hosts: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """(registered hosts the question names, hostname-like words that are no registered host).
+    An Uzbek suffix may be glued to the name: "web-01da", "db-01ning"."""
+    q = normalise(question)
+    known = [h for h in hosts if re.search(rf"(?<![\w-]){re.escape(h)}(?!\d)", q)]
+    unknown = [
+        w for w in dict.fromkeys(HOST_WORD.findall(q)) if w not in hosts and _host_like(w, q, hosts)
+    ]
+    return known, unknown
+
+
+def unknown_host_reason(unknown: list[str], hosts: tuple[str, ...]) -> str:
+    names = ", ".join(unknown)
+    return (
+        f"Bunday server yo'q: {names} tizimda ro'yxatdan o'tmagan. "
+        f"Mavjud serverlar: {', '.join(hosts) or 'hech biri'}."
+    )
 
 
 # ------------------------------------------------------------------------------ streaming
@@ -274,6 +342,21 @@ class Orchestrator:
         self.steps: list[StepRecord] = []
         self.filter_notes: list[str] = []
         self.question = ""
+        self.skeleton: tuple[str, str] | None = None  # T2: (facts block id, facts text)
+
+    def _refusal(self, reason: str) -> Outcome:
+        checked = postcheck.check(reason, [], set(), [], question=self.question)
+        if self.skeleton:  # T2: the refusal stands; the computed facts follow it
+            return Outcome("refused", f"{checked.answer}\n{self.skeleton[1]}",
+                           [self.skeleton[0]], checked.flags)  # fmt: skip
+        return Outcome("refused", checked.answer, flags=checked.flags)
+
+    def _facts_only(self, failed: Outcome) -> Outcome:
+        assert self.skeleton is not None
+        block_id, facts_text = self.skeleton
+        why = failed.flags[0]["flag"] if failed.flags else failed.status
+        return Outcome("ok", f"{facts_text}\n(Izoh yozilmadi: {why}.)", [block_id],
+                       [*failed.flags, {"flag": "facts_only", "why": why}])  # fmt: skip
 
     def _mark(self, key: str) -> None:
         self.metrics.setdefault(key, round(time.monotonic() - self.t0, 3))
@@ -300,6 +383,8 @@ class Orchestrator:
                 "Javob bera olmadim: model xizmati javob bermadi.",
                 flags=[{"flag": "llm_unavailable", "detail": str(e)[:200]}],
             )
+        if self.skeleton and out.status in ("timeout", "error"):
+            out = self._facts_only(out)  # T2: computed facts stand without the model's comment
         out.steps = self.steps
         out.blocks = list(self.ctx.blocks)
         self._mark("total_s")
@@ -312,13 +397,53 @@ class Orchestrator:
     async def _loop(self, question: str, now: datetime) -> Outcome:
         self.question = question
         enums = self.ctx.enums
-        system = system_prompt(self.s, enums)
+        system = system_prompt(self.s, enums)  # full host list: the cached prompt never changes
+        known, unknown = named_hosts(question, enums.hosts)
+        if unknown:  # ADR 0011 T2: refused in code, the model is never called
+            reason = unknown_host_reason(unknown, enums.hosts)
+            self.steps.append(
+                StepRecord(1, "cannot_do", {"reason": reason}, "final", note="unknown_host_guard")
+            )
+            self.emit(Event("step", {"n": 1, "tool": "cannot_do", "label": STEP_LABELS["cannot_do"],
+                                     "args": {"reason": reason}, "duplicate": False,
+                                     "auto": True}))  # fmt: skip
+            return Outcome("refused", reason, flags=[{"flag": "unknown_host", "hosts": unknown}])
+        if known:  # the grammar (and the re-validation) offer only the hosts the question names
+            enums = replace(enums, hosts=tuple(known))
         self.metrics["prompt_version"] = PROMPT_VERSION
         self.metrics["prompt_sha256"] = hashlib.sha256(system.encode()).hexdigest()[:16]
         messages = [
             {"role": "system", "content": system},
             {"role": "user", "content": f"Hozir (UTC): {now:%Y-%m-%d %H:%M:%S}\nSavol: {question}"},
         ]
+        spec = facts.detect(question, self.ctx.enums.hosts, now)
+        made = None
+        if spec:
+            try:
+                made = await facts.skeleton(self.ctx, spec)
+            except OutsideData as e:  # a brief of a day before the data (reviewer, after test v2)
+                step = StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(), "refused")
+                step.note = "outside_data"
+                self.steps.append(step)
+                return self._refusal(str(e))
+            except DBAPIError as e:  # an observation, not a crash: the model path continues
+                await self.ctx.conn.rollback()
+                self.steps.append(StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(),
+                                             "db_error", note=type(e.orig).__name__ if e.orig
+                                             else "DBAPIError"))  # fmt: skip
+        if spec and made:  # T2: brief / postmortem facts computed in code, before the model
+            block, facts_text = made
+            self.skeleton = (block.block_id, facts_text)
+            rec = StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(), "ok",
+                             block.block_id, f"{block.rows_shown}/{block.rows_total}",
+                             block.tokens, "facts_skeleton")  # fmt: skip
+            self.steps.append(rec)
+            label = "faktlar hisoblanyapti"
+            data = {"n": rec.n, "tool": rec.tool, "label": label, "args": rec.args,
+                    "duplicate": False, "auto": True}  # fmt: skip
+            self.emit(Event("step", data))
+            note = facts.INSTRUCTION[spec.kind].format(block=block.block_id)
+            messages.append({"role": "user", "content": f"{block.text}\n{note}"})
         seen: dict[str, str] = {}  # canonical tool call -> block id (or outcome)
         tool_calls = 0
         allow_tools = True
@@ -374,11 +499,13 @@ class Orchestrator:
                 )
                 tool_calls += 1
                 continue
+            parsed, scoped = host_scope(tool, parsed, known, question, first=not self.ctx.blocks)
+            if scoped:
+                rec.note = scoped
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"
-                checked = postcheck.check(parsed.reason, [], set(), [], question=question)
-                return Outcome("refused", checked.answer, flags=checked.flags)
+                return self._refusal(parsed.reason)
             self._mark("first_step_s")
             # "Same tool + same arguments": compared after validation (defaults filled in) and with
             # ids resolved, so a short ref and the full uuid of one incident are the same call.
@@ -401,6 +528,9 @@ class Orchestrator:
                 continue
             try:
                 result = await run_tool(self.ctx, tool, parsed)
+            except OutsideData as e:
+                rec.outcome, rec.note = "refused", "outside_data"
+                return self._refusal(str(e))
             except ToolRefused as e:
                 rec.outcome, rec.note = "refused", str(e)
                 seen[canonical] = "xato"
@@ -526,6 +656,10 @@ class Orchestrator:
             question=self.question,
         )
         answer = checked.answer if checked.rejected else fa.answer
+        if not checked.rejected and (
+            cm := postcheck.count_mismatch(fa.answer, self.question, self.ctx.enums.hosts, texts)
+        ):
+            checked.flags.append(cm)
         out = Outcome(
             "error" if checked.rejected else "ok",
             answer,
@@ -541,6 +675,19 @@ class Orchestrator:
                 out.flags.append({"flag": "hypothesis_without_evidence", "causes": dropped})
             if not kept:
                 out.insufficient_data = True
+        ranked = [(b, ids) for b, ids in self.ctx.ranked.items() if ids]
+        if not checked.rejected and ranked:  # T2: the similar incidents in ranking order, by code
+            block_id, ids = ranked[-1]
+            listed = "; ".join(f"{n}) {x}" for n, x in enumerate(ids, 1))
+            out.answer = (
+                f"O'xshash insidentlar (tizim reytingi, eng yaqini birinchi): {listed}.\n"
+                f"{out.answer}"
+            )
+            out.citations = list(dict.fromkeys([block_id, *out.citations]))
+        if not checked.rejected and self.skeleton:  # T2: computed facts first, then the comment
+            block_id, facts_text = self.skeleton
+            out.answer = f"{facts_text}\nIzoh: {out.answer}"
+            out.citations = list(dict.fromkeys([block_id, *out.citations]))
         if not checked.rejected:
             # Never trust the model to mention a cut: a cited block that was truncated gets the
             # formatter's own note appended, deterministically.

@@ -176,9 +176,9 @@ def psql(sql: str, params: dict[str, Any]) -> list[str]:
         "ON_ERROR_STOP=1",
     ]
     for k, v in params.items():
-        if not re.fullmatch(
+        if str(v) != "*" and not re.fullmatch(
             r"[A-Za-z0-9_.:/, -]+", str(v)
-        ):  # values are quoted by psql (:'var'); no quotes allowed
+        ):  # values are quoted by psql (:'var'); no quotes allowed; "*" = every host (v2 whole day)
             raise ValueError(f"unsafe param {k}={v!r}")
         args += ["-v", f"{k}={v}"]
     # psql only interpolates :'var' in statements read from stdin/-f, not in -c
@@ -1449,5 +1449,9 @@ if __name__ == "__main__":
         dev_main()
     elif sys.argv[1:] == ["test"]:
         main()  # rebuilds the TEST split: never after it was frozen (README s.7)
+    elif sys.argv[1:] in (["v2"], ["dev2"]):  # Stage 11a-4: docs/assistant/eval/v2/README.md
+        import build_eval_v2
+
+        build_eval_v2.v2_main() if sys.argv[1] == "v2" else build_eval_v2.dev2_main()
     else:
-        sys.exit("usage: build_eval.py test|amend|dev")
+        sys.exit("usage: build_eval.py test|amend|dev|dev2|v2")

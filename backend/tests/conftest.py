@@ -1,6 +1,7 @@
 import asyncio
 import os
 from collections.abc import AsyncIterator, Iterator
+from datetime import date
 from pathlib import Path
 
 import asyncpg
@@ -57,11 +58,15 @@ async def _ensure_test_database() -> None:
 async def _ensure_yesterday_partition() -> None:
     """The migration creates partitions from TODAY on, the maintenance loop also keeps yesterday
     (days_back=1). Tests write samples up to a few minutes into the past, which fell into the
-    missing yesterday partition during the first minutes after 00:00 UTC (flaky CheckViolation)."""
+    missing yesterday partition during the first minutes after 00:00 UTC (flaky CheckViolation).
+    Some assistant tests write samples at a fixed date (2026-12-05): their days are created too."""
     eng = create_async_engine(get_settings().database_url, poolclass=NullPool)
     try:
         async with eng.begin() as conn:
             await ensure_partitions(conn, days_ahead=3, days_back=1)
+            # the assistant fixtures write at a FIXED date (assistant_helpers.NOW = 2026-12-05):
+            # create exactly those days, whatever today is (reviewer, after test v2)
+            await ensure_partitions(conn, today=date(2026, 11, 28), days_ahead=10)
     finally:
         await eng.dispose()
 

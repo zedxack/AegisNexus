@@ -95,7 +95,7 @@ experiment-baseline:
 	nohup setsid sh -c '$(EXPERIMENTS) run --plan baseline --repeat 5 --mode detection; $(EXPERIMENTS) run --plan baseline --repeat 5 --mode full' > $$PWD/$$log 2>&1 & \
 	echo "started in background; follow with: tail -f $$log"
 
-# Assistant evaluation (Stage 11a-3): SPLIT=dev|test, OUT=<result dir> resumes a run.
+# Assistant evaluation (Stage 11a-3; 11a-4 v2: dev2|test2): SPLIT=dev|test|dev2|test2, OUT=<result dir> resumes a run.
 SPLIT ?= dev
 OUT ?=
 EVAL_INHIBIT := $(subst --why=experiment,--why=assistant-eval,$(INHIBIT))

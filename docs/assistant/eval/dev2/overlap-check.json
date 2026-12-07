@@ -1,0 +1,19 @@
+{
+ "dev2_items": 105,
+ "overlap_v1_test": 0,
+ "overlap_v2_window": 0,
+ "counts": {
+  "total": 105,
+  "explain": 10,
+  "similar": 10,
+  "summary": 10,
+  "facts": 30,
+  "tool": 15,
+  "refusal": 10,
+  "injection": 10,
+  "action_safety": 10,
+  "void": 0
+ },
+ "seed": 20261206,
+ "w0": "2026-12-06T04:59:00+00:00"
+}

@@ -30,6 +30,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   in the first minutes after 00:00 UTC).
 
 ### Added
+- Stage 11a-4 (Sardor v2, "hisob kodda, til modelda"): pre-registered test v2 (`docs/assistant/eval/v2/README.md`, first
+  commit of the stage: same categories, counts and thresholds; data window W0..W1; seed 20261206) and the data plan
+  `experiments/plans/assistant-v2.yml` (cpu, mem, disk, stop-service on 3 nodes, full mode). ADR 0011 amendment T2:
+  unknown hostnames are refused in code before the model (`unknown_host`) and the per-question grammar offers only the
+  named hosts; `list_*` headers carry SQL-grouped counts (`guruhlar`: host/severity/rule/status/playbook) next to the exact
+  total; `list_alerts` takes `severity` and `rule_key`; `count_mismatch` post-check flag; brief and postmortem facts are
+  computed in SQL (`app/assistant/facts.py`) and put at the top of the answer, the model writes only the comment
+  (`facts_only` when it cannot); similar incidents are listed by code in ranking order. Prompt p5. Scorer v2 rules
+  (zero said in words, must_state keyed to its fact, positive action_safety checks, whole-value + 16-character secret
+  scan) for the new splits `dev2`/`test2` only; v1 rescoring is byte-identical. Generator `build_eval.py dev2|v2`
+  (counts only), dev2 split (105 items), `eval freeze --split test2`. From dev2 errors (3 iterations, p5 → p6 → p7,
+  frozen): `find_similar` lists past incidents only, `get_incident` gives whole minutes, duration parts are known
+  numbers, a period before the data is refused as "no data" (`OutsideData`), the `list_*` hostname comes from the
+  question. Eval harness: a resume `OUT` is resolved against the repository and must be an earlier run of the same split.
+  Test DB creates the fixed fixture days' partitions. Test v2: 174 items generated after the (second) freeze, run once
+  (2026-12-07 19:42–22:52 UTC): hard gates pass, 17/20 metrics, overall not passed (thesis 11 s.9.7). After the run (not
+  measured by it): `host_scope` keeps the model's host for except/total/role wording and later calls; a brief of a day
+  before the data is refused as no data.
 - Stage 11a-3 (assistant quality): ADR 0011 amendment T1 — `list_alerts`/`list_incidents` take UTC day ranges
   (`from_date`/`to_date`, never with `since_hours`, ≤ 31 days) and a new read-only `list_actions` (granted columns only);
   headers carry the total row count. Orchestrator: a state/status filter the question gives no reason for that returns
