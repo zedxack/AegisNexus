@@ -134,3 +134,10 @@ postmortem faktlar skeleti kodda, similar uchdan-uchga xatosining sababi dev'da 
   traceback freym qatorlari va istisno turi chiqarildi). Tuzatma: `build_eval.py` da `*` qiymati (barcha hostlar) ruxsat etildi.
   Generator freeze'ning qotirilgan kirishi bo'lgani uchun freeze qayta qilindi — **prompt o'zgarmadi (p7)**, kod faqat shu
   qatorga farq qiladi.
+* 2026-12-07, 4-yozuv (test v2 **yugurishidan keyin**, faqat qayd; hech qanday qoida o'zgarmadi): yakuniy reviewer topilmalari.
+  (1) Qo'lda yozilgan test hovuzlari dev hovuzlari bilan bir muallif tomonidan, ko'pincha juft parafraz sifatida yozilgan;
+  p6/p7 dagi ayrim iboralar test bandlariga yaqin, "ob-havo/she'r" so'zlarining dev2 da asosi yo'q (thesis 11 §9.7). (2) Freeze
+  bandlarga xesh bilan bog'lanmagan va qayta freeze `freeze.json` ni qo'lda o'chirib qilingan; "test bir marta" natija papkasi
+  mavjudligiga tayanadi. (3) §7 dagi `void` `items.jsonl` ni o'zgartirsa xesh tekshiruvi bilan to'qnashadi — voidlar faqat
+  yugurishdan keyin, alohida faylda bo'lishi kerak (bu yugurishda void 0). Keyingi test uchun takliflar; bu yugurish natijasiga
+  ta'sir qilmaydi.

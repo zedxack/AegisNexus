@@ -44,7 +44,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   frozen): `find_similar` lists past incidents only, `get_incident` gives whole minutes, duration parts are known
   numbers, a period before the data is refused as "no data" (`OutsideData`), the `list_*` hostname comes from the
   question. Eval harness: a resume `OUT` is resolved against the repository and must be an earlier run of the same split.
-  Test DB keeps a week of metric partitions. Test v2: 174 items generated once after the freeze, run once.
+  Test DB creates the fixed fixture days' partitions. Test v2: 174 items generated after the (second) freeze, run once
+  (2026-12-07 19:42–22:52 UTC): hard gates pass, 17/20 metrics, overall not passed (thesis 11 s.9.7). After the run (not
+  measured by it): `host_scope` keeps the model's host for except/total/role wording and later calls; a brief of a day
+  before the data is refused as no data.
 - Stage 11a-3 (assistant quality): ADR 0011 amendment T1 — `list_alerts`/`list_incidents` take UTC day ranges
   (`from_date`/`to_date`, never with `since_hours`, ≤ 31 days) and a new read-only `list_actions` (granted columns only);
   headers carry the total row count. Orchestrator: a state/status filter the question gives no reason for that returns
