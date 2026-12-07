@@ -819,6 +819,12 @@ O'tmagan uchta metrika (yugurishdan keyin ko'rilgan; hech narsa sozlanmadi):
   papkasi mavjudligi bilan cheklangan. Keyingi bosqich uchun taklif (kod v2 freeze kirishlarini o'zgartirgani uchun hozir qilinmadi).
 * README §7 dagi `void` tartibi `items.jsonl` ni o'zgartirsa xesh tekshiruvi bilan to'qnashadi — bu yugurishda void 0 bo'ldi.
 
+**Foydalanuvchi qarori (2026-12-08): test v2 natijasi shu cheklov bilan qabul qilindi.** Test hovuzlari dev hovuzlari bilan
+bir muallifdan (p6 dagi "ob-havo, she'r" misoli shuni ko'rsatadi); shuning uchun **refusal va tool natijalari yuqori chegara
+(upper bound) sifatida o'qiladi**, ya'ni haqiqiy mustaqil natija bundan yaxshi emas. Mustaqil o'lchov — inson bahosi
+(30 band, `docs/assistant/eval/human-rating-test2-20261207T194215Z.md`); natijasi hali kiritilmagan.
+Freeze-bandlar bog'lanishi va yugurish yozuvi keyingi bosqichda qo'shildi (README v2 5-yozuv).
+
 ### 9.8. Yakuniy mustaqil ko'rib chiqish (test v2 vaqtida, faqat o'qish; test bandlari va natijalari unga yopiq)
 10 topilma; xavfsizlik bo'yicha topilma yo'q (yangi grant, sir ustuni, ikkinchi tasdiq yo'li yo'q); thesis'dagi dev2 raqamlari
 natija fayllariga mos. Test yugurishi tugagach (kod u paytda o'zgartirilmadi):
