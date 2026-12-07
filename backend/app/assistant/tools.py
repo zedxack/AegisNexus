@@ -14,6 +14,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 from uuid import UUID
 
@@ -499,11 +500,17 @@ def table(columns: list[str], values: list[list[Any]]) -> tuple[str, list[str], 
     return "|".join(columns[i] for i in keep), ["|".join(r[i] for i in keep) for r in cells], common
 
 
+def minutes_half_up(start: datetime, end: datetime) -> int:
+    """Whole minutes, half up (the truth queries round the same way); never negative."""
+    seconds = max(0.0, (end - start).total_seconds())
+    return int(Decimal(seconds / 60).quantize(Decimal(1), ROUND_HALF_UP))
+
+
 def whole_minutes(start: datetime | None, end: datetime | None) -> str | None:
     """Duration in whole minutes, half up (dev2 WF022: 8m35s was said as 8 daqiqa)."""
     if start is None or end is None:
         return None
-    return str(int(max(0.0, (end - start).total_seconds()) / 60 + 0.5))
+    return str(minutes_half_up(start, end))
 
 
 def dur(start: datetime | None, end: datetime | None) -> str | None:
@@ -626,6 +633,16 @@ async def get_server_status(ctx: ToolContext, a: GetServerStatus) -> ToolResult:
     return await _emit(ctx, "get_server_status", a.model_dump(), cols, rows, times)
 
 
+def before_data(ctx: ToolContext, last: date) -> None:
+    """A period that ends before the first alert/incident/action has no data (not "0")."""
+    start_day = ctx.enums.data_start
+    if start_day is not None and last < start_day:
+        raise OutsideData(
+            f"Bu davr uchun ma'lumot yo'q: tizim ma'lumotlari {start_day.isoformat()} dan "
+            "boshlanadi."
+        )
+
+
 def window(ctx: ToolContext, a: DateRange, default_hours: int) -> tuple[datetime, datetime]:
     """[start, end) of a tool call: UTC calendar days (ADR 0011 T1) or the last N hours."""
     if a.has_dates:
@@ -635,12 +652,7 @@ def window(ctx: ToolContext, a: DateRange, default_hours: int) -> tuple[datetime
         assert first is not None
         if first > today:
             raise ToolRefused(f"{first.isoformat()} hali kelmagan sana")
-        start_day = ctx.enums.data_start
-        if start_day is not None and last < start_day:
-            raise OutsideData(
-                f"Bu davr uchun ma'lumot yo'q: tizim ma'lumotlari {start_day.isoformat()} dan "
-                "boshlanadi."
-            )
+        before_data(ctx, last)
         if (last - first).days >= MAX_RANGE_DAYS:
             raise ToolRefused(f"sana oralig'i {MAX_RANGE_DAYS} kundan uzun")
         start = datetime(first.year, first.month, first.day, tzinfo=UTC)

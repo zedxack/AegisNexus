@@ -14,13 +14,21 @@ UTC calendar day [00:00, 24:00) of `detected_at` (incidents), `started_at` (aler
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
 from sqlalchemy import text
 
 from app.assistant.format import Block
-from app.assistant.tools import ToolContext, ToolRefused, _emit, dur, ref, resolve_id
+from app.assistant.tools import (
+    ToolContext,
+    ToolRefused,
+    _emit,
+    before_data,
+    dur,
+    minutes_half_up,
+    ref,
+    resolve_id,
+)
 
 BRIEF_WORDS = ("brif", "brief", "kunlik hisobot", "kunlik xulosa")
 POSTMORTEM = re.compile(r"post-?mortem")
@@ -104,14 +112,14 @@ def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     return Spec("brief", day=day, host=named[0] if named else None)
 
 
-def minutes(start: datetime, end: datetime) -> int:
-    return int(Decimal((end - start).total_seconds() / 60).quantize(Decimal(1), ROUND_HALF_UP))
+minutes = minutes_half_up  # one rounding rule for get_incident and the postmortem facts
 
 
 async def _brief(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     assert spec.day is not None
     if spec.day > ctx.now.astimezone(UTC).date():
         return None
+    before_data(ctx, spec.day)  # a day before the data: "no data", never "0 insident"
     start = datetime(spec.day.year, spec.day.month, spec.day.day, tzinfo=UTC)
     p = {"h": spec.host, "a": start, "b": start + timedelta(days=1)}
     host = "(CAST(:h AS text) IS NULL OR s.hostname = :h)"

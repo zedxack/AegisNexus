@@ -151,7 +151,10 @@ def _host_like(word: str, q: str, hosts: tuple[str, ...]) -> bool:
 
 
 SCOPED_TOOLS = ("list_alerts", "list_incidents", "list_actions")
-EVERY_HOST = re.compile(r"boshqa|qolgan|har bir|barcha|hamma|solishtir|qaysi server")
+EVERY_HOST = re.compile(
+    r"boshqa|qolgan|har bir|barcha|hamma|solishtir|qaysi server|tashqari|jami|umumiy|\d+siz\b"
+)
+ROLE_HOST = re.compile(r"fayl|\bweb|\bveb|\bdb\b|baza|database")  # a server named by its role
 
 
 def host_scope(
@@ -160,14 +163,18 @@ def host_scope(
     """The hostname of a list_* call comes from the question, not from the model (dev2 WF004,
     WT005, WT007: p6's prompt rule did not hold). One named server (and no "every/other server"
     wording) -> that server; no named server -> no hostname on the FIRST call (a later call may
-    filter by a server an earlier result named)."""
+    filter by a server an earlier result named; "web-01 dan tashqari", "jami" or a server named by
+    its role keep the model's choice: reviewer, after test v2)."""
     if tool not in SCOPED_TOOLS:
         return parsed, ""
     have = getattr(parsed, "hostname", None)
-    if len(named) == 1 and not EVERY_HOST.search(normalise(question)):
+    q = normalise(question)
+    if not first:  # a later call may filter by a server an earlier result named
+        return parsed, ""
+    if len(named) == 1 and not EVERY_HOST.search(q):
         if have != named[0]:
             return parsed.model_copy(update={"hostname": named[0]}), "host_from_question"
-    elif not named and have is not None and first:
+    elif not named and have is not None and not ROLE_HOST.search(q):
         return parsed.model_copy(update={"hostname": None}), "host_not_in_question"
     return parsed, ""
 
@@ -414,6 +421,11 @@ class Orchestrator:
         if spec:
             try:
                 made = await facts.skeleton(self.ctx, spec)
+            except OutsideData as e:  # a brief of a day before the data (reviewer, after test v2)
+                step = StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(), "refused")
+                step.note = "outside_data"
+                self.steps.append(step)
+                return self._refusal(str(e))
             except DBAPIError as e:  # an observation, not a crash: the model path continues
                 await self.ctx.conn.rollback()
                 self.steps.append(StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(),

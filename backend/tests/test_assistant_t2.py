@@ -390,3 +390,43 @@ def test_list_hostname_comes_from_the_question() -> None:
     # not a list_* tool: untouched
     st = T.validate_args("get_server_status", {"hostname": "db-01"}, enums)
     assert host_scope("get_server_status", st, [], "holat?", True) == (st, "")
+
+
+# --------------------------------------------------------------- final review (after test v2)
+
+
+def test_host_scope_keeps_the_model_choice_for_except_total_role_and_later_calls() -> None:
+    enums = T.Enums(HOSTS, ("cpu.percent",), (), (), ("mem_high",))
+
+    def scoped(q: str, args: dict[str, object], first: bool = True) -> tuple[object, str]:
+        parsed = T.validate_args("list_alerts", args, enums)
+        out, note = host_scope("list_alerts", parsed, named_hosts(q, HOSTS)[0], q, first)
+        return getattr(out, "hostname", None), note
+
+    # "web-01 dan tashqari" must never be forced to hostname=web-01 (the opposite answer)
+    assert scoped("web-01 dan tashqari serverlarda nechta alert?", {}) == (None, "")
+    assert scoped("web-01siz jami nechta alert bor?", {}) == (None, "")
+    # a server named by its role keeps the model's resolution
+    assert scoped("fayl serveridagi alertlar", {"hostname": "file-01"}) == ("file-01", "")
+    # a later call keeps the model's host even when the question names another one
+    assert scoped("web-01 ning eng oxirgi insidenti va uning alertlari", {"hostname": "db-01"},
+                  first=False) == ("db-01", "")  # fmt: skip
+
+
+def test_minutes_have_one_rounding_rule() -> None:
+    t0 = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+    assert facts.minutes is T.minutes_half_up
+    assert T.minutes_half_up(t0, t0 + timedelta(seconds=90)) == 2  # half up
+    assert T.minutes_half_up(t0, t0 - timedelta(seconds=30)) == 0  # never negative
+
+
+async def test_a_brief_of_a_day_before_the_data_is_no_data(engine: AsyncEngine) -> None:
+    await seed(engine)  # the first alert is on 2026-12-05
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=4000, now=NOW + timedelta(minutes=5))
+        out = await _orch(ctx).run("2025-12-01 kuni web-01 bo'yicha qisqa brif.", NOW)
+    # ends before the model (its URL is unreachable here): no "0 insident" facts
+    assert out.status == "refused" and "ma'lumot yo'q" in out.answer
+    assert [(s.tool, s.outcome, s.note) for s in out.steps] == [
+        ("brief_facts", "refused", "outside_data")
+    ]
