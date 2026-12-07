@@ -128,3 +128,9 @@ postmortem faktlar skeleti kodda, similar uchdan-uchga xatosining sababi dev'da 
   * **Talqin uchun:** brif/postmortem `must_state` faktlari T2 da kod tomonidan javobga qo'yiladi — v2 summary natijasi
     asosan **tizimni** (kod + model) o'lchaydi, v1 bilan "faqat model" sifatida solishtirilmaydi. `count_mismatch` —
     faqat ma'lumot uchun bayroq, baholashga kirmaydi.
+* 2026-12-07, 3-tuzatma (freeze'dan keyin, test v2 bandlari yaratilishidan **oldin**): birinchi freeze (`0bb58a1`, 19:40 UTC)
+  bilan generator ishga tushganda butun-kun zaxira yo'li (1-tuzatma) `clean("*", …)` da to'xtadi: umumiy `psql` yordamchisining
+  parametr filtri `*` ni qabul qilmasdi (dev2 bu yo'ldan o'tmagan). Hech qanday fayl yozilmadi, band ko'rilmadi (faqat
+  traceback freym qatorlari va istisno turi chiqarildi). Tuzatma: `build_eval.py` da `*` qiymati (barcha hostlar) ruxsat etildi.
+  Generator freeze'ning qotirilgan kirishi bo'lgani uchun freeze qayta qilindi — **prompt o'zgarmadi (p7)**, kod faqat shu
+  qatorga farq qiladi.
