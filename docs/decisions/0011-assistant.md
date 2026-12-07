@@ -227,3 +227,8 @@ test bilan (`backend/tests/test_assistant_t2.py`).
 * **O'zgarmaydi:** xavfsizlik modeli (hamma o'qish `aegis_assistant` roli orqali, yangi grant yo'q, sir ustunlari yo'q),
   takliflar faqat `propose_action` → responder yo'li, tasdiq faqat `decide()`; tool natijasi ≤ 600 token; test v1
   natijasi; v2 chegaralari (`docs/assistant/eval/v2/README.md`).
+* **Dev2 xatolaridan keyingi kod tuzatmalari** (2026-12-07, freeze'dan oldin; thesis 11 §9.5): `find_similar` faqat
+  so'ralgan insidentdan **oldingi** insidentlarni qaytaradi (hujjatdagi "o'tgan" mazmuni, kodda filtr yo'q edi);
+  `get_incident` da butun daqiqalar ustuni; ma'lumot boshlanishidan oldin tugaydigan davr → `OutsideData` (rad, "0" emas;
+  chegara — birinchi alert/insident/amal kuni, yangi grant yo'q); `list_*` dagi hostname savoldan olinadi (bitta nomlangan
+  server → o'sha; nomlanmagan → birinchi chaqiruvda olib tashlanadi). Prompt p6 → p7 muzlatildi.
