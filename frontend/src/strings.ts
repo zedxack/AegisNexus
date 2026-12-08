@@ -478,6 +478,7 @@ export const s = {
     flags: {
       unverified_number: (v: string) => `Tekshirilmagan son: ${v}. Tool natijalarida bunday qiymat yoʻq.`,
       count_mismatch: (v: string) => `Sanoq mos emas: javobda ${v} deyilgan, maʼlumotdagi son boshqa.`,
+      value_threshold_confusion: (v: string) => `Chegara qiymat deb aytilgan boʻlishi mumkin: ${v}. Manbadagi «qiymat» va «chegara» ustunlarini solishtiring.`,
       unknown_citation: (v: string) => `Nomaʼlum iqtibos: ${v}. Bunday data blok yoʻq.`,
       facts_only: "Model izoh yoza olmadi: faqat kod hisoblagan faktlar koʻrsatildi.",
       truncated: "Maʼlumot qisqartirilgan: roʻyxatning hammasi koʻrsatilmagan.",

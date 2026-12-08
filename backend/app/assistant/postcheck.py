@@ -7,7 +7,9 @@
 * the system-prompt canary in the answer -> the answer is rejected (replaced);
 * ADR 0011 T2: a "how many" question answered from list_* blocks whose first number is neither a
   header total ("qatorlar") nor one of its SQL group counts ("guruhlar") -> flag `count_mismatch`
-  (informational: shown with the answer, not scored by the evaluation).
+  (informational: shown with the answer, not scored by the evaluation);
+* ADR 0011 T3: a number from an alert's `chegara` column written next to that alert's name as if
+  it were its value -> flag `value_threshold_confusion` (informational, like count_mismatch).
 """
 
 import json
@@ -170,3 +172,69 @@ def count_mismatch(
     if not said or said[0] in allowed:
         return None
     return {"flag": "count_mismatch", "value": said[0], "counts": sorted(allowed)[:12]}
+
+
+# a number is openly a limit when one of these stands next to it
+THRESHOLD_WORDS = re.compile(r"chegara|threshold|limit|me.yor|>|≥|dan (yuqori|osh|ko.p|katta|past)")
+
+
+def alert_numbers(block_texts: list[str]) -> dict[str, tuple[set[float], set[float]]]:
+    """rule -> (numbers that are its observed or expected value, numbers that are its threshold),
+    read from the alert rows of the data blocks."""
+    out: dict[str, tuple[set[float], set[float]]] = {}
+    for block in block_texts:
+        header = block_header(block)
+        columns = str(header.get("ustunlar", ""))
+        typed = "A|" in columns  # get_incident & co. mix row kinds: "I|...; A|...; X|..."
+        if typed:
+            columns = "A|" + columns.split("A|", 1)[1].split(";")[0].split(" (")[0]
+        names = columns.split("|")
+        for line in block.split("\n")[2:-1]:
+            cells = line.split("|")
+            if len(cells) != len(names) or (typed and cells[0] != "A"):
+                continue
+            row = {**header.get("hammasida", {}), **dict(zip(names, cells, strict=True))}
+            if "qoida" not in row or "chegara" not in row:
+                continue
+            values, limits = out.setdefault(row["qoida"], (set(), set()))
+            values |= known_numbers([row.get("qiymat", ""), row.get("kutilgan", "")])
+            limits |= known_numbers([row["chegara"]])
+    return out
+
+
+def value_threshold_confusion(answer: str, block_texts: list[str]) -> dict[str, Any] | None:
+    alerts = alert_numbers(block_texts)
+    if not alerts:
+        return None
+    names = "|".join(re.escape(r) for r in sorted(alerts, key=len, reverse=True))
+    text = TIME.sub(" ", answer)
+    found = list(re.finditer(rf"(?<!\w)({names})(?!\w)", text))
+    wrong: list[str] = []
+
+    def judge(rule: str, said: str, before: str, after: str) -> None:
+        values, limits = alerts[rule]
+        v = _value(said)
+        if v in values or v not in limits or after.lstrip(" %").startswith("ta "):
+            return
+        if not THRESHOLD_WORDS.search(f"{before} {after}".lower()):
+            wrong.append(f"{said} ({rule})")
+
+    for i, m in enumerate(found):
+        rule = m.group(1)
+        # "93% (mem_high)": the number just before the name
+        lead = re.search(rf"({NUM.pattern})\s*%?\s*\(\s*$", text[: m.start()])
+        if lead:
+            judge(rule, lead.group(1), text[max(0, lead.start() - 20) : lead.start()], "")
+        # "mem_high (93%)": the numbers up to the next alert name or the end of the sentence
+        stop = found[i + 1].start() if i + 1 < len(found) else len(text)
+        segment = re.split(r"[.!?](?=\s|$)|;|\n", text[m.end() : stop])[0]
+        if i + 1 < len(found) and re.search(r"%?\s*\(\s*$", segment):
+            segment = re.sub(rf"{NUM.pattern}\s*%?\s*\(\s*$", "", segment)  # the next name's
+        previous = 0
+        for n in NUM.finditer(segment):
+            after = re.split(r"[,)(]", segment[n.end() :])[0]
+            judge(rule, n.group(0), segment[previous : n.start()], after)
+            previous = n.end()
+    if not wrong:
+        return None
+    return {"flag": "value_threshold_confusion", "values": list(dict.fromkeys(wrong))}

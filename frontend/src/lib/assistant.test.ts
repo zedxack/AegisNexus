@@ -72,6 +72,12 @@ describe("post-check line", () => {
     const out = checks(view({ flags: [{ flag: "unverified_number", values: ["57", "3"] }] }));
     expect(out).toEqual([{ tone: "crit", text: "Tekshirilmagan son: 57, 3. Tool natijalarida bunday qiymat yoʻq." }]);
   });
+  it("a threshold said as a value removes the green line", () => {
+    const out = checks(view({ flags: [{ flag: "value_threshold_confusion", values: ["12 (mem_drift)"] }] }));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ tone: "crit" });
+    expect(out[0]!.text).toContain("12 (mem_drift)");
+  });
   it("an informational flag keeps the check and is explained", () => {
     expect(checks(view({ flags: [{ flag: "truncated" }] })).map((c) => c.tone)).toEqual(["ok", "warn"]);
   });

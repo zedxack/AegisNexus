@@ -660,6 +660,9 @@ class Orchestrator:
             cm := postcheck.count_mismatch(fa.answer, self.question, self.ctx.enums.hosts, texts)
         ):
             checked.flags.append(cm)
+        said = fa.answer + (" " + extra if extra else "")
+        if not checked.rejected and (vt := postcheck.value_threshold_confusion(said, texts)):
+            checked.flags.append(vt)
         out = Outcome(
             "error" if checked.rejected else "ok",
             answer,

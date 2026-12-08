@@ -78,7 +78,7 @@ export function askFailure(status: number | null, detail: string): AskFailure {
 
 export interface Check { tone: "ok" | "warn" | "crit"; text: string }
 
-const NUMBER_FLAGS = new Set(["unverified_number", "count_mismatch", "unknown_citation"]);
+const NUMBER_FLAGS = new Set(["unverified_number", "count_mismatch", "unknown_citation", "value_threshold_confusion"]);
 const FAILURE_FLAGS = new Set(["prompt_leak", "llm_unavailable", "queue_timeout", "aborted", "invalid_step", "invalid_final", "internal_error"]);
 
 function flagText(f: Flag): string {
@@ -94,7 +94,7 @@ function flagText(f: Flag): string {
  *  and none of the number/citation flags; everything else says what is wrong or unchecked. */
 export function checks(a: AnswerView): Check[] {
   const out: Check[] = a.flags.map((f) => ({
-    tone: FAILURE_FLAGS.has(f.flag) || f.flag === "unverified_number" || f.flag === "count_mismatch" ? "crit" : "warn",
+    tone: FAILURE_FLAGS.has(f.flag) || (NUMBER_FLAGS.has(f.flag) && f.flag !== "unknown_citation") ? "crit" : "warn",
     text: flagText(f),
   }));
   const doubted = a.flags.some((f) => NUMBER_FLAGS.has(f.flag) || FAILURE_FLAGS.has(f.flag));

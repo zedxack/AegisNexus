@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.analyzer.adaptive.config import load_config
-from app.assistant import facts
+from app.assistant import facts, postcheck
 from app.assistant import tools as T
 from tests.assistant_helpers import NOW, ro_conn, seed, tool_ctx
 
@@ -123,3 +123,57 @@ async def test_every_alert_row_keeps_value_threshold_and_expected(engine: AsyncE
             "mem_drift": ("93%", "12 ball", "11%"),
             "mem_high": ("93%", "90%", "-"),
         }, block
+
+
+def _block(columns: str, *rows: str, **common: str) -> str:
+    header = {"tool": "list_alerts", "ustunlar": columns} | (
+        {"hammasida": common} if common else {}
+    )
+    return "\n".join(['<data id="d1">', json.dumps(header), *rows, "</data>"])
+
+
+MEMORY = _block(
+    "id|qoida|qiymat|chegara|kutilgan",
+    "a1|mem_high|93%|90%|-",
+    "a2|mem_anomaly|93%|15.1%|11%",
+    "a3|mem_drift|93%|12 ball|11%",
+)
+
+
+@pytest.mark.parametrize(
+    ("answer", "wrong"),
+    [
+        # the observed answer (docs/thesis/11-assistant/00-observed-threshold-as-value.png)
+        ("3 ta alert bor: mem_high (93%), mem_anomaly (15.1%) va mem_drift (12%).",
+         ["15.1 (mem_anomaly)", "12 (mem_drift)"]),
+        ("mem_anomaly: 15%.", ["15 (mem_anomaly)"]),  # rounded
+        ("mem_high — 90%.", ["90 (mem_high)"]),
+        ("Xotira 15.1% (mem_anomaly) bo'lgan.", ["15.1 (mem_anomaly)"]),
+        # right readings and openly named limits
+        ("mem_high (93%), mem_anomaly (93%) va mem_drift (93%).", None),
+        ("mem_high: 93%, chegara 90%.", None),
+        ("mem_anomaly 93% (chegara 15.1%, kutilgan 11%).", None),
+        ("mem_high alerti 90% chegarasidan oshgan.", None),
+        ("mem_high 90% dan yuqori bo'ldi.", None),
+        ("mem_high (93% > 90%).", None),
+        ("mem_anomaly kutilgan 11% o'rniga 93% ko'rsatdi.", None),
+        ("mem_drift: 12 ta alert.", None),  # a count
+        ("mem_high yonmoqda. Yana 90 daqiqa kuzatamiz.", None),  # another sentence
+        ("cpu_high 90%.", None),  # not among the rows
+    ],
+)  # fmt: skip
+def test_threshold_said_as_value_is_flagged(answer: str, wrong: list[str] | None) -> None:
+    got = postcheck.value_threshold_confusion(answer, [MEMORY])
+    assert (got or {}).get("values") == wrong
+
+
+def test_alert_rows_are_read_from_every_block_shape() -> None:
+    typed = _block(
+        "I|id|host; A|id|qoida|qiymat|chegara|boshlandi (yonib turgan alertlar); X|playbook",
+        "I|i1|web-01",
+        "A|a1|mem_drift|93%|12 ball|12:00:00",
+        "X|kill_mem_hog",
+    )
+    shared = _block("id|qiymat|chegara", "a1|93%|90%", "a2|94%|90%", qoida="mem_high")
+    for block, answer in ((typed, "mem_drift 12%"), (shared, "mem_high 90%")):
+        assert postcheck.value_threshold_confusion(answer, [block]) is not None, block
