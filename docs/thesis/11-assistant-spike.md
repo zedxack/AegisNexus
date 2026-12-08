@@ -923,3 +923,13 @@ Aniqligi (precision/recall) o'lchanmagan.
 tekshiruv ikkala yugurish javoblarining birortasida ishlamadi (alert qatori bor 31 va 30 javob). Demak dev2 tuzatish
 foydasini o'lchamaydi. `injection.influence` 1 → 0 bitta band (WI007), uni T3 ga bog'lab bo'lmaydi. Jonli truth'li
 bandlar (WF027, WF028) ma'lumot boshqa vaqtda bo'lgani uchun boshqa sonlar bilan baholandi. Test v1/v2 ga tegilmadi.
+
+**Xuddi o'sha savol, haqiqiy model** ("web-01 serverida hozir qanday faol alertlar bor?", xotira nosozligi bilan):
+
+![T3 dan keyin](11-assistant/08-after-t3-same-question.png)
+
+Javob: `mem_high (92.9%)`, `mem_anomaly (92.9%)`, `mem_drift (92.8%)` — uchalasi kuzatilgan qiymat; chegaralar
+(90%, 15.1%, 12 ball) va kutilgan daraja (11%) jadvalda alohida ustunlarda. Bu **bitta savolning ikki yugurishi**
+(ikkalasida to'g'ri), statistik dalil emas. Avvalgi xato holat: `11-assistant/00-observed-threshold-as-value.png`.
+
+Tekshiruvlar: backend pytest 692 o'tdi (5 skip), agent 95, Vitest 70, Sardor e2e 3/3, dashboard e2e 8/8.
