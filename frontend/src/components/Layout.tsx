@@ -56,8 +56,8 @@ export function Layout() {
     </div>
   );
   const brand = (
-    <Link to="/" className="brand" aria-label={s.appName}>
-      <span className="logo" aria-hidden="true">A</span><span className="brand-name">{s.appName}</span>
+    <Link to="/" className="brand">
+      <span className="logo" aria-hidden="true" /><span className="brand-name">{s.appName}</span>
     </Link>
   );
 

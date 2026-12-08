@@ -32,7 +32,7 @@ export function Login() {
   return (
     <div className="loginpage">
       <form className="logincard card" onSubmit={(e) => void submit(e)} aria-labelledby="login-h">
-        <div className="brand"><span className="logo" aria-hidden="true">A</span><span>{s.appName}</span></div>
+        <div className="brand"><span className="logo" aria-hidden="true" /><span>{s.appName}</span></div>
         <div style={{ display: "grid", gap: 6 }}>
           <h1 id="login-h" style={{ fontSize: 20, fontWeight: 600 }}>{s.login.title}</h1>
           <p className="small mute">{s.login.subtitle}</p>

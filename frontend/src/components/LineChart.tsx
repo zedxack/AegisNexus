@@ -32,7 +32,8 @@ export function LineChart({ series, title, height = 220, compact = false, foreca
   const t1 = showForecast && forecast ? Math.min(lastT + (forecast.eta_seconds ?? 0) * 1000, lastT + 2 * (lastT - t0)) : lastT;
   const limit = showForecast ? forecast?.limit_percent ?? null : null;
   const dom = useMemo(
-    () => yDomain(pts, percent, [...thresholds.map((t) => t.threshold), ...(limit != null ? [limit] : [])]),
+    // percent metrics always show the whole 0-100 scale, so levels are comparable at a glance
+    () => (percent ? { min: 0, max: 100 } : yDomain(pts, percent, [...thresholds.map((t) => t.threshold), ...(limit != null ? [limit] : [])])),
     [pts, percent, thresholds, limit],
   );
   if (pts.length < 2) return <p className="empty">{s.chart.noPoints}</p>;
@@ -99,7 +100,10 @@ export function LineChart({ series, title, height = 220, compact = false, foreca
               {s.chart.threshold(t.rule_key, metricValue(series.metric, t.threshold))}
             </span>
           ))}
-          {firstMark !== null && <span className="tone-warn" style={{ top: height - 14, left: `${Math.min(80, (sc.x(firstMark) / W) * 100)}%`, paddingLeft: 4 }}>{s.chart.anomaly(clockHM(firstMark))}</span>}
+          {firstMark !== null && (
+            // the label sits on the side of the marker that has room
+            <span className="tone-warn" style={{ top: height - 14, left: `${(sc.x(firstMark) / W) * 100}%`, transform: sc.x(firstMark) > W / 2 ? "translateX(calc(-100% - 4px))" : "translateX(4px)" }}>{s.chart.anomaly(clockHM(firstMark))}</span>
+          )}
         </div>
       )}
       {!compact && (
