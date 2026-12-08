@@ -660,6 +660,10 @@ class Orchestrator:
             cm := postcheck.count_mismatch(fa.answer, self.question, self.ctx.enums.hosts, texts)
         ):
             checked.flags.append(cm)
+        # one line per evidence fact: a name in one must not claim the numbers of the next
+        said = "\n".join([fa.answer, *(e.fact for h in kept for e in h.evidence)])
+        if not checked.rejected and (vt := postcheck.value_threshold_confusion(said, texts)):
+            checked.flags.append(vt)
         out = Outcome(
             "error" if checked.rejected else "ok",
             answer,

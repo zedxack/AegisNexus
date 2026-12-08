@@ -68,7 +68,7 @@ export function LineChart({ series, title, height = 220, compact = false, foreca
   const top = (v: number): number => (sc.y(v) / H) * height;
 
   return (
-    <div className="chart">
+    <div className={compact ? "chart compact" : "chart"}>
       <div className={compact ? undefined : "plot"}>
         {!compact && (
           <div className="yaxis mono" aria-hidden="true" style={{ height }}>
@@ -93,14 +93,14 @@ export function LineChart({ series, title, height = 220, compact = false, foreca
           {cur && <line className="cursor" x1={sc.x(cur.t)} x2={sc.x(cur.t)} y1="0" y2={H} vectorEffect="non-scaling-stroke" />}
         </svg>
       </div>
-      {!compact && (
+      {(thresholds.length > 0 || !compact) && (
         <div className="labels" aria-hidden="true" style={{ height }}>
           {thresholds.map((t, i) => (
             <span key={t.rule_key} className={t.severity === "critical" ? "tone-crit" : "tone-warn"} style={{ top: Math.max(0, top(t.threshold) - 13), right: 2 + (i % 2) * 120 }}>
               {s.chart.threshold(t.rule_key, metricValue(series.metric, t.threshold))}
             </span>
           ))}
-          {firstMark !== null && (
+          {!compact && firstMark !== null && (
             // the label sits on the side of the marker that has room
             <span className="tone-warn" style={{ top: height - 14, left: `${(sc.x(firstMark) / W) * 100}%`, transform: sc.x(firstMark) > W / 2 ? "translateX(calc(-100% - 4px))" : "translateX(4px)" }}>{s.chart.anomaly(clockHM(firstMark))}</span>
           )}

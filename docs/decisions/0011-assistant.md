@@ -232,3 +232,16 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   `get_incident` da butun daqiqalar ustuni; ma'lumot boshlanishidan oldin tugaydigan davr → `OutsideData` (rad, "0" emas;
   chegara — birinchi alert/insident/amal kuni, yangi grant yo'q); `list_*` dagi hostname savoldan olinadi (bitta nomlangan
   server → o'sha; nomlanmagan → birinchi chaqiruvda olib tashlanadi). Prompt p6 → p7 muzlatildi.
+
+### T3 — alert qatorida qiymat, chegara va kutilgan yonma-yon (2026-12-08, Stage 11a-6, foydalanuvchi qarori)
+* **Sabab (kuzatilgan, thesis 11 §10):** uch alertning kuzatilgan qiymati bir xil (93) bo'lgani uchun ixchamlashtirish uni
+  sarlavhadagi `hammasida` ga ko'chirgan; qatorlarda faqat chegara qolgan va model chegaralarni qiymat deb aytgan.
+* **O'zgarish:** alert qatorlari bor to'rt manbada (`list_alerts`, `get_server_status`, `get_incident`,
+  `postmortem_facts`) `qiymat | chegara | kutilgan` — har qatorda, yonma-yon, birligi bilan; bu uch ustun hech qachon
+  sarlavhaga ko'chirilmaydi. `label` ustuni `obyekt` deb nomlandi (disk mount yoki xizmat nomi).
+* **Birliklar:** foizli metrikalar `93%`; drift (CUSUM) chegarasi **ball** (foiz emas); ML — ball; disk prognozi va
+  aloqa uzilishi — soniya; beqaror xizmat — marta; to'xtagan xizmat — `ishlamayapti`.
+* **`kutilgan`:** faqat adaptiv detektorda; alert yonganda xabarga yozilgan baza qiymati (`message` ustuni mavjud grant
+  ichida). Shablon o'zgarsa test yiqiladi.
+* **O'zgarmaydi:** prompt (p7), yangi grant yo'q, tool natijasi ≤ 600 token (narxi: qisqartirilgan ro'yxatda 1–2 qator
+  kam), test v1/v2 bandlari va natijalari.

@@ -17,7 +17,7 @@ const session = (feedback: object | null = null) => ({
   messages: [
     { id: "q1", role: "user", content: "Nega CPU oshdi?", status: null, citations: [], flags: [], steps: [], metrics: {}, created_at: "2026-12-08T06:15:00Z", feedback: null },
     { id: "m1", role: "assistant", content: "CPU 92 %.", status: "ok", citations: ["d1"], flags: [], metrics: { total_s: 38 }, created_at: "2026-12-08T06:15:38Z", feedback,
-      steps: [{ n: 1, tool: "list_alerts", args: { hostname: "db-01" }, outcome: "ok", block_id: "d1", rows: "1/1", text: "a91f|cpu_high|92.1" }] },
+      steps: [{ n: 1, tool: "list_alerts", args: { hostname: "db-01" }, outcome: "ok", block_id: "d1", rows: "1/1", text: '<data id="d1">\n{"tool":"list_alerts","ustunlar":"id|qoida|qiymat|chegara","qatorlar":1}\na91f|cpu_high|92.1%|90%\n</data>' }] },
   ],
 });
 
@@ -62,8 +62,12 @@ describe("assistant states", () => {
     });
     show(<Assistant />, "/assistant?s=s1");
     const cite = await screen.findByRole("button", { name: "d1 · list_alerts" });
-    expect(screen.queryByText(/a91f\|cpu_high/)).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
     fireEvent.click(cite);
+    expect(screen.getByRole("columnheader", { name: "qiymat" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "92.1%" })).toBeTruthy();
+    expect(screen.queryByText(/a91f\|cpu_high/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Xom maʼlumot" }));
     expect(screen.getByText(/a91f\|cpu_high/)).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Qabul qilish" }));
     await screen.findByText(/Bu alert uchun amal allaqachon mavjud\. Amal holati: Tasdiq kutilmoqda/);

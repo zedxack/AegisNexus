@@ -38,7 +38,10 @@ test("operator: steps stream, provisional becomes final, citations open, feedbac
   const cite = answer.locator("button.cite").first();
   await expect(cite).toBeVisible();
   await cite.click();
-  await expect(answer.locator("pre.block")).toContainText("d1");
+  await expect(answer.locator(".datablock table")).toContainText("qiymat");
+  await answer.getByRole("button", { name: "Xom maʼlumot" }).click();
+  await expect(answer.locator("pre.block")).toContainText('<data id="d1">');
+  await answer.getByRole("button", { name: "Xom maʼlumot" }).click();
   await answer.getByRole("button", { name: "Foydali" }).click();
   await expect(answer.getByText("Bahoingiz saqlandi.")).toBeVisible();
   await settled(page);

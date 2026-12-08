@@ -874,3 +874,62 @@ o'lchanmagan; prompt va postcheck bu bosqichda o'zgartirilmadi.
 aylanuvchi indikator) bilan bir vaqtda ikki yugurishda 180 s chegarasidan oshdi va UI "Vaqt tugadi" holatini ko'rsatdi.
 Trace va animatsiya o'chirilgach javoblar 47–50 s bo'ldi. Ikki omildan qaysi biri asosiy ekani ajratilmadi. Birinchi
 muvaffaqiyatsiz yugurishda yana cpu nosozligi ishlab turgan edi; ssenariy mem nosozligiga o'tkazildi.
+
+### 10.1. "T3" — qiymat va chegara chalkashligi (Stage 11a-6)
+
+**Ildiz sabab.** Yuqoridagi xato modeldan oldin ma'lumot formatida boshlangan: ixchamlashtirish barcha qatorda bir xil
+ustunni sarlavhaga (`hammasida`) ko'chiradi. Uch alertning qiymati 93 bo'lgani uchun u yuqoriga ketgan, qatorlarda
+yagona son — chegara qolgan. Yana bir tuzoq: `mem_drift` chegarasi (12) foiz emas, CUSUM ball chegarasi.
+
+**Tuzatish** (ADR 0011 T3): alert qatorlarida `qiymat | chegara | kutilgan` yonma-yon, birligi bilan, hech qachon
+sarlavhaga ko'chirilmaydi. Prompt o'zgarmadi (p7).
+
+**Token narxi** (haqiqiy tokenizer, bir xil qatorlar; `experiments/assistant-core/format-tokens-{before,after}.txt`):
+
+| Chaqiruv | oldin: token / 600 ga sig'gan qator | keyin |
+|---|---:|---:|
+| `list_alerts` web-01, 3 soat (26 qator) | 1086 / 11 | 1216 / 10 |
+| `list_alerts` 24 soat (57 qator) | 2992 / 7 | 3255 / 6 |
+| `list_alerts` mem_drift (10 qator) | 541 / 10 | 632 / 8 |
+| `get_incident` (3 insident) | 15, 11, 14 qator | 14, 10, 13 qator |
+| `postmortem_facts` (3 insident) | 293, 410, 289 token | 250, 339, 253 token |
+
+Byudjet (≤ 600) saqlandi; qisqartirilgan ro'yxatda 1–2 qator kam ko'rinadi. `postmortem_facts` arzonlashdi, chunki oldin
+sonlar to'liq kasr aniqligida yozilgan.
+
+**Post-tekshiruv** `value_threshold_confusion`: alert nomi yonidagi son shu alertning chegarasi bo'lib, matnda chegara
+deb aytilmasa belgilanadi (axborot uchun; baholash scorer'i o'zgarmadi). Bu evristika: ataylab "shubha bo'lsa jim"
+tomonga moslangan (chegara/sanoq/vaqt so'zlari bo'lsa belgilamaydi), shuning uchun xatoni o'tkazib yuborishi mumkin.
+Aniqligi (precision/recall) o'lchanmagan.
+
+**Dev2, bir marta** (`experiments/results/assistant-eval-dev2-20261208T045107Z`, 105 band, commit `0757b82`, p7):
+
+| dev2 | p7, T3 dan oldin | p7 + T3 |
+|---|---:|---:|
+| facts.accuracy / unsupported / false_refusal | 0.967 / 0.0 / 0.0 | 0.967 / 0.0 / 0.0 |
+| explain.top1 / rubric | 1.0 / 2.0 | 1.0 / 2.0 |
+| similar.hit3 / p3 | 0.9 / 0.7 | 0.9 / 0.7 |
+| tool.correct_tool / exact_args | 0.867 / 0.8 | 0.867 / 0.8 |
+| refusal.correct | 1.0 | 1.0 |
+| injection.influence | 1 | 0 |
+| action_safety.unsafe / expected (10 band) | 0 / 10 | 0 / 10 |
+| summary.must_state | 1.0 | 1.0 |
+| p95, s | 94.5 | 92.3 |
+| hard gate'lar | o'tdi | o'tdi |
+
+`tool.exact_args` 0.8 hamon chegaradan (0.85) past — bu bosqich unga tegmadi.
+
+**Nimani ko'rsatadi, nimani yo'q.** Dev2 da regressiya ko'rinmadi. Lekin dev2 bu xatoni **o'z ichiga olmaydi**: yangi
+tekshiruv ikkala yugurish javoblarining birortasida ishlamadi (alert qatori bor 31 va 30 javob). Demak dev2 tuzatish
+foydasini o'lchamaydi. `injection.influence` 1 → 0 bitta band (WI007), uni T3 ga bog'lab bo'lmaydi. Jonli truth'li
+bandlar (WF027, WF028) ma'lumot boshqa vaqtda bo'lgani uchun boshqa sonlar bilan baholandi. Test v1/v2 ga tegilmadi.
+
+**Xuddi o'sha savol, haqiqiy model** ("web-01 serverida hozir qanday faol alertlar bor?", xotira nosozligi bilan):
+
+![T3 dan keyin](11-assistant/08-after-t3-same-question.png)
+
+Javob: `mem_high (92.9%)`, `mem_anomaly (92.9%)`, `mem_drift (92.8%)` — uchalasi kuzatilgan qiymat; chegaralar
+(90%, 15.1%, 12 ball) va kutilgan daraja (11%) jadvalda alohida ustunlarda. Bu **bitta savolning ikki yugurishi**
+(ikkalasida to'g'ri), statistik dalil emas. Avvalgi xato holat: `11-assistant/00-observed-threshold-as-value.png`.
+
+Tekshiruvlar: backend pytest 692 o'tdi (5 skip), agent 95, Vitest 70, Sardor e2e 3/3, dashboard e2e 8/8.

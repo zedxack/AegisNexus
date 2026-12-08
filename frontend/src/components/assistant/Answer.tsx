@@ -12,6 +12,7 @@ import { canDecide } from "../../lib/roles";
 import { s } from "../../strings";
 import { Icon } from "../icons";
 import { Chip, Dot } from "../ui";
+import { DataBlock } from "./DataBlock";
 
 function Step({ x }: { x: StepView }) {
   const meta = [x.label, argText(x.args), x.rows ? `${x.rows}` : "", x.duplicate ? s.assistant.duplicate : "", x.auto ? s.assistant.auto : ""].filter(Boolean).join(" · ");
@@ -37,10 +38,8 @@ export function Cites({ a }: { a: AnswerView }) {
         })}
       </div>
       {open && (
-        <pre className="block" role="region" aria-label={s.assistant.citeTitle(open, step?.tool ?? "", null)} tabIndex={0}>
-          {s.assistant.citeTitle(open, step ? callText(step.tool, step.args) : "", step?.rows ?? null)}{"\n"}
-          {a.blocks[open] ?? s.assistant.citeMissing}
-        </pre>
+        <DataBlock key={open} title={s.assistant.citeTitle(open, step ? callText(step.tool, step.args) : "", step?.rows ?? null)}
+          text={a.blocks[open] ?? s.assistant.citeMissing} />
       )}
     </div>
   );
