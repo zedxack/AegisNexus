@@ -836,3 +836,25 @@ natija fayllariga mos. Test yugurishi tugagach (kod u paytda o'zgartirilmadi):
   freeze ↔ bandlar bog'lanmaganligi va "bir marta" himoyasining zaifligi; void tartibi.
 * **Qisman:** `OutsideData` va `host_scope` ning model sikli ichidagi yo'llari funksiya darajasida testlangan; orkestrator
   darajasida faqat brif yo'li (model chaqirilmasdan) — loyiha qoidasi bo'yicha soxta model yozilmadi.
+
+## 10. Sardor veb-interfeysi (Stage 11a-5)
+
+**Muammo.** 11a-2…11a-4 da yordamchi faqat CLI va API orqali ishlatilardi. Operator javobning qaysi qismi tekshirilganini
+va qaysi ma'lumotga tayanganini ko'ra olishi kerak, chunki model xato qiladi (§9.7).
+
+**Usul** (`docs/design/v3/04-sardor.html`, `frontend/src/pages/Assistant.tsx`, `frontend/src/lib/assistant.ts`):
+* SSE qadamlari ko'rinib boradi; matn avval "dastlabki" (xira), `done` dan keyin yakuniy matn bilan almashadi.
+* Tekshiruv qatori: "tekshirildi" faqat holat `ok`, data blok bor va raqam/xato belgisi yo'q bo'lganda yoziladi; aks holda
+  har bir postcheck belgisi tushuntirishi bilan ko'rsatiladi. Bu raqamlar tekshiruvi, javobning to'g'riligi kafolati emas.
+* Iqtibos bosilsa, model ko'rgan data blok matni ochiladi.
+* Taklif kartasi: qaror mavjud tasdiq yo'lidan; `already_exists` bo'lsa mavjud amal holati va insidentga havola; viewer da
+  tugma yo'q.
+* Feedback ("Foydali" / "Noto'g'ri" + tuzatish matni), o'z suhbatlari ro'yxati.
+* Holatlar: o'chiq, model tayyor emas, eksperiment vaqtida band (503), navbat (429), uzilgan ulanish.
+* Doimiy "EKSPERIMENTAL" yorlig'i; nom faqat API dan (`ASSISTANT_NAME`).
+
+**API qo'shimchalari** (faqat o'qish; `docs/api.md`): `GET /assistant-status`, `GET /assistant/sessions` (faqat o'ziniki),
+suhbat o'qishda data blok matni va o'z feedback'i, `done.blocks`. Yangi yozish huquqi, grant yoki tasdiq yo'li yo'q.
+Eval baholaydigan `steps` maydoni o'zgarmadi.
+
+**Maketdan farqlar:** har qadamning vaqti va model nomi ko'rsatilmaydi (API bermaydi); navbat "band / bo'sh".

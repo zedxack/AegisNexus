@@ -126,7 +126,7 @@ alertlar (har biri o'z qiymati va chegarasi bilan) ham aytiladi.
   killed") — skript xatosi, tuzatildi (nosozlik endi tasdiqlangan amal bajarilgandan keyin to'xtatiladi), takroriy yugurish
   (#eff7a681) muvaffaqiyatli.
 
-**Skrinshotlar** (`docs/thesis/10-dashboard/`, haqiqiy stekdan, e2e vaqtida avtomatik): 01 login, 02 umumiy holat, 03 hodisa
+**Skrinshotlar** (v1 ko'rinishi; keyingi versiyalar bilan almashtirilgan — git tarixida; haqiqiy stekdan, e2e vaqtida avtomatik): 01 login, 02 umumiy holat, 03 hodisa
 (tasdiq kutilmoqda), 04 hodisa (tasdiqlandi), 05 server (kutilgan oraliq), 06 hodisalar, 07 amallar, 08 amal tafsiloti
 (dry-run), 09 playbooklar, 10 himoya, 11 tajribalar — desktop 1440; 21–31 — telefon 390 (login, umumiy holat, ro'yxatlar,
 menyu, hodisa tasdig'i oldin/keyin, server).
@@ -240,7 +240,7 @@ korpusning yuqori chetidagi 7 px "sharnir" tasmasiga yig'iladi; u fokuslanuvchi 
 lekin panel chetlaridan chiqmaydi; 03b va 29b skrinshotlari). Qoldiq kamchilik: tasma o'rtasida bo'sh yorliqning qora foni
 kichik chiziqcha bo'lib ko'rinadi (kosmetik; skrinshotlar yakuniy yugurishga mos qolishi uchun o'zgartirilmadi).
 
-**Skrinshotlar** (`docs/thesis/10-dashboard/`, yakuniy o'tgan yugurishdan — 2026-12-05 06:04–06:08 UTC, avtomatik; 26 ta): 01 login, 02 umumiy holat stoli, 03 hodisa
+**Skrinshotlar** (`docs/thesis/10-dashboard/v2/`, yakuniy o'tgan yugurishdan — 2026-12-05 06:04–06:08 UTC, avtomatik; 26 ta): 01 login, 02 umumiy holat stoli, 03 hodisa
 (tasdiq kutilmoqda), **03b qopqoq ochiq**, 04 hodisa (tasdiqlandi), 05 server asboblar paneli, **05b `/servers`**, 06 probka
 doska, 07 amallar daftari, 08 amal tafsiloti (dry-run greenbar), 09 playbooklar, 10 himoya, 11 tajribalar daftari — desktop
 1440; 21 login, 22 umumiy holat, **22b serverlar**, 23–27 ro'yxatlar, 28 menyu, 29 pager (tasdiq kutilmoqda), **29b qopqoq
@@ -261,3 +261,50 @@ yerda qizil holat rangi. Chegaradan kichik fayllar yo'qotishsiz qoldi; eng katta
 * Skrinshotlar palitrali (yo'qotishli) — diplom uchun yetarli, lekin piksel-aniq emas.
 * Shriftlar birinchi tashrifda 533 KB (JS dan ~4 baravar ko'p); `unicode-range` bilan latin-ext/greek yuklanmasdi
   (taklif sifatida qoldirildi, shrift sozlamasi bu bosqich oxirida o'zgartirilmadi).
+
+## 10. 11a-5 — Dizayn v3 "Nazorat markazi"
+
+**Nega o'zgardi.** 2026-12-08 da foydalanuvchi v3 yo'nalishini tanladi va V2 "operator stoli"ni bekor qildi.
+`docs/design/v3/DESIGN.md` tamoyillari: ma'lumot birinchi (tekstura, qog'oz, skeuomorf elementlar yo'q); rang faqat ma'no
+tashiydi (holat — yashil/sariq/qizil, interaktiv — ko'k) va doim matn yorlig'i bilan; diqqat talab qiladigan narsa tepada;
+xavfli amal ikki qadamda; jonli, lekin tinch. V2 haqidagi o'lchangan kuzatuvlar (§9) shu qarorni qo'llab-quvvatlaydi:
+shriftlar 533 KB edi va teksturalar sababli skrinshotlar 0,5–1,8 MB chiqardi. Foydalanuvchilar bilan qulaylik sinovi
+o'tkazilmagan — "v3 yaxshiroq o'qiladi" degan da'vo o'lchanmagan.
+
+**Nima o'zgardi.** Barcha ranglar bitta faylda (`frontend/src/tokens.css`); Inter + JetBrains Mono `@fontsource` orqali
+(internetsiz). L3 tasdiq: belgi ("Nishon, qadamlar va dry-run natijasini tekshirdim") → "Tasdiqlash" faollashadi;
+"Rad etish" har doim faol; qaror o'sha `decide()` yo'lidan o'tadi. Kill switch: tasdiq oynasi, faqat admin, env=false ustun.
+Grafiklarda adaptiv kutilgan oraliq va statik chegaralar (DESIGN §5); foizli ko'rsatkichlar doim 0–100 shkalada.
+Moslashuv: ≤ 1100 px ikonkali menyu, ≤ 760 px pastki menyu va bitta ustun. API shartnomasi o'zgarmadi; Sardor sahifasi
+uchun faqat o'qiydigan qo'shimchalar kiritildi (thesis 11 §10).
+
+**Maketdan ataylab chekinishlar** (maketda bor, API da ma'lumoti yo'q yoki qoidaga zid — qo'yilmadi yoki almashtirildi):
+* Analyzer va Telegram holat pill'lari yo'q.
+* Bannerda bitta tugma ("Ko'rib chiqish" + "Tasdiqlash…" o'rniga); PID/jarayon nomi bannerda yo'q (insident sahifasida bor).
+* KPI: tajriba MTTD, MTTR, aniqlash ulushi (nozik nosozliklar izohi bilan) va kutilayotgan tasdiq — "24 soat" va
+  "Avtomatik hal" emas.
+* Sparkline 15 daqiqalik (API bergani), 1 soatlik emas; server kartasida uptime o'rniga "signal N oldin".
+* Insident raqami `#1842` emas, UUID ning 8 belgisi.
+* Server sahifasida tab'lar, 7 kunlik oraliq, "Texnik xizmat" va "Avtomatikani to'xtatish" tugmalari yo'q.
+* "Sabab gipotezalari" kartasi o'rniga savolni oldindan yozib beradigan havola (o'zi yubormaydi).
+* Versiya `package.json` dan; "lokal" yozuvi yo'q.
+* `--dim #5B6576` matn uchun WCAG AA dan o'tmaydi; uchinchi darajali matn `--dim-ink #818b9d` bilan yozilgan.
+
+**V2 dan yo'qolganlar.** Umumiy holatdagi ossillograf (kanal/oraliq tanlash), disk ko'rsatkichi, so'nggi amallar daftari va
+yopishqoq eslatmalar — ma'lumot server sahifasi, server kartalari va "Amallar" sahifasida. Telefonda "To'liq insidentni
+ochish" yig'ish tugmasi yo'q: tasdiq paneli birinchi, qolgani bitta ustunda.
+
+**Tekshiruv (o'lchangan, 2026-12-08).** Vitest 62/62; haqiqiy stekda `make frontend-e2e` (web-01 da haqiqiy mem va cpu
+nosozligi, Telegram o'chiq): desktop 6/6, telefon 2/2, axe WCAG 2.1 A/AA topilmasiz. Birinchi yugurish yiqildi: logo
+havolasining `aria-label`i ko'rinadigan matnga mos emas edi (`label-content-name-mismatch`). JS jami gzip 130 067 B
+(byudjet 307 200 B; §9 dagi V2 — 133 791 B).
+
+**Skrinshotlar** (`docs/thesis/10-dashboard/`, o'tgan yugurishdan): 01 login, 02 umumiy holat, 02b kill switch oynasi,
+03/03b/04 insident (kutilmoqda / belgi qo'yilgan / tasdiqlangan), 05/05b server, 06 insidentlar, 07/08 amallar,
+09 playbooklar, 10 himoyalar, 11 eksperimentlar, 12 Sardor o'chiq, 13 planshet 1024; 21–31 telefon 390 (login, umumiy,
+serverlar, ro'yxatlar, menyu, Sardor o'chiq, tasdiq, server). Suratlardan keyin bitta kosmetik tuzatish kiritilgan:
+telefonda sarlavha ostidagi chiplarning 10 px chekinishi olib tashlandi, shuning uchun suratlarda u hali ko'rinadi.
+
+**Cheklovlar.** 29-suratda cpu tasdig'i xotira nomli insidentda turibdi (bitta serverda bitta ochiq insident, §8);
+"Ko'rsatkichlar" kartasi ham xotirani ko'rsatadi. Admin kill switch'ni haqiqatda almashtirish e2e da yo'q (oyna ochilib
+bekor qilinadi), mantig'i Vitest'da.
