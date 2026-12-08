@@ -141,7 +141,3 @@ postmortem faktlar skeleti kodda, similar uchdan-uchga xatosining sababi dev'da 
   mavjudligiga tayanadi. (3) §7 dagi `void` `items.jsonl` ni o'zgartirsa xesh tekshiruvi bilan to'qnashadi — voidlar faqat
   yugurishdan keyin, alohida faylda bo'lishi kerak (bu yugurishda void 0). Keyingi test uchun takliflar; bu yugurish natijasiga
   ta'sir qilmaydi.
-* 2026-12-08, 5-yozuv (Stage 11a-5, test v2 tugagan; foydalanuvchi qarori): freeze endi bandlarga bog'lanadi —
-  `generation.json` da `freeze_sha256`, harness uni va `items_sha256` ni tekshiradi; boshlangan test yugurishi `runs.jsonl` ga
-  yoziladi (commit qilinadi), boshqa yugurish rad etiladi. Mavjud v2 yugurishi `runs.jsonl` ga keyin yozildi; uning
-  `generation.json` fayli o'zgartirilmagan (unda `freeze_sha256` yo'q). Qoidalar va natija o'zgarmaydi.

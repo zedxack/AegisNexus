@@ -16,12 +16,11 @@ const ActionPage = lazy(() => import("./pages/Actions").then((m) => ({ default: 
 const Playbooks = lazy(() => import("./pages/Playbooks").then((m) => ({ default: m.Playbooks })));
 const Protections = lazy(() => import("./pages/Protections").then((m) => ({ default: m.Protections })));
 const Experiments = lazy(() => import("./pages/Experiments").then((m) => ({ default: m.Experiments })));
-const Assistant = lazy(() => import("./pages/Assistant").then((m) => ({ default: m.Assistant })));
 
 function NotFound() {
   usePageTitle(s.states.notFoundTitle);
   return (
-    <div className="empty"><h2>{s.states.notFoundTitle}</h2><span className="small">{s.states.notFoundBody}</span><Link className="btn" to="/">{s.nav.overview}</Link></div>
+    <div className="state"><h3>{s.states.notFoundTitle}</h3><span className="small">{s.states.notFoundBody}</span><Link className="key" to="/">{s.nav.overview}</Link></div>
   );
 }
 
@@ -49,7 +48,6 @@ export function App() {
           <Route path="playbooks" element={<Playbooks />} />
           <Route path="protections" element={<Protections />} />
           <Route path="experiments" element={<Experiments />} />
-          <Route path="assistant" element={<Assistant />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

@@ -15,8 +15,6 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
-      // `role` is also the user role passed to our own components (not an ARIA attribute there)
-      "jsx-a11y/aria-role": ["error", { ignoreNonDOM: true }],
       // scrollable regions must be focusable (axe: scrollable-region-focusable); they get role="region" + a label
       "jsx-a11y/no-noninteractive-tabindex": ["error", { roles: ["tabpanel", "region"] }],
     },

@@ -59,8 +59,3 @@ export async function postJson<T>(path: string, body?: unknown): Promise<T> {
 export async function putJson<T>(path: string, body: unknown): Promise<T> {
   return (await send("PUT", path, body)).json() as Promise<T>;
 }
-
-/** A POST whose response body is read by the caller (the assistant's SSE answer). */
-export function postStream(path: string, body: unknown, signal: AbortSignal): Promise<Response> {
-  return send("POST", path, body, signal);
-}

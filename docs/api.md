@@ -72,9 +72,7 @@ Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa 
 | Metod va yo'l | Rol | Tavsif |
 |---|---|---|
 | `POST /assistant/ask` `{question, session_id?}` | viewer+ (CSRF) | SSE oqimi (quyida). Yangi sessiya yoki o'zingizniki. |
-| `GET /assistant/sessions` | viewer+ | O'z sessiyalaringiz (admin ham faqat o'zinikini ko'radi), yangisi birinchi, 30 tagacha: `title` = birinchi savol, `questions` soni. |
-| `GET /assistant/sessions/{id}` | egasi yoki admin | Xabarlar (qadamlar va data blok matni `text`, iqtiboslar, belgilar, o'lchovlar, o'z bahoingiz `feedback`) va takliflar. |
-| `GET /assistant-status` | viewer+ | `{name, enabled, state: off\|ready\|paused\|not_ready, model_up, busy}`. `/assistant/*` dan tashqarida: yordamchi o'chiq bo'lsa ham javob beradi (dashboard nomni va holatni shundan oladi). |
+| `GET /assistant/sessions/{id}` | egasi yoki admin | Xabarlar (qadamlar, iqtiboslar, belgilar, o'lchovlar) va takliflar. |
 | `POST /assistant/feedback` `{message_id, rating: up\|down, correction?}` | viewer+ (CSRF) | Faqat o'z javobingizga; qayta yuborish yangilaydi. |
 | `POST /assistant/proposals/{id}/accept` | operator+ (CSRF) | Responder'ning o'sha yo'li: mos yonib turgan alert + `_skip_reason` + `_create_action`; L3 → `pending_approval`, tasdiq faqat `/actions/{id}/approve` (ya'ni `decide()`). Javob: `outcome` (`created` / `already_exists` / skip sababi), `action_id`, `action_status`, `risk_level` (amal bo'lsa — amalning o'z darajasi; `already_exists` da responder oldinroq yaratgan **mavjud** amal), `note` (`pending_approval` bo'lsa: tasdiq faqat `decide()` yo'li — Telegram, `/actions/{id}/approve` yoki CLI; taklifni qabul qilish tasdiq emas). |
 | `POST /assistant/proposals/{id}/reject` | operator+ (CSRF) | |
@@ -84,7 +82,7 @@ duplicate, auto?}` — masalan `label: "alertlar o'qilyapti"`; `auto: true` — 
 qarang), `token` (`{text, provisional: true}` — javob matni generatsiya paytida; **vaqtinchalik**: post-tekshiruv uni rad
 etishi yoki to'ldirishi mumkin, UI yakuniy matnni faqat `done.answer` dan oladi), oxirida `done`
 (`{message_id, session_id, status: ok|refused|timeout|error, answer, citations[], flags[], insufficient_data, hypotheses?,
-missing_data?, blocks{dN: matn}, steps[{n, tool, args, outcome, note, block, rows, tokens}], metrics{ttft_s, first_step_s, total_s,
+missing_data?, steps[{n, tool, args, outcome, note, block, rows, tokens}], metrics{ttft_s, first_step_s, total_s,
 queue_wait_s, model_steps, tool_calls, tool_tokens, prompt_version, prompt_sha256}, proposals[]}`). `hypotheses[]` =
 `{cause_class, confidence, evidence[{block, fact}]}`: har gipotezada kamida bitta dalil va u **shu savolda** qaytgan
 blokka ishora qilishi shart; dalilsiz gipoteza olib tashlanadi, `missing_data` ga "dalil yetarli emas (…)" qo'shiladi,

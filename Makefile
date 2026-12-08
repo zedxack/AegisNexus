@@ -8,7 +8,7 @@ NODE_IMAGE = node:24-alpine
 NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v $(CURDIR)/frontend:/app -w /app
 
 .PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval
-.PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e e2e-assistant
+.PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e
 .PHONY: assistant-up assistant-down assistant-logs test-assistant
 
 up: deploy/.env
@@ -140,10 +140,6 @@ frontend-audit: frontend/node_modules
 # Real-stack browser test + screenshots (needs make up + make testbed-up; ~15-25 min).
 frontend-e2e: frontend/node_modules
 	./scripts/e2e-frontend.sh
-
-# The same harness with the real local model (needs make assistant-up); skipped in CI with a reason.
-e2e-assistant:
-	ASSISTANT=1 ./scripts/e2e-frontend.sh
 
 # Assistant (Stage 11, ADR 0011). Model containers live in compose profile "assistant": `make up`
 # never starts them. Models are fetched once, checksum-verified (experiments/assistant-spike).

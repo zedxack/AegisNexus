@@ -204,30 +204,6 @@ async def _release(lock_engine: AsyncEngine, lock_conn: AsyncConnection) -> None
         await lock_engine.dispose()
 
 
-async def status(engine: AsyncEngine, settings: Settings) -> dict[str, Any]:
-    """What the dashboard needs before offering a question box. Read-only; answers also when the
-    assistant is off (the page then says so, under the configured name)."""
-    out: dict[str, Any] = {"name": settings.assistant_name, "enabled": settings.assistant_enabled}
-    if not settings.assistant_enabled:
-        return {**out, "state": "off", "model_up": False, "busy": False}
-    try:
-        await gate(engine, settings)
-        state = "ready"
-    except AssistantError:
-        state = "paused" if settings.assistant_db_password is not None else "not_ready"
-    async with engine.connect() as conn:
-        busy = await conn.scalar(
-            text(
-                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted "
-                "AND classid = :c AND objid = :k AND objsubid = 2 AND database = "
-                "(SELECT oid FROM pg_database WHERE datname = current_database()))"
-            ),
-            {"c": LOCK_CLASS, "k": GLOBAL_KEY},
-        )
-    model_up = await LlmClient(settings.assistant_llm_url).health(wait_s=2)
-    return {**out, "state": state, "model_up": model_up, "busy": bool(busy)}
-
-
 async def _wait_queue(conn: AsyncConnection, deadline: float) -> bool:
     loop = asyncio.get_running_loop()
     while True:
@@ -362,13 +338,10 @@ def done_payload(p: Prepared, message_id: UUID | None, out: Outcome) -> dict[str
             for st in out.steps
         ],
         "proposals": out.metrics.get("proposals", []),
-        # what a citation "dN" points at (kept apart from `steps`, which the evaluation scores)
-        "blocks": {b.block_id: b.text for b in out.blocks},
     }
 
 
 async def _persist(p: Prepared, out: Outcome, now: datetime) -> UUID:
-    texts = {b.block_id: b.text for b in out.blocks}
     steps = [
         {
             "n": st.n,
@@ -380,7 +353,6 @@ async def _persist(p: Prepared, out: Outcome, now: datetime) -> UUID:
             "tokens": st.tokens,
             "note": st.note,
             "llm": st.llm,
-            "text": texts.get(st.block_id or ""),  # shown when a citation is opened
         }
         for st in out.steps
     ]

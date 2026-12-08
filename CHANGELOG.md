@@ -7,22 +7,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Changed
-- Stage 11a-5: the dashboard moved to design v3 "Nazorat markazi" (`docs/design/v3/`, tokens in `frontend/src/tokens.css`,
-  Inter + JetBrains Mono bundled). The v2 "operator desk" materials and fonts are gone. L3 approval is two steps (tick the
-  box, then "Tasdiqlash"; same `decide()` endpoint); the kill switch asks in a dialog (admin only, env=false still wins).
-  The overview no longer has its own large chart and recent-actions table (charts live on the server and incident pages).
-  A waiting L3 approval is announced in every page header. Package version 0.11.0.
-
-### Added
-- Stage 11a-5: assistant page and overview card (streamed steps, provisional -> final text, post-check lines, citations
-  that open their data block, proposal card, feedback, sessions, off / 503 / 429 states, permanent "EKSPERIMENTAL").
-  Read-only API additions: `GET /assistant-status`, `GET /assistant/sessions`, cited block text and own feedback in
-  session reads and in `done.blocks`. `make e2e-assistant` (real local model; skipped in CI with the reason).
-  Component tests (jsdom + Testing Library).
-- Evaluation: a test run is bound to its freeze (`generation.json` pins `freeze_sha256` and the items) and every started
-  run is recorded in `docs/assistant/eval/v2/runs.jsonl`.
-
-### Changed
 - Backend logs the application's own INFO lines (`aegisnexus.*`) next to uvicorn's.
 - `build_eval.py` needs an explicit `test` / `amend` / `dev` (a bare run no longer regenerates the frozen test split).
 - Dependabot ignores major version updates (minor/patch stay); the Python base image stays on 3.12.

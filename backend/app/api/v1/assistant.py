@@ -79,36 +79,6 @@ def _iso(v: datetime | None) -> str | None:
     return v.isoformat() if v else None
 
 
-@router.get("/sessions")
-async def list_sessions(engine: Engine, who: Viewer) -> list[dict[str, Any]]:
-    """The caller's own sessions (also for admins), newest first, titled by the first question."""
-    await _gate(engine)
-    async with engine.connect() as conn:
-        rows = await conn.execute(
-            text(
-                "SELECT s.id, s.channel, s.created_at, s.last_activity_at, "
-                "(SELECT left(m.content, 120) FROM assistant_messages m WHERE m.session_id = s.id "
-                "AND m.role = 'user' ORDER BY m.created_at, m.id LIMIT 1) AS title, "
-                "(SELECT count(*) FROM assistant_messages m WHERE m.session_id = s.id "
-                "AND m.role = 'user') AS questions "
-                "FROM assistant_sessions s WHERE s.actor = :a "
-                "ORDER BY s.last_activity_at DESC, s.id DESC LIMIT 30"
-            ),
-            {"a": f"user:{who.username}"},
-        )
-        return [
-            {
-                "id": str(r.id),
-                "channel": r.channel,
-                "created_at": _iso(r.created_at),
-                "last_activity_at": _iso(r.last_activity_at),
-                "title": r.title,
-                "questions": r.questions,
-            }
-            for r in rows
-        ]
-
-
 @router.get("/sessions/{session_id}")
 async def get_session(session_id: UUID, engine: Engine, who: Viewer) -> dict[str, Any]:
     await _gate(engine)
@@ -140,17 +110,6 @@ async def get_session(session_id: UUID, engine: Engine, who: Viewer) -> dict[str
             ),
             {"s": session_id},
         )
-        rated = await conn.execute(
-            text(
-                "SELECT f.message_id, f.rating, f.correction FROM assistant_feedback f "
-                "JOIN assistant_messages m ON m.id = f.message_id "
-                "WHERE m.session_id = :s AND f.actor = :a"
-            ),
-            {"s": session_id, "a": f"user:{who.username}"},
-        )
-        feedback_of = {
-            r.message_id: {"rating": r.rating, "correction": r.correction} for r in rated
-        }
         return {
             "id": str(sess.id),
             "role": sess.role,
@@ -166,15 +125,11 @@ async def get_session(session_id: UUID, engine: Engine, who: Viewer) -> dict[str
                     "citations": m.citations,
                     "flags": m.flags,
                     "steps": [
-                        {
-                            k: s.get(k)
-                            for k in ("n", "tool", "args", "outcome", "block_id", "rows", "text")
-                        }
+                        {k: s.get(k) for k in ("n", "tool", "args", "outcome", "block_id", "rows")}
                         for s in m.steps
                     ],
                     "metrics": m.metrics,
                     "created_at": _iso(m.created_at),
-                    "feedback": feedback_of.get(m.id),
                 }
                 for m in msgs
             ],

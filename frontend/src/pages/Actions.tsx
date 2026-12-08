@@ -1,10 +1,10 @@
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useAction, useActions } from "../api/hooks";
-import { PageHead } from "../components/PageHead";
-import { Async, Card, Chip, EmptyState, RiskChip, usePageTitle } from "../components/ui";
+import { Dymo, GreenbarPrintout, Ledger, Stamp } from "../components/material";
+import { Async, EmptyState, RiskChip, usePageTitle } from "../components/ui";
 import { clockTime, dateAndTime } from "../lib/format";
-import { actionState } from "../lib/status";
+import { actionStamp } from "../lib/stamps";
 import { s } from "../strings";
 
 export function Actions() {
@@ -14,35 +14,38 @@ export function Actions() {
   const q = useActions(status);
   return (
     <>
-      <PageHead title={s.actions.title} sub={s.actions.sub}>
-        <label htmlFor="status" className="small mute">{s.actions.filterStatus}</label>
-        <select id="status" className="input" value={status} onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {}, { replace: true })}>
-          <option value="">{s.actions.all}</option>
-          {Object.entries(s.actions.status).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </PageHead>
+      <section className="pagehead" aria-label={s.actions.title}>
+        <div><h1>{s.actions.titleA} <em>{s.actions.titleB}</em></h1><p>{s.actions.sub}</p></div>
+        <div className="field" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <label htmlFor="status">{s.actions.filterStatus}</label>
+          <select id="status" className="input" value={status} onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {}, { replace: true })}>
+            <option value="">{s.actions.all}</option>
+            {Object.entries(s.actions.status).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </div>
+      </section>
       <Async q={q} rows={4} isEmpty={(d) => d.length === 0} empty={<EmptyState title={s.actions.empty} hint={s.actions.emptyHint} />}>
         {(rows) => (
-          <Card title={s.actions.ledger} link={<span className="st">{s.actions.count(rows.length)}</span>}>
+          <Ledger title={s.actions.ledger} note={s.actions.count(rows.length)}>
             <div className="scroll" role="region" aria-label={s.actions.ledger} tabIndex={0}>
               <table style={{ minWidth: 760 }}>
                 <thead><tr><th>{s.actions.cols.time}</th><th>{s.actions.cols.server}</th><th>{s.actions.cols.playbook}</th><th>{s.actions.cols.risk}</th><th>{s.actions.cols.status}</th><th>{s.actions.cols.detail}</th></tr></thead>
                 <tbody>
-                  {rows.map((a) => {
-                    const st = actionState(a);
+                  {rows.map((a, i) => {
+                    const st = actionStamp(a);
                     return (
                       <tr key={a.id}>
-                        <td className="mono">{dateAndTime(a.requested_at)}</td><td className="mono">{a.hostname}</td>
-                        <td className="mono"><Link to={`/actions/${a.id}`}>{a.playbook_key}</Link></td><td><RiskChip level={a.risk_level} /></td>
-                        <td><Chip tone={st.tone}>{st.text}</Chip></td>
-                        <td className="small mute">{a.reason ? (s.actions.reason[a.reason] ?? a.reason) : a.decided_by ?? ""}</td>
+                        <td>{dateAndTime(a.requested_at)}</td><td>{a.hostname}</td>
+                        <td><Link to={`/actions/${a.id}`}>{a.playbook_key}</Link></td><td>{a.risk_level}</td>
+                        <td><Stamp ink={st.ink} small rot={i % 2 ? "2deg" : "-2deg"}>{st.text}</Stamp></td>
+                        <td className="small">{a.reason ? (s.actions.reason[a.reason] ?? a.reason) : a.decided_by ?? ""}</td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
-          </Card>
+          </Ledger>
         )}
       </Async>
     </>
@@ -51,9 +54,9 @@ export function Actions() {
 
 const json = (v: unknown): string => JSON.stringify(v, null, 2);
 
-/** Scrollable block: a labelled, focusable region so keyboard users can scroll it. */
+/** Scrollable printout: a labelled, focusable region so keyboard users can scroll it. */
 const Pre = ({ label, children }: { label: string; children: string }) => (
-  <Card title={label}><pre className="block" role="region" aria-label={label} tabIndex={0}>{children}</pre></Card>
+  <GreenbarPrintout title={label.toUpperCase()}><pre role="region" aria-label={label} tabIndex={0}>{children}</pre></GreenbarPrintout>
 );
 
 export function ActionPage() {
@@ -61,34 +64,36 @@ export function ActionPage() {
   usePageTitle(s.actions.detailTitle);
   const q = useAction(id);
   if (q.isError && q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 422)) return <EmptyState title={s.actions.notFound} />;
-  const a = q.data;
-  const st = a ? actionState(a) : null;
   return (
     <>
-      <PageHead crumb={<><Link to="/actions">{s.actions.title}</Link> / {a?.playbook_key ?? s.none}</>} title={a?.playbook_name ?? s.actions.detailTitle}>
-        {st && <Chip tone={st.tone}>{st.text}</Chip>}
-      </PageHead>
+      <Link className="back" to="/actions">{s.actions.back}</Link>
       <Async q={q} rows={3}>
-        {(d) => (
-          <>
-            <Card title={s.actions.detailTitle}>
-              <div className="kv">
-                <div><span>{s.actions.cols.server}</span><span className="mono">{d.hostname}</span></div>
-                <div><span>{s.actions.cols.risk}</span><span><RiskChip level={d.risk_level} /></span></div>
-                <div><span>{s.actions.cols.status}</span><span>{s.actions.status[d.status] ?? d.status}{d.reason ? ` · ${s.actions.reason[d.reason] ?? d.reason}` : ""}</span></div>
-                <div><span>{s.actions.requested}</span><span className="mono">{dateAndTime(d.requested_at)}</span></div>
-                <div><span>{s.actions.finished}</span><span className="mono">{d.finished_at ? clockTime(d.finished_at) : s.none}</span></div>
-                <div><span>{s.actions.decidedBy}</span><span>{d.decided_by ?? s.none}</span></div>
-                <div><span>{s.actions.postCheck}</span><span>{d.post_check_passed == null ? s.actions.postNone : d.post_check_passed ? s.actions.postOk : s.actions.postFail}</span></div>
-              </div>
-              {d.incident_id && <p><Link to={`/incidents/${d.incident_id}`}>{s.actions.toIncident}</Link></p>}
-              {d.error && <div className="note crit"><b>{s.actions.error}:</b> {d.error}</div>}
-            </Card>
-            <Pre label={s.approval.steps}>{json(d.steps)}</Pre>
-            {d.plan.length > 0 && <Pre label={s.actions.plan}>{json(d.plan)}</Pre>}
-            {d.output_json ? <Pre label={s.actions.output}>{json(d.output_json)}</Pre> : d.output ? <Pre label={s.actions.output}>{d.output}</Pre> : null}
-          </>
-        )}
+        {(a) => {
+          const st = actionStamp(a);
+          return (
+            <>
+              <section className="sheet" aria-label={s.actions.detailTitle}>
+                <div className="sheet-body">
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}><Dymo>{a.hostname}</Dymo><span className="type small muted">{a.playbook_key}</span><Stamp ink={st.ink}>{st.text}</Stamp></div>
+                  <h1 className="serif" style={{ fontSize: 32 }}>{a.playbook_name}</h1>
+                  <div className="kv">
+                    <div><span>{s.actions.cols.risk}</span><span><RiskChip level={a.risk_level} /></span></div>
+                    <div><span>{s.actions.cols.status}</span><span>{s.actions.status[a.status] ?? a.status}{a.reason ? ` · ${s.actions.reason[a.reason] ?? a.reason}` : ""}</span></div>
+                    <div><span>{s.actions.requested}</span><span className="type">{dateAndTime(a.requested_at)}</span></div>
+                    <div><span>{s.actions.finished}</span><span className="type">{a.finished_at ? clockTime(a.finished_at) : s.none}</span></div>
+                    <div><span>{s.actions.decidedBy}</span><span>{a.decided_by ?? s.none}</span></div>
+                    <div><span>{s.actions.postCheck}</span><span>{a.post_check_passed == null ? s.actions.postNone : a.post_check_passed ? s.actions.postOk : s.actions.postFail}</span></div>
+                  </div>
+                  {a.incident_id && <Link to={`/incidents/${a.incident_id}`}>{s.actions.toIncident}</Link>}
+                  {a.error && <div className="alertbox"><strong>{s.actions.error}:</strong> {a.error}</div>}
+                </div>
+              </section>
+              <Pre label={s.approval.steps}>{json(a.steps)}</Pre>
+              {a.plan.length > 0 && <Pre label={s.actions.plan}>{json(a.plan)}</Pre>}
+              {a.output_json ? <Pre label={s.actions.output}>{json(a.output_json)}</Pre> : a.output ? <Pre label={s.actions.output}>{a.output}</Pre> : null}
+            </>
+          );
+        }}
       </Async>
     </>
   );

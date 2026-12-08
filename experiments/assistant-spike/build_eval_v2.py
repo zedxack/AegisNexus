@@ -739,7 +739,6 @@ def v2_main() -> None:
     got = counts()
     short = {c: n - got.get(c, 0) for c, n in expected.items() if got.get(c, 0) != n}
     meta = {
-        "freeze_sha256": hashlib.sha256(FREEZE2.read_bytes()).hexdigest(),
         "items_sha256": hashlib.sha256((V2_OUT / "items.jsonl").read_bytes()).hexdigest(),
         "short_of_preregistered": short,
         "seed": SEED,

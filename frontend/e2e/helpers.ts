@@ -10,7 +10,6 @@ export const env = (k: string): string => {
 };
 export const OPERATOR = (): string => env("E2E_OPERATOR");
 export const VIEWER = (): string => env("E2E_VIEWER");
-export const ADMIN = (): string => env("E2E_ADMIN");
 export const PASSWORD = (): string => env("E2E_PASSWORD");
 
 export async function login(page: Page, username: string): Promise<void> {
@@ -18,7 +17,7 @@ export async function login(page: Page, username: string): Promise<void> {
   await page.getByLabel("Foydalanuvchi nomi").fill(username);
   await page.getByLabel("Parol").fill(PASSWORD());
   await page.getByRole("button", { name: "Kirish" }).click();
-  // <main> exists on every viewport
+  // <main> exists on every viewport (on a phone the nav sits in the closed menu, outside the a11y tree)
   await expect(page.locator("main#main")).toBeVisible();
 }
 
@@ -72,20 +71,10 @@ export function watchConsole(page: Page): { check: () => void } {
   return { check: () => expect(errors.filter((e) => !/Failed to load resource.*(401|409)/.test(e)), "console errors").toEqual([]) };
 }
 
-/** Skeletons gone = the data of the screen has arrived. */
-export async function settled(page: Page): Promise<void> {
-  await expect(page.locator(".skel")).toHaveCount(0);
-}
-
 export async function shot(page: Page, name: string, fullPage = true): Promise<void> {
   const dir = process.env.E2E_SHOTS;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   await page.evaluate(() => document.fonts.ready);
-  // A full-page image has no viewport: the fixed phone menu would be drawn across the middle of it.
-  // (Element styles, not an injected stylesheet: the page's CSP refuses the latter.)
-  const pin = (value: string) => page.evaluate((v) => document.querySelectorAll<HTMLElement>("nav.bottombar, .banner").forEach((el) => { el.style.position = v; }), value);
-  if (fullPage) await pin("static");
   await page.screenshot({ path: join(dir, `${name}.png`), fullPage, animations: "disabled", caret: "hide" });
-  if (fullPage) await pin("");
 }
