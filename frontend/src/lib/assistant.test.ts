@@ -65,7 +65,7 @@ describe("live turn", () => {
 describe("post-check line", () => {
   const view = (over: Partial<Done>): AnswerView => run([{ kind: "done", data: done(over) }]).answer;
   it("claims 'checked' only for an ok answer with data and no doubt", () => {
-    expect(checks(view({}))).toEqual([{ tone: "ok", text: "Javobdagi raqamlar tool natijalari bilan tekshirildi" }]);
+    expect(checks(view({}))).toEqual([{ tone: "ok", text: "Javobdagi sonlar tool natijalarida bor. Maʼnosi tekshirilmaydi — manbani oching." }]);
     expect(checks(view({ blocks: {}, steps: [], citations: [] }))[0]).toMatchObject({ tone: "warn" });
   });
   it("names the unverified numbers and never claims 'checked' then", () => {

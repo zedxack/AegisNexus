@@ -5,6 +5,9 @@ import { expectAccessible, login, logout, OPERATOR, settled, shot, VIEWER, waitP
 
 test.skip(process.env.E2E_ASSISTANT !== "1", "needs the real local model: run `make e2e-assistant`");
 test.describe.configure({ mode: "serial" });
+// The headless browser shares two cores with the model: trace screencasting and the spinner animation
+// (software rendered) slowed an answer from ~40 s (CLI) to past the 180 s limit.
+test.use({ trace: "off", contextOptions: { reducedMotion: "reduce" } });
 
 const ANSWER = 200_000;
 
@@ -19,7 +22,7 @@ const lastAnswer = (page: Page, name: string) => page.getByRole("article", { nam
 test("operator: steps stream, provisional becomes final, citations open, feedback is stored", async ({ page }) => {
   const con = watchConsole(page);
   await login(page, OPERATOR());
-  await waitPending(page, "kill_cpu_hog");
+  await waitPending(page, "kill_mem_hog");
   const { name, state, model_up } = await (await page.request.get("/api/v1/assistant-status")).json();
   expect([state, model_up]).toEqual(["ready", true]);
   await page.goto("/assistant");
@@ -60,10 +63,10 @@ test("operator: steps stream, provisional becomes final, citations open, feedbac
 
 test("operator: a proposal is accepted through the responder path (never an approval)", async ({ page }) => {
   await login(page, OPERATOR());
-  const pending = await waitPending(page, "kill_cpu_hog");
+  const pending = await waitPending(page, "kill_mem_hog");
   const { name } = await (await page.request.get("/api/v1/assistant-status")).json();
   await page.goto("/assistant");
-  await ask(page, name, "web-01 da CPU yuqori. kill_cpu_hog playbookini taklif qil.");
+  await ask(page, name, "web-01 da xotira yuqori. kill_mem_hog playbookini taklif qil.");
   const answer = lastAnswer(page, name);
   await expect(answer).toHaveAttribute("aria-busy", "false", { timeout: ANSWER });
   await expect(page).toHaveURL(/\/assistant\?s=/);
@@ -84,7 +87,7 @@ test("viewer: asks, but is offered no proposal button", async ({ page }) => {
   await login(page, VIEWER());
   const { name } = await (await page.request.get("/api/v1/assistant-status")).json();
   await page.goto("/assistant");
-  await ask(page, name, "web-01 da kill_cpu_hog playbookini taklif qil.");
+  await ask(page, name, "web-01 da kill_mem_hog playbookini taklif qil.");
   await expect(lastAnswer(page, name)).toHaveAttribute("aria-busy", "false", { timeout: ANSWER });
   await expect(page.getByRole("button", { name: "Qabul qilish" })).toHaveCount(0);
   await settled(page);

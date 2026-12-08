@@ -857,4 +857,20 @@ va qaysi ma'lumotga tayanganini ko'ra olishi kerak, chunki model xato qiladi (§
 suhbat o'qishda data blok matni va o'z feedback'i, `done.blocks`. Yangi yozish huquqi, grant yoki tasdiq yo'li yo'q.
 Eval baholaydigan `steps` maydoni o'zgarmadi.
 
-**Maketdan farqlar:** har qadamning vaqti va model nomi ko'rsatilmaydi (API bermaydi); navbat "band / bo'sh".
+**Maketdan farqlar:** har qadamning vaqti va model nomi ko'rsatilmaydi (API bermaydi); navbat "band / bo'sh"; yashil
+tekshiruv qatorining matni DESIGN §5 dagidan ehtiyotkorroq (pastdagi kuzatuvga qarang).
+
+**Haqiqiy model bilan ssenariy** (`make e2e-assistant`, 2026-12-08): 3/3 o'tdi — oqim va iqtibos, taklifni qabul qilish
+(`already_exists`; amal `pending_approval` da qoldi), viewer da tugma yo'q. CI da ataylab o'tkazib yuboriladi (model yo'q).
+Suratlar: `docs/thesis/11-assistant/` 01–07 (yakuniy yugurish).
+
+**Kuzatilgan xato (`00-observed-threshold-as-value.png`, oldingi o'tgan yugurishdan; yashil qator eski matnda).** "Faol alertlar" savoliga model "mem_anomaly (15.2%) va mem_drift (12%)" deb yozdi, data
+blokda esa bu sonlar **chegara** ustunida (qiymat 93.2). Postcheck sonning data blokda borligini tekshiradi, qaysi
+ustunga tegishliligini emas, shuning uchun javob "o'tdi". Shu sababli UI dagi yashil qator "tekshirildi" demaydi:
+"Javobdagi sonlar tool natijalarida bor. Maʼnosi tekshirilmaydi — manbani oching." Xato yakuniy yugurishda ham takrorlandi (02-surat: 15.1% va 12% — yana chegaralar). Bu bitta savol, chastotasi
+o'lchanmagan; prompt va postcheck bu bosqichda o'zgartirilmadi.
+
+**Resurs talashuvi (o'lchangan, bitta noutbuk).** Xuddi shu savol CLI orqali 38 s; headless brauzer (trace yozuvi va
+aylanuvchi indikator) bilan bir vaqtda ikki yugurishda 180 s chegarasidan oshdi va UI "Vaqt tugadi" holatini ko'rsatdi.
+Trace va animatsiya o'chirilgach javoblar 47–50 s bo'ldi. Ikki omildan qaysi biri asosiy ekani ajratilmadi. Birinchi
+muvaffaqiyatsiz yugurishda yana cpu nosozligi ishlab turgan edi; ssenariy mem nosozligiga o'tkazildi.

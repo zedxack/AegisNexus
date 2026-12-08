@@ -140,7 +140,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 [[ -n $PW_VERSION ]] || { echo "frontend/node_modules missing: run 'make frontend-install'" >&2; exit 1; }
-grep -q '<div id="root">' <<<"$(curl -fsS http://127.0.0.1:8000/ 2>/dev/null)" || { echo "backend does not serve the dashboard: run 'make up'" >&2; exit 1; }
+grep -q '<div id="root">' <<<"$(curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/ 2>/dev/null)" || { echo "backend does not serve the dashboard: run 'make up'" >&2; exit 1; }
 [[ $(docker inspect -f '{{.State.Running}}' aegisnexus-testbed-web-01-1 2>/dev/null) == true ]] || { echo "testbed not running: make testbed-up" >&2; exit 1; }
 
 if [[ $ASSISTANT == 1 ]]; then
@@ -187,8 +187,10 @@ run_pw() { # $1 = Playwright project
 PHASES=${PHASES:-desktop phone}
 if [[ $ASSISTANT == 1 ]]; then
   PHASES=assistant
-  log "fault: web-01 cpu (a firing alert the assistant can talk about and propose for)"
-  start_fault cpu
+  # mem, not cpu: the testbed shares the host CPU with the model, and a cpu fault pushes answers
+  # past the 180 s limit
+  log "fault: web-01 mem (a firing alert the assistant can talk about and propose for)"
+  start_fault mem
   run_pw assistant
   wait_steps
   stop_fault

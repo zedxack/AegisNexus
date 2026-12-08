@@ -294,7 +294,7 @@ uchun faqat o'qiydigan qo'shimchalar kiritildi (thesis 11 §10).
 yopishqoq eslatmalar — ma'lumot server sahifasi, server kartalari va "Amallar" sahifasida. Telefonda "To'liq insidentni
 ochish" yig'ish tugmasi yo'q: tasdiq paneli birinchi, qolgani bitta ustunda.
 
-**Tekshiruv (o'lchangan, 2026-12-08).** Vitest 62/62; haqiqiy stekda `make frontend-e2e` (web-01 da haqiqiy mem va cpu
+**Tekshiruv (o'lchangan, 2026-12-08).** Haqiqiy stekda `make frontend-e2e` (web-01 da haqiqiy mem va cpu
 nosozligi, Telegram o'chiq): desktop 6/6, telefon 2/2, axe WCAG 2.1 A/AA topilmasiz. Birinchi yugurish yiqildi: logo
 havolasining `aria-label`i ko'rinadigan matnga mos emas edi (`label-content-name-mismatch`). JS jami gzip 130 067 B
 (byudjet 307 200 B; §9 dagi V2 — 133 791 B).
@@ -302,8 +302,8 @@ havolasining `aria-label`i ko'rinadigan matnga mos emas edi (`label-content-name
 **Skrinshotlar** (`docs/thesis/10-dashboard/`, o'tgan yugurishdan): 01 login, 02 umumiy holat, 02b kill switch oynasi,
 03/03b/04 insident (kutilmoqda / belgi qo'yilgan / tasdiqlangan), 05/05b server, 06 insidentlar, 07/08 amallar,
 09 playbooklar, 10 himoyalar, 11 eksperimentlar, 12 Sardor o'chiq, 13 planshet 1024; 21–31 telefon 390 (login, umumiy,
-serverlar, ro'yxatlar, menyu, Sardor o'chiq, tasdiq, server). Suratlardan keyin bitta kosmetik tuzatish kiritilgan:
-telefonda sarlavha ostidagi chiplarning 10 px chekinishi olib tashlandi, shuning uchun suratlarda u hali ko'rinadi.
+serverlar, ro'yxatlar, menyu, Sardor o'chiq, tasdiq, server). Suratlar reviewer tuzatishlaridan keyingi yugurishdan;
+o'sha yugurishda ham desktop 6/6, telefon 2/2. To'liq `make test`: backend 653 (5 skipped), agent 95, Vitest 64.
 
 **Cheklovlar.** 29-suratda cpu tasdig'i xotira nomli insidentda turibdi (bitta serverda bitta ochiq insident, §8);
 "Ko'rsatkichlar" kartasi ham xotirani ko'rsatadi. Admin kill switch'ni haqiqatda almashtirish e2e da yo'q (oyna ochilib

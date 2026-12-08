@@ -80,7 +80,8 @@ function ProposalCard({ p }: { p: Proposal }) {
         {action.data && <Link className="small" to={`/actions/${action.data.id}`}>{s.assistant.toAction}</Link>}
       </div>
       {status === "pending" && <p className="tiny dim">{canDecide(me?.role) ? s.assistant.proposalNote : s.assistant.proposalViewer}</p>}
-      {res?.note && <p className="tiny dim">{res.note}</p>}
+      {/* the server note names API paths; the UI says the same in its own words */}
+      {actionStatus === "pending_approval" && <p className="tiny dim">{s.assistant.awaitsApproval}</p>}
       {mut.isError && <div className="note crit" role="alert">{s.assistant.proposalFailed(mut.error instanceof ApiError ? mut.error.message : s.none)}</div>}
     </section>
   );

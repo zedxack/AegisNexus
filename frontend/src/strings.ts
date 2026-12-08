@@ -473,7 +473,7 @@ export const s = {
     cites: "Manbalar",
     citeTitle: (id: string, call: string, rows: string | null) => `${id} · ${call}${rows ? ` · ${rows} qator` : ""}`,
     citeMissing: "Bu blok matni saqlanmagan (eski javob).",
-    verified: "Javobdagi raqamlar tool natijalari bilan tekshirildi",
+    verified: "Javobdagi sonlar tool natijalarida bor. Maʼnosi tekshirilmaydi — manbani oching.",
     noData: "Bu javob tool maʼlumotiga tayanmagan — raqamlar tekshirilmagan.",
     flags: {
       unverified_number: (v: string) => `Tekshirilmagan son: ${v}. Tool natijalarida bunday qiymat yoʻq.`,
@@ -509,6 +509,7 @@ export const s = {
     proposal: (lvl: string) => `TAKLIF${lvl ? ` · ${lvl}` : ""}`,
     proposalNote: "Qabul qilish tasdiq emas: L3 amal baribir insident sahifasida tasdiqlanadi.",
     proposalViewer: "Taklifni operator yoki administrator koʻrib chiqadi.",
+    awaitsApproval: "Amal operator tasdigʻini kutmoqda: insident sahifasida yoki Telegramʼda. Taklifni qabul qilish uni tasdiqlamaydi.",
     accept: "Qabul qilish",
     reject: "Rad etish",
     toIncident: "Insidentga oʻtish →",

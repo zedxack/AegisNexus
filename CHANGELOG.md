@@ -11,7 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   Inter + JetBrains Mono bundled). The v2 "operator desk" materials and fonts are gone. L3 approval is two steps (tick the
   box, then "Tasdiqlash"; same `decide()` endpoint); the kill switch asks in a dialog (admin only, env=false still wins).
   The overview no longer has its own large chart and recent-actions table (charts live on the server and incident pages).
-  Package version 0.11.0.
+  A waiting L3 approval is announced in every page header. Package version 0.11.0.
 
 ### Added
 - Stage 11a-5: assistant page and overview card (streamed steps, provisional -> final text, post-check lines, citations
