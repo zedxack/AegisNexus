@@ -23,11 +23,13 @@ from app.assistant.tools import (
     ToolContext,
     ToolRefused,
     _emit,
+    alert_values,
     before_data,
     dur,
     minutes_half_up,
     ref,
     resolve_id,
+    row,
 )
 
 BRIEF_WORDS = ("brif", "brief", "kunlik hisobot", "kunlik xulosa")
@@ -212,7 +214,8 @@ async def _postmortem(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     alerts = (
         await ctx.conn.execute(
             text(
-                "SELECT rule_key, label, severity, observed_value, threshold_value, started_at "
+                "SELECT rule_key, metric, label, severity, detector, message, observed_value, "
+                "threshold_value, started_at "
                 "FROM alerts WHERE incident_id = :i ORDER BY started_at"
             ),
             {"i": iid},
@@ -252,14 +255,20 @@ async def _postmortem(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
         f"I|{ref('i', inc.id)}|{inc.hostname}|{inc.severity}|{inc.status}|"
         f"{minutes(inc.detected_at, inc.resolved_at) if inc.resolved_at else '-'}",
         *(
-            f"A|{a.rule_key}|{a.label or '-'}|{a.severity}|{a.observed_value}|{a.threshold_value}"
+            row(
+                "A",
+                a.rule_key,
+                a.label,
+                a.severity,
+                *alert_values(a.metric, a.detector, a.observed_value, a.threshold_value, a.message),
+            )
             for a in alerts
         ),
         *(f"X|{x.key}|{x.status}|{x.risk_level}" for x in acts),
     ]
     res = await _emit(
         ctx, "postmortem_facts", {"incident_id": ref("i", inc.id)},
-        "I|id|host|daraja|holat|davomiylik_daqiqa; A|qoida|label|daraja|qiymat|chegara; "
+        "I|id|host|daraja|holat|davomiylik_daqiqa; A|qoida|obyekt|daraja|qiymat|chegara|kutilgan; "
         "X|playbook|holat|xavf", rows, [inc.detected_at, inc.resolved_at],
     )  # fmt: skip
     return (res.block, "\n".join(lines)) if res.block else None

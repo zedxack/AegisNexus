@@ -482,9 +482,49 @@ def row(*values: Any) -> str:
     return "|".join(cell(v) for v in values)
 
 
+# ADR 0011 T3: an alert's numbers stay side by side in EVERY row. Hoisting a shared observed value
+# into the header left only the threshold in the rows, and the model reported it as the value.
+PINNED_COLS = ("qiymat", "chegara", "kutilgan")
+_EXPECTED = re.compile(r"(?:kutilgan|odatiy daraja) (-?\d+(?:\.\d+)?)%")
+
+
+def alert_values(
+    metric: str,
+    detector: str,
+    observed: float | None,
+    threshold: float | None,
+    message: str,
+) -> tuple[str | None, str | None, str | None]:
+    """(qiymat, chegara, kutilgan) of one alert, each with its unit. The two numbers of a rule do
+    not always share one: a drift detector's threshold is a score, not a percentage, and a disk
+    forecast measures seconds. `kutilgan` is the baseline recorded in the alert's message."""
+
+    def with_unit(v: float | None, unit: str) -> str | None:
+        n = num(v)
+        if n is None:
+            return None
+        return f"{n}%" if unit == "%" else f"{n} {unit}"
+
+    value_unit = threshold_unit = METRIC_CATALOG[metric].unit if metric in METRIC_CATALOG else ""
+    if detector == "ml":
+        value_unit = threshold_unit = "ball"
+    elif detector == "forecast" or metric == "heartbeat":
+        value_unit = threshold_unit = "s"
+    elif metric == "service.up":
+        if detector == "static":
+            return ("ishlayapti" if observed else "ishlamayapti"), None, None
+        value_unit = threshold_unit = "marta"
+    elif detector == "adaptive" and "odatiy daraja" in message:
+        threshold_unit = "ball"  # CUSUM score h (deploy/rules/adaptive.yml)
+    found = _EXPECTED.search(message) if detector == "adaptive" else None
+    expected = with_unit(float(found.group(1)), "%") if found else None
+    return with_unit(observed, value_unit), with_unit(threshold, threshold_unit), expected
+
+
 def table(columns: list[str], values: list[list[Any]]) -> tuple[str, list[str], dict[str, str]]:
     """Pipe rows; a column that is identical in every row (2+ rows) moves into the header once
-    ("hammasida": {...}) and an always-empty one is dropped: same facts, fewer tokens."""
+    ("hammasida": {...}) and an always-empty one is dropped: same facts, fewer tokens.
+    PINNED_COLS are never moved."""
     cells = [[cell(v) for v in r] for r in values]
     common: dict[str, str] = {}
     keep = list(range(len(columns)))
@@ -492,7 +532,7 @@ def table(columns: list[str], values: list[list[Any]]) -> tuple[str, list[str], 
         keep = []
         for i, c in enumerate(columns):
             col = {r[i] for r in cells}
-            if len(col) == 1:
+            if len(col) == 1 and (c not in PINNED_COLS or col == {"-"}):
                 if (v := col.pop()) != "-":
                     common[c] = v
             else:
@@ -584,9 +624,9 @@ async def get_server_status(ctx: ToolContext, a: GetServerStatus) -> ToolResult:
     alerts = (
         await ctx.conn.execute(
             text(
-                "SELECT id, rule_key, label, severity, detector, observed_value, threshold_value, "
-                "started_at FROM alerts WHERE server_id = :s AND state = 'firing' ORDER BY "
-                "started_at DESC"
+                "SELECT id, rule_key, metric, label, severity, detector, message, "
+                "observed_value, threshold_value, started_at FROM alerts "
+                "WHERE server_id = :s AND state = 'firing' ORDER BY started_at DESC"
             ),
             {"s": srv.id},
         )
@@ -620,15 +660,15 @@ async def get_server_status(ctx: ToolContext, a: GetServerStatus) -> ToolResult:
             r.label,
             r.severity,
             r.detector,
-            num(r.observed_value),
-            num(r.threshold_value),
+            *alert_values(r.metric, r.detector, r.observed_value, r.threshold_value, r.message),
             ts(r.started_at, fmt=y),
         )
         for r in alerts
     ]
     cols = (
         "S|host|rol|holat|oxirgi_signal|faol|avto_pauza|ochiq_insidentlar; "
-        "A|id|qoida|label|daraja|detektor|qiymat|chegara|boshlandi (yonib turgan alertlar)"
+        "A|id|qoida|obyekt|daraja|detektor|qiymat|chegara|kutilgan|boshlandi "
+        "(yonib turgan alertlar)"
     )
     return await _emit(ctx, "get_server_status", a.model_dump(), cols, rows, times)
 
@@ -708,8 +748,9 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
     rs = (
         await ctx.conn.execute(
             text(
-                "SELECT a.id, s.hostname, a.rule_key, a.label, a.severity, a.detector, a.state, "
-                "a.observed_value, a.threshold_value, a.started_at, a.resolved_at, "
+                "SELECT a.id, s.hostname, a.rule_key, a.metric, a.label, a.severity, a.detector, "
+                "a.state, a.message, a.observed_value, a.threshold_value, a.started_at, "
+                "a.resolved_at, "
                 f"count(*) OVER () AS total FROM {ALERT_FROM} WHERE {ALERT_WHERE} "
                 "ORDER BY (a.state = 'firing') DESC, a.started_at DESC LIMIT 200"
             ),
@@ -729,12 +770,13 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
             "id",
             "host",
             "qoida",
-            "label",
+            "obyekt",
             "daraja",
             "detektor",
             "holat",
             "qiymat",
             "chegara",
+            "kutilgan",
             "boshlandi",
             "davomiylik",
         ],
@@ -747,8 +789,7 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
                 r.severity,
                 r.detector,
                 r.state,
-                num(r.observed_value),
-                num(r.threshold_value),
+                *alert_values(r.metric, r.detector, r.observed_value, r.threshold_value, r.message),
                 ts(r.started_at, fmt=y),
                 dur(r.started_at, r.resolved_at),
             ]
@@ -897,8 +938,8 @@ async def get_incident(ctx: ToolContext, a: GetIncident) -> ToolResult:
     alerts = (
         await ctx.conn.execute(
             text(
-                "SELECT id, rule_key, label, severity, detector, state, observed_value, "
-                "threshold_value, "
+                "SELECT id, rule_key, metric, label, severity, detector, state, message, "
+                "observed_value, threshold_value, "
                 "started_at, resolved_at FROM alerts WHERE incident_id = :i ORDER BY started_at"
             ),
             {"i": iid},
@@ -956,8 +997,7 @@ async def get_incident(ctx: ToolContext, a: GetIncident) -> ToolResult:
             r.severity,
             r.detector,
             r.state,
-            num(r.observed_value),
-            num(r.threshold_value),
+            *alert_values(r.metric, r.detector, r.observed_value, r.threshold_value, r.message),
             ts(r.started_at, fmt=y),
             dur(r.started_at, r.resolved_at),
         )
@@ -978,7 +1018,7 @@ async def get_incident(ctx: ToolContext, a: GetIncident) -> ToolResult:
     rows += [row("T", ts(t.ts, fmt=y), t.actor_type, t.action) for t in timeline]
     cols = (
         "I|id|host|daraja|holat|aniqlandi|davomiylik|daqiqa|sarlavha|sabab; "
-        "A|id|qoida|label|daraja|detektor|holat|qiymat|chegara|boshlandi|davomiylik; "
+        "A|id|qoida|obyekt|daraja|detektor|holat|qiymat|chegara|kutilgan|boshlandi|davomiylik; "
         "X|playbook|xavf|holat|so'raldi|davomiylik|izoh; T|vaqt|kim|hodisa"
     )
     return await _emit(ctx, "get_incident", {"incident_id": ref("i", iid)}, cols, rows, times)
