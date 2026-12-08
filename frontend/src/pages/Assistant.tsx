@@ -5,6 +5,7 @@ import { useAuth } from "../auth/auth";
 import { Answer } from "../components/assistant/Answer";
 import { Composer } from "../components/assistant/Composer";
 import { useAssistant } from "../components/assistant/context";
+import { TelegramLink } from "../components/assistant/TelegramLink";
 import { StateNotice } from "../components/assistant/StateNotice";
 import { PageHead } from "../components/PageHead";
 import { Async, Card, EmptyState, LoadingState, Pill, usePageTitle } from "../components/ui";
@@ -82,6 +83,7 @@ function Side({ status }: { status: AssistantStatus }) {
           <div><span>{a.stAccess}</span><span>{a.access}</span></div>
         </div>
       </Card>
+      <TelegramLink name={status.name} />
       <Card title={a.canTitle}><ul className="bullets">{a.can.map((x) => <li key={x}>{x}</li>)}</ul></Card>
       <div className="card dashed small mute">{a.limits(status.name)}</div>
     </aside>

@@ -7,7 +7,8 @@ import { setup, type Routes } from "../test-utils";
 import { Assistant } from "./Assistant";
 
 const status = (over: object = {}) => ({ name: "Yordamchi-X", enabled: true, state: "ready", model_up: true, busy: false, ...over });
-const base: Routes = { "GET /assistant-status": status(), "GET /assistant/sessions": [], "GET /playbooks": [] };
+const unlinked = { linked: false, telegram_username: null, linked_at: null, command: "sardor" };
+const base: Routes = { "GET /assistant-status": status(), "GET /assistant/sessions": [], "GET /playbooks": [], "GET /telegram-link": unlinked };
 const input = () => screen.getByRole("textbox", { name: "Yordamchi-Xga savol" });
 const sse = (events: [string, object][]) => () =>
   new Response(events.map(([e, d], i) => `id: ${i + 1}\nevent: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join(""), { headers: { "Content-Type": "text/event-stream" } });
@@ -118,5 +119,35 @@ describe("review regressions", () => {
     await screen.findByText("CPU 92 %.");
     expect(screen.getByText(/Nega CPU oshdi\?/)).toBeTruthy();
     expect(screen.queryByText(/Keyingi savol/)).toBeNull();
+  });
+});
+
+describe("telegram linking", () => {
+  const status = { name: "Sardor", enabled: false, state: "off", model_up: false, busy: false };
+
+  it("shows a one-time code as the exact bot message, also while the assistant is off", async () => {
+    const { calls, show } = setup("viewer", {
+      "GET /assistant-status": status,
+      "GET /telegram-link": { linked: false, telegram_username: null, linked_at: null, command: "sardor" },
+      "POST /telegram-link/code": { code: "ABCDE23456", expires_at: new Date(Date.now() + 600_000).toISOString() },
+    });
+    show(<Assistant />, "/assistant");
+    expect(screen.queryByText(/ABCDE23456/)).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Telegramʼni bogʻlash" }));
+    expect(await screen.findByText("/link ABCDE23456")).toBeTruthy();
+    expect(calls.filter((c) => c.method === "POST" && c.path === "/telegram-link/code")).toHaveLength(1);
+  });
+
+  it("a linked account can be revoked", async () => {
+    const { calls, show } = setup("operator", {
+      "GET /assistant-status": status,
+      "GET /telegram-link": { linked: true, telegram_username: "ali", linked_at: "2026-12-08T07:00:00Z", command: "sardor" },
+      "DELETE /telegram-link": { linked: false, revoked: true },
+    });
+    show(<Assistant />, "/assistant");
+    expect(await screen.findByText(/@ali/)).toBeTruthy();
+    expect(screen.getByText(/\/sardor savolingiz/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bogʻlanishni bekor qilish" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/telegram-link")).toBe(true));
   });
 });

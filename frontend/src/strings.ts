@@ -568,6 +568,18 @@ export const s = {
     internet: "kerak emas",
     access: "faqat oʻqish + taklif",
     states: { off: "oʻchiq", ready: "tayyor", paused: "toʻxtatilgan", not_ready: "sozlanmagan" } as Record<string, string>,
+    telegram: {
+      title: "Telegram",
+      intro: (name: string) => `${name}ʼga Telegramʼdan savol berish uchun akkauntingizni bogʻlang. Bogʻlash tasdiqlash huquqini bermaydi.`,
+      link: "Telegramʼni bogʻlash",
+      newCode: "Yangi kod",
+      send: "Botga shu xabarni yuboring:",
+      once: (time: string) => `Kod bir marta ishlaydi, ${time} gacha. Uni hech kimga bermang.`,
+      linked: (who: string) => `Bogʻlangan: ${who}`,
+      since: (when: string) => `${when} dan beri`,
+      ask: (command: string) => `Savol: /${command} savolingiz`,
+      revoke: "Bogʻlanishni bekor qilish",
+    },
     canTitle: "Nima qila oladi",
     can: [
       "Server, alert va insident holati",
