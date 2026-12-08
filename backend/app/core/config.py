@@ -133,6 +133,10 @@ class Settings(BaseSettings):
     telegram_link_code_ttl_seconds: int = 600
     telegram_link_max_failures: int = 5  # wrong codes / refusals per sender per code lifetime
     telegram_question_max_age_seconds: int = 300  # an older queued message is not answered
+    # Flood limits: bot replies count against the same chat as the L3 approval requests.
+    telegram_messages_per_minute: int = 10  # handled per sender; more are dropped silently
+    telegram_max_running_questions: int = 4  # all senders together
+    telegram_rejections_per_window: int = 100  # all strangers together, per code lifetime
 
     @field_validator("assistant_telegram_key", mode="before")
     @classmethod

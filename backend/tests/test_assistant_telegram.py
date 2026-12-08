@@ -69,6 +69,7 @@ class World:
         kind: str = "supergroup",
         at: datetime | None = None,
         bot_sender: bool = False,
+        extra: dict[str, Any] | None = None,
     ) -> str:
         at = at or datetime.now(UTC)
         msg = {
@@ -77,7 +78,7 @@ class World:
             "chat": {"id": int(chat), "type": kind},
             "from": {"id": sender, "username": f"tg{sender}", "is_bot": bot_sender},
             "text": body,
-        }
+        } | (extra or {})
         return await self.bot.handle_message(msg, datetime.now(UTC))
 
     async def drain(self) -> None:
@@ -186,7 +187,9 @@ async def test_guessing_codes_is_throttled(engine: AsyncEngine) -> None:
         for _ in range(w.settings.telegram_link_max_failures):
             assert await w.say(sender, "/link AAAAAAAAAA") == "bad_code"
         assert await w.say(sender, f"/link {good}") == "throttled"
-        assert await w.say(tg_id(), f"/link {good}") == "linked"  # others are not affected
+        assert await w.say(tg_id(), f"/link {good}") == "bad_code"  # posted once => burned
+        fresh = await w.code(user_id, username)
+        assert await w.say(tg_id(), f"/link {fresh}") == "linked"  # others are not throttled
 
 
 async def test_unlink_from_the_bot_and_from_the_web(
@@ -328,10 +331,15 @@ async def test_switched_off_and_experiment_are_said_in_words(
     engine: AsyncEngine, seeded: None
 ) -> None:
     async with world(engine, assistant_enabled=False) as w:
-        sender, _, _ = await w.linked()
-        await w.say(sender, "/sardor holat?")
-        await w.drain()
-        assert w.edits()[-1]["text"] == "Sardor o'chiq."
+        sender, _, _ = await w.linked()  # linking (and unlinking) works while switched off
+        w.stub.calls.clear()
+        stranger = tg_id()
+        assert await w.say(stranger, "salom", chat=str(stranger), kind="private") == "ignored"
+        assert await w.say(sender, "/help") == "ignored"
+        assert w.stub.calls == []  # strangers and chatter get silence
+        assert await w.say(sender, "/sardor holat?") == "disabled"
+        assert w.sent()[-1]["text"] == "Sardor o'chiq." and not w.bot.tasks
+    assert not await audit_rows(engine, "assistant.telegram_rejected", actor_id=str(stranger))
     async with engine.begin() as conn:
         await conn.execute(
             text("INSERT INTO experiment_runs (name, mode, plan_sha256) VALUES ('t', 'full', 'x')")
@@ -380,12 +388,11 @@ async def test_a_waiting_question_blocks_nothing_and_only_one_per_user(
                 if await w.one("SELECT count(*) FROM assistant_messages") == 1:
                     break
                 await asyncio.sleep(0.05)
-            await w.say(sender, "/sardor ikkinchi?")
-            for _ in range(100):
-                if w.edits():
-                    break
-                await asyncio.sleep(0.05)
-            assert w.edits()[-1]["text"] == "Oldingi savolingizga javob hali tayyor emas."
+            before = len(w.sent())
+            assert await w.say(sender, "/sardor ikkinchi?") == "in_progress"
+            assert await w.say(sender, "/sardor uchinchi?") == "in_progress"
+            assert len(w.bot.tasks) == 1 and len(w.sent()) == before + 1  # told once only
+            assert w.sent()[-1]["text"] == "Oldingi savolingizga javob hali tayyor emas."
         finally:
             await w.bot.close()  # shutdown while waiting
             await holder.execute(text("SELECT pg_advisory_unlock(:c, :k)"), lock)
@@ -562,3 +569,81 @@ async def test_errors_never_carry_the_bot_token(engine: AsyncEngine, caplog: Any
         w.stub.fail = True  # the stub's error body echoes the token
         assert await w.say(tg_id(), "/help") == "help"
     assert TOKEN not in caplog.text and "message not sent" in caplog.text
+
+
+# ------------------------------------------------------------------------------- hardening
+
+
+@pytest.mark.parametrize("why", ["stale", "throttled", "foreign_chat", "forwarded", "flooding"])
+async def test_a_posted_but_unused_code_is_burned(engine: AsyncEngine, why: str) -> None:
+    """In a group others can read the message: the code in it must not stay valid."""
+    async with world(engine) as w:
+        user_id, username = await make_user(engine, "admin")
+        sender = tg_id()
+        extra: dict[str, Any] = {}
+        if why == "throttled":
+            for _ in range(w.settings.telegram_link_max_failures):
+                await w.say(sender, "/link AAAAAAAAAA")
+        if why == "flooding":
+            for _ in range(w.settings.telegram_messages_per_minute):
+                await w.say(sender, "/help")
+        code = await w.code(user_id, username)
+        if why == "stale":
+            extra = {"date": int((datetime.now(UTC) - timedelta(hours=1)).timestamp())}
+        if why == "forwarded":
+            extra = {"forward_origin": {"type": "user"}}
+        chat = "-1001234" if why == "foreign_chat" else GROUP
+        assert await w.say(sender, f"/link {code}", chat=chat, extra=extra) != "linked"
+        assert await w.say(tg_id(), f"/link {code}") == "bad_code"  # the copycat
+        assert await w.one("SELECT count(*) FROM telegram_links") == 0
+
+
+async def test_relayed_messages_are_not_questions(engine: AsyncEngine, seeded: None) -> None:
+    async with world(engine) as w:
+        sender, _, _ = await w.linked()
+        w.stub.calls.clear()
+        for field in ("forward_origin", "forward_date", "via_bot", "sender_chat"):
+            assert await w.say(sender, "/sardor holat?", extra={field: 1}) == "ignored"
+        assert not w.bot.tasks and w.stub.calls == []
+
+
+async def test_floods_stop_and_running_questions_are_capped(
+    engine: AsyncEngine, seeded: None
+) -> None:
+    async with (
+        world(engine, telegram_max_running_questions=1, assistant_queue_wait_seconds=30) as w,
+        engine.connect() as holder,
+    ):
+        first, _, _ = await w.linked()
+        second, _, _ = await w.linked()
+        w.stub.calls.clear()
+        outcomes = [await w.say(first, "/help") for _ in range(15)]
+        assert outcomes.count("help") == w.settings.telegram_messages_per_minute - 1  # + /link
+        assert outcomes[-1] == "dropped" and len(w.sent()) == outcomes.count("help")
+        lock = {"c": LOCK_CLASS, "k": GLOBAL_KEY}
+        await holder.execute(text("SELECT pg_advisory_lock(:c, :k)"), lock)
+        try:
+            third, _, _ = await w.linked()
+            assert await w.say(second, "/sardor holat?") == "asked"
+            assert await w.say(third, "/sardor holat?") == "busy"
+        finally:
+            await w.bot.close()
+            await holder.execute(text("SELECT pg_advisory_unlock(:c, :k)"), lock)
+
+
+def test_defang_covers_tags_phones_and_odd_spellings() -> None:
+    for live in ("+998901234567", "#tag", " /1abc", " /_x", "cafe\u0301.com", "...10.0.0.7"):
+        out = fmt.defang(f"matn {live}")
+        for bad in ("+998", "#", " /", ".com", "10.0.0.7"):
+            assert bad not in out, (live, out)
+    assert fmt.defang("xotira +5% 93.5 10/12") == "xotira +5% 93.5 10/12"
+
+
+def test_a_long_check_list_never_pushes_out_the_proposal_and_link() -> None:
+    flags = [{"flag": "unverified_number", "values": ["9" * 900]} for _ in range(8)]
+    text_ = fmt.answer_message(
+        "Sardor", done(flags=flags), "http://dash.example", [f"inc-{i}" for i in range(50)]
+    )
+    assert fmt.length(text_) <= fmt.LIMIT
+    assert "Telegram'dan qabul qilinmaydi" in text_
+    assert text_.endswith("To'liq javob: http://dash.example/assistant?s=s-1")

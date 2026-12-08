@@ -100,8 +100,12 @@ async def run_poller(
                 await dispatch(engine, settings, tg, key, bot, upd)
             except asyncio.CancelledError:
                 raise
-            except Exception:
-                log.exception("update handling failed")
+            except Exception as e:
+                if "message" in upd or is_feedback(upd.get("callback_query") or {}):
+                    # no traceback: a database error would carry the typed text
+                    log.error("assistant update failed: %s", type(e).__name__)
+                else:
+                    log.exception("update handling failed")
         if not updates:
             await asyncio.sleep(0.2)
 

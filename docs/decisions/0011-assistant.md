@@ -269,5 +269,9 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   turibdi (insident sahifasida emas), shuning uchun xabar o'sha sahifaga havola beradi, insident bo'lsa unga ham.
 * **Baholash tugmalari:** alohida kalit `ASSISTANT_TELEGRAM_KEY` bilan HMAC (`RESPONDER_HMAC_KEY` emas). Kalit
   yo'q bo'lsa tugmalar chiqmaydi.
+* **Toshqin va chetlab o'tish:** bir yuboruvchidan daqiqada 10 ta xabar; bir yuboruvchiga bitta, hammaga 4 ta
+  parallel savol (bot javoblari L3 so'rovlari bilan bitta chatga ketadi). Forward, inline-bot va chat nomidan
+  yuborilgan xabarlar bajarilmaydi. Ko'rilgan, lekin ishlatilmagan `/link` kodi yaroqsiz qilinadi.
+  `ASSISTANT_ENABLED=false` da faqat `/link`, `/unlink` va "o'chiq" javobi; begonalarga javob yo'q.
 * **O'zgarmaydi:** xavfsizlik modeli (tool'lar `aegis_assistant` roli), yangi grant yo'q, prompt (p7), L3 tasdiq faqat
   `decide()`, `ASSISTANT_ENABLED=false` standart.

@@ -1,11 +1,12 @@
 """The assistant over Telegram (ADR 0011 T4). The responder's poller hands updates to this class;
 it is not a second consumer of the bot and it never touches approvals.
 
-Order of checks for a message: is it for us -> the configured chat -> linked and active user ->
-the same gates, limits, queue and orchestrator as the web (app.assistant.service). A question runs
-as its own task, so a slow answer never delays an approval button. Message texts, link codes and
-keys are never logged; the audit keeps who and why, not what was typed (except the question
-itself, which `service.prepare` audits for every channel).
+Order of checks for a message: is it for us, typed by this sender -> the configured chat -> flood
+limit -> linked and active user -> the same gates, limits, queue and orchestrator as the web
+(app.assistant.service). A question runs as its own task, so a slow answer never delays an
+approval button. This module logs no message text, link code or key; the audit keeps who and why,
+not what was typed (except the question itself, which `service.prepare` audits on every channel).
+With ASSISTANT_ENABLED=false only /link, /unlink and "<name> is off" work; strangers get silence.
 """
 
 import asyncio
@@ -15,6 +16,7 @@ import hashlib
 import hmac
 import logging
 import re
+from collections import deque
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -91,6 +93,9 @@ class AssistantBot:
         self.tg = tg
         self.key = feedback_key(settings)
         self.tasks: set[asyncio.Task[None]] = set()
+        self.asking: set[int] = set()  # senders with a question in flight
+        self.warned: set[int] = set()  # ... already told so once
+        self.recent: dict[int, deque[float]] = {}
 
     # ------------------------------------------------------------------------- messages
 
@@ -100,8 +105,6 @@ class AssistantBot:
         sender = msg.get("from") or {}
         body = msg.get("text")
         if not isinstance(body, str) or not isinstance(sender.get("id"), int):
-            return "ignored"
-        if sender.get("is_bot"):
             return "ignored"
         private = chat.get("type") == "private"
         command, argument = None, body.strip()
@@ -116,13 +119,37 @@ class AssistantBot:
             return "ignored"  # other commands and group chatter are none of our business
         chat_id = str(chat.get("id", ""))
         user_id = int(sender["id"])
-        if chat_id != self.settings.telegram_chat_id:
-            return await self._reject(msg, now, "foreign_chat", "Ruxsat yo'q.", private)
         sent = msg.get("date")
-        if isinstance(sent, int):
-            age = now.timestamp() - sent
-            if age > self.settings.telegram_question_max_age_seconds:
-                return "stale"
+        stale = (
+            isinstance(sent, int)
+            and now.timestamp() - sent > self.settings.telegram_question_max_age_seconds
+        )
+        # forwarded, inline-bot and "on behalf of a chat" messages were not typed by `from`
+        relayed = any(
+            k in msg for k in ("forward_origin", "forward_date", "via_bot", "sender_chat")
+        )
+        foreign = chat_id != self.settings.telegram_chat_id
+        flooding = self._flooding(user_id, now)
+        if sender.get("is_bot") or relayed or foreign or stale or flooding:
+            if command == "link" and argument:
+                async with self.engine.begin() as conn:
+                    await telegram_link.burn_code(conn, argument)
+        if sender.get("is_bot") or relayed:
+            return "ignored"
+        if flooding:
+            return "dropped"
+        enabled = self.settings.assistant_enabled
+        if foreign:
+            if not enabled:
+                return "ignored"
+            return await self._reject(msg, now, "foreign_chat", "Ruxsat yo'q.", private)
+        if stale:
+            return "stale"
+        if not enabled and command not in ("link", "unlink"):
+            if command != ask:
+                return "ignored"
+            await self._say(msg, f"{self.settings.assistant_name} o'chiq.")
+            return "disabled"
         if command in ("start", "help"):
             await self._say(msg, self._help())
             return "help"
@@ -151,10 +178,35 @@ class AssistantBot:
         if len(argument) > MAX_QUESTION:
             await self._say(msg, f"Savol juda uzun ({MAX_QUESTION} belgigacha).")
             return "too_long"
+        if user_id in self.asking:
+            if user_id not in self.warned:  # say it once, then stay quiet
+                self.warned.add(user_id)
+                await self._say(msg, "Oldingi savolingizga javob hali tayyor emas.")
+            return "in_progress"
+        if len(self.tasks) >= self.settings.telegram_max_running_questions:
+            await self._say(msg, f"{self.settings.assistant_name} band: keyinroq so'rang.")
+            return "busy"
+        self.asking.add(user_id)
         task = asyncio.create_task(self._answer(msg, user, user_id, argument, now))
         self.tasks.add(task)
-        task.add_done_callback(self.tasks.discard)
+        task.add_done_callback(lambda t: self._finished(t, user_id))
         return "asked"
+
+    def _finished(self, task: asyncio.Task[None], sender: int) -> None:
+        self.tasks.discard(task)
+        self.asking.discard(sender)
+        self.warned.discard(sender)
+
+    def _flooding(self, sender: int, now: datetime) -> bool:
+        if len(self.recent) > 1000:  # strangers must not grow this without end
+            self.recent.clear()
+        seen = self.recent.setdefault(sender, deque())
+        while seen and now.timestamp() - seen[0] > 60:
+            seen.popleft()
+        if len(seen) >= self.settings.telegram_messages_per_minute:
+            return True
+        seen.append(now.timestamp())
+        return False
 
     def _help(self) -> str:
         ask = command_name(self.settings)
@@ -195,8 +247,11 @@ class AssistantBot:
         user_id = int(msg["from"]["id"])
         chat = msg.get("chat") or {}
         async with self.engine.begin() as conn:
+            action = "assistant.telegram_rejected"
+            if await telegram_link.too_many(conn, self.settings, now, action, user_id):
+                return "dropped"
             if await telegram_link.too_many(
-                conn, self.settings, now, "assistant.telegram_rejected", user_id
+                conn, self.settings, now, action, None, self.settings.telegram_rejections_per_window
             ):
                 return "dropped"
             await audit_event(
@@ -282,8 +337,8 @@ class AssistantBot:
         except asyncio.CancelledError:
             await self._finish(msg, placeholder, "Javob yakunlanmadi (xizmat to'xtatildi).")
             raise
-        except Exception:
-            log.exception("assistant question over Telegram failed")
+        except Exception as e:  # no traceback: a database error would carry the question
+            log.error("assistant question over Telegram failed: %s", type(e).__name__)
             await self._finish(msg, placeholder, "Javob bera olmadim: ichki xato.")
 
     async def _finish(
@@ -303,7 +358,7 @@ class AssistantBot:
                 await self.tg.send_message(text_, buttons, chat_id=chat_id)
 
     async def close(self) -> None:
-        """On shutdown: cancel running questions (their answers are still persisted)."""
+        """On shutdown: cancel running questions. `service.run` stores the unfinished answer."""
         for task in self.tasks:
             task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)

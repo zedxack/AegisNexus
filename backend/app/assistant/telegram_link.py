@@ -64,19 +64,33 @@ async def create_code(
     return code, expires
 
 
+async def burn_code(conn: AsyncConnection, code: str) -> None:
+    """A code that was posted but not used (stale, throttled, wrong chat) may have been seen by
+    others in a group: it must not stay valid."""
+    await conn.execute(
+        text("DELETE FROM telegram_link_codes WHERE code_hash = :h"), {"h": _hash(normalise(code))}
+    )
+
+
 async def too_many(
-    conn: AsyncConnection, settings: Settings, now: datetime, action: str, sender: int
+    conn: AsyncConnection,
+    settings: Settings,
+    now: datetime,
+    action: str,
+    sender: int | None,
+    limit: int | None = None,
 ) -> bool:
-    """Throttle computed from audit_logs (like the login throttle): survives restarts."""
+    """Throttle computed from audit_logs (like the login throttle): survives restarts.
+    `sender=None` counts everybody."""
     since = now - timedelta(seconds=settings.telegram_link_code_ttl_seconds)
     n = await conn.scalar(
         text(
             "SELECT count(*) FROM audit_logs WHERE action = :a AND actor_type = 'telegram' "
-            "AND actor_id = :s AND ts > :since"
+            "AND (CAST(:s AS text) IS NULL OR actor_id = :s) AND ts > :since"
         ),
-        {"a": action, "s": str(sender), "since": since},
+        {"a": action, "s": None if sender is None else str(sender), "since": since},
     )
-    return int(n or 0) >= settings.telegram_link_max_failures
+    return int(n or 0) >= (limit or settings.telegram_link_max_failures)
 
 
 async def consume_code(
@@ -90,6 +104,7 @@ async def consume_code(
     """The linked user, or why not: "throttled" | "invalid". Single use: the row is deleted by
     the same statement that reads it, so two racing messages cannot both succeed."""
     if await too_many(conn, settings, now, "assistant.telegram_link_failed", sender):
+        await burn_code(conn, code)
         return "throttled"
     row = (
         await conn.execute(

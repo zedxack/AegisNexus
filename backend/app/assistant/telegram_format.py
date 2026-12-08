@@ -1,12 +1,14 @@
 """Text of the assistant's Telegram messages (ADR 0011 T4).
 
 Messages are sent WITHOUT parse_mode, so HTML and Markdown are shown as typed. Telegram still turns
-URLs, @mentions and /commands of plain text into clickable entities: model and data text is passed
-through `defang`, which swaps one character of each such pattern for a look-alike.
+URLs, @mentions, /commands, #tags and +phone numbers of plain text into clickable entities: model
+and data text is passed through `defang`, which swaps one character of each of these patterns for a
+look-alike. It covers these patterns, not every entity a Telegram client might invent.
 The flag texts mirror frontend/src/strings.ts (assistant.flags): the same answer, the same words.
 """
 
 import re
+import unicodedata
 from typing import Any
 
 LIMIT = 4096  # counted in UTF-16 units, the stricter reading of Telegram's limit
@@ -60,13 +62,16 @@ CONFIDENCE = {"high": "yuqori", "medium": "o'rta", "low": "past"}
 CUT = "… (qisqartirildi — to'liq javob veb'da)"
 
 _DOMAIN_DOT = re.compile(r"(?<=[^\W_])\.(?=[^\W\d_]{2})")  # evil.com, not 93.5
-_IPV4 = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d])")
-_COMMAND = re.compile(r"(?<![\w<])/(?=[A-Za-z])")
+_IPV4 = re.compile(r"(?<!\d)(?<!\d\.)\d{1,3}(?:\.\d{1,3}){3}(?!\d)")
+_COMMAND = re.compile(r"(?<![\w<])/(?=\w)")
+_PHONE = re.compile(r"\+(?=\d[\d ()-]{6})")
 
 
 def defang(text: str) -> str:
-    """Nothing in the result becomes a link, a mention or a command."""
-    text = text.replace("://", ":⁄⁄").replace("@", "＠")
+    """Breaks links, mentions, commands, tags and phone numbers."""
+    text = unicodedata.normalize("NFC", text)  # a combining mark would hide a domain's dot
+    text = text.replace("://", ":⁄⁄").replace("@", "＠").replace("#", "＃")
+    text = _PHONE.sub("＋", text)
     text = _DOMAIN_DOT.sub("․", text)
     text = _IPV4.sub(lambda m: m.group().replace(".", "․"), text)
     return _COMMAND.sub("∕", text)
@@ -134,20 +139,20 @@ def answer_message(
     page = f"{base}/assistant?s={done['session_id']}" if base else ""
     head = f"{name} · eksperimental"
     body = "\n".join([defang(done.get("answer") or ""), *hypotheses(done)])
-    foot: list[str] = []
+    notes: list[str] = []
     if sources := citations(done):
-        foot.append(f"Manbalar: {sources}")
-    foot += checks(done)
+        notes.append(f"Manbalar: {sources}")
+    notes += checks(done)
+    tail: list[str] = []  # never cut: what can be done with the answer and where to read it
     if proposal_incidents:
-        foot.append(
+        tail.append(
             "💡 Taklif bor — Telegram'dan qabul qilinmaydi. Veb'dagi javobda ko'ring"
             + (f": {page}" if page else ".")
         )
-        for incident in dict.fromkeys(i for i in proposal_incidents if i):
-            if base:
-                foot.append(f"Insident: {base}/incidents/{incident}")
+        incidents = list(dict.fromkeys(i for i in proposal_incidents if i))[:3]
+        tail += [f"Insident: {base}/incidents/{i}" for i in incidents if base]
     if page:
-        foot.append(f"To'liq javob: {page}")
-    footer = clip("\n".join(foot), LIMIT // 2)
+        tail.append(f"To'liq javob: {page}")
+    footer = "\n".join(x for x in (clip("\n".join(notes), LIMIT // 2), *tail) if x)
     room = LIMIT - length(head) - length(footer) - 4  # two blank lines
     return "\n\n".join(p for p in (head, clip(body, room), footer) if p)
