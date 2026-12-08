@@ -20,7 +20,7 @@ class AssistantSession(Base):
     __tablename__ = "assistant_sessions"
     __table_args__ = (
         CheckConstraint(in_check("role", ("viewer", "operator", "admin"))),
-        CheckConstraint(in_check("channel", ("api", "cli"))),
+        CheckConstraint(in_check("channel", ("api", "cli", "telegram"))),
     )
 
     id: Mapped[UUID] = uuid_pk()

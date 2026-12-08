@@ -21,6 +21,8 @@ EXPECTED_TABLES = {
     "fault_injections",
     "detector_state",
     "assistant_sessions",
+    "telegram_links",
+    "telegram_link_codes",
     "assistant_messages",
     "assistant_proposals",
     "assistant_feedback",

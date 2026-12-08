@@ -13,11 +13,13 @@ import logging
 import signal
 import sys
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.analyzer.lock import RESPONDER_LOCK_KEY, acquire_singleton_lock, lock_still_held
+from app.assistant.telegram_bot import AssistantBot, is_feedback
 from app.core.config import Settings, get_settings
 from app.db.session import dispose_engine, get_engine
 from app.responder.approvals import (
@@ -72,9 +74,16 @@ async def run_ticker(
         await asyncio.sleep(settings.responder_interval_seconds)
 
 
-async def run_poller(engine: AsyncEngine, settings: Settings, tg: TelegramApi, key: bytes) -> None:
+async def run_poller(
+    engine: AsyncEngine,
+    settings: Settings,
+    tg: TelegramApi,
+    key: bytes,
+    bot: AssistantBot | None = None,
+) -> None:
     """getUpdates long polling (no public URL needed). The offset only moves forward, so a
     poison update can never be fetched twice."""
+    bot = bot or AssistantBot(engine, settings, tg)
     offset: int | None = None
     while True:
         try:
@@ -87,23 +96,41 @@ async def run_poller(engine: AsyncEngine, settings: Settings, tg: TelegramApi, k
             continue
         for upd in updates:
             offset = int(upd["update_id"]) + 1
-            cb = upd.get("callback_query")
-            if cb is None:
-                continue
             try:
-                decision = await handle_callback(engine, settings, tg, key, cb, datetime.now(UTC))
-                log.info(
-                    "callback from %s: %s",
-                    (cb.get("from") or {}).get("id"),
-                    "ignored" if decision is None else decision.message,
-                )
-                await sync_approval_messages(engine, tg, datetime.now(UTC))
+                await dispatch(engine, settings, tg, key, bot, upd)
             except asyncio.CancelledError:
                 raise
             except Exception:
-                log.exception("callback handling failed")
+                log.exception("update handling failed")
         if not updates:
             await asyncio.sleep(0.2)
+
+
+async def dispatch(
+    engine: AsyncEngine,
+    settings: Settings,
+    tg: TelegramApi,
+    key: bytes,
+    bot: AssistantBot,
+    upd: dict[str, Any],
+) -> None:
+    """Messages and "f:" buttons belong to the assistant (ADR 0011 T4); every other button is an
+    approval (ADR 0006). The assistant never reaches `decide()`."""
+    if (msg := upd.get("message")) is not None:
+        outcome = await bot.handle_message(msg, datetime.now(UTC))
+        if outcome != "ignored":
+            log.info("message from %s: %s", (msg.get("from") or {}).get("id"), outcome)
+        return
+    cb = upd.get("callback_query")
+    if cb is None:
+        return
+    sender = (cb.get("from") or {}).get("id")
+    if is_feedback(cb):
+        log.info("feedback from %s: %s", sender, await bot.handle_feedback(cb, datetime.now(UTC)))
+        return
+    decision = await handle_callback(engine, settings, tg, key, cb, datetime.now(UTC))
+    log.info("callback from %s: %s", sender, "ignored" if decision is None else decision.message)
+    await sync_approval_messages(engine, tg, datetime.now(UTC))
 
 
 async def amain() -> int:
@@ -151,8 +178,11 @@ async def amain() -> int:
             asyncio.create_task(run_ticker(engine, settings, lock_conn, tg, key), name="ticker"),
             asyncio.create_task(stop.wait(), name="stop"),
         ]
+        bot: AssistantBot | None = None
         if tg is not None and key is not None:
-            tasks.append(asyncio.create_task(run_poller(engine, settings, tg, key), name="poller"))
+            bot = AssistantBot(engine, settings, tg)
+            poller = run_poller(engine, settings, tg, key, bot)
+            tasks.append(asyncio.create_task(poller, name="poller"))
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
@@ -168,6 +198,8 @@ async def amain() -> int:
             for t in tasks:
                 with contextlib.suppress(asyncio.CancelledError, LockLost):
                     await t
+            if bot is not None:
+                await bot.close()
             with contextlib.suppress(Exception):
                 await lock_conn.close()
             await dispose_engine()

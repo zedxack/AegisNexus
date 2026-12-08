@@ -20,7 +20,6 @@ from app.api.v1.stream import sse_message
 from app.assistant import proposals, service
 from app.assistant.proposals import Actor, ProposalError
 from app.assistant.service import AssistantError
-from app.auth.audit import audit_event
 from app.auth.deps import Engine, Operator, Viewer, client_ip, utcnow
 from app.auth.sessions import Principal
 from app.core.config import get_settings
@@ -202,32 +201,13 @@ async def feedback(
     body: FeedbackBody, request: Request, engine: Engine, who: Viewer
 ) -> dict[str, Any]:
     await _gate(engine)
-    now = utcnow()
     async with engine.begin() as conn:
-        owner = await conn.scalar(
-            text(
-                "SELECT s.actor FROM assistant_messages m JOIN assistant_sessions s "
-                "ON s.id = m.session_id WHERE m.id = :m AND m.role = 'assistant'"
-            ),
-            {"m": body.message_id},
-        )
-        if owner != f"user:{who.username}":
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such answer")
-        fid = await conn.scalar(
-            text(
-                "INSERT INTO assistant_feedback (message_id, actor, rating, correction, "
-                "created_at) VALUES (:m, :a, :r, :c, :now) ON CONFLICT (message_id, actor) "
-                "DO UPDATE SET rating = EXCLUDED.rating, correction = EXCLUDED.correction, "
-                "created_at = EXCLUDED.created_at RETURNING id"
-            ),
-            {"m": body.message_id, "a": owner, "r": body.rating, "c": body.correction,
-             "now": now},
+        fid = await service.save_feedback(
+            conn, utcnow(), _actor(who, request), body.message_id, body.rating, body.correction,
+            "api",
         )  # fmt: skip
-        await audit_event(
-            conn, now, actor_id=who.username, action="assistant.feedback",
-            entity_type="assistant_message", entity_id=body.message_id, ip=client_ip(request),
-            details={"rating": body.rating, "has_correction": body.correction is not None},
-        )  # fmt: skip
+    if fid is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such answer")
     return {"id": str(fid), "rating": body.rating}
 
 

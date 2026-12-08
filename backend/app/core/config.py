@@ -126,6 +126,19 @@ class Settings(BaseSettings):
     # 11a-3 A3: the backend re-warms the prompt cache after every model (re)start
     assistant_warm_watch: bool = True
 
+    # Assistant over Telegram (ADR 0011 T4). The key signs the feedback buttons only (never the
+    # approval buttons, which use RESPONDER_HMAC_KEY); unset => answers carry no buttons.
+    assistant_telegram_key: SecretStr | None = None
+    dashboard_url: str = "http://localhost:8000"  # links in Telegram messages; empty => none
+    telegram_link_code_ttl_seconds: int = 600
+    telegram_link_max_failures: int = 5  # wrong codes / refusals per sender per code lifetime
+    telegram_question_max_age_seconds: int = 300  # an older queued message is not answered
+
+    @field_validator("assistant_telegram_key", mode="before")
+    @classmethod
+    def _blank_assistant_key_is_unset(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
+
     @field_validator("assistant_db_password", mode="before")
     @classmethod
     def _blank_assistant_password_is_unset(cls, v: object) -> object:
