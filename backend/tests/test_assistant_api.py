@@ -383,3 +383,15 @@ async def test_session_list_is_own_only_and_feedback_is_returned(
     assert answer["feedback"] == {"rating": "down", "correction": "aslida boshqa"}
     await logged_in(engine, api, "admin")
     assert (await api.get(f"{BASE}/sessions")).json() == []
+    # the text of a stored data block is returned (no model here, so the step is stored by hand),
+    # and an admin reading the session does not see the owner's feedback
+    step = [{"n": 1, "tool": "list_alerts", "args": {}, "outcome": "ok", "block_id": "d1",
+             "rows": "1/1", "text": "a|cpu_high"}]  # fmt: skip
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE assistant_messages SET steps = CAST(:s AS jsonb) WHERE id = :m"),
+            {"s": json.dumps(step), "m": done["message_id"]},
+        )
+    answer = (await api.get(f"{BASE}/sessions/{done['session_id']}")).json()["messages"][-1]
+    assert answer["steps"][0]["text"] == "a|cpu_high"
+    assert answer["feedback"] is None

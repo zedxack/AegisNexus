@@ -20,8 +20,10 @@ export function SummaryCard() {
   if (!status.data) return <LoadingState rows={1} h={160} />;
   const { name } = status.data;
   const msgs = session.data?.messages ?? [];
-  const answer = [...msgs].reverse().find((m) => m.role === "assistant");
-  const question = [...msgs].reverse().find((m) => m.role === "user");
+  // a question and the answer to it: never a new question above the previous answer
+  const at = msgs.map((m) => m.role).lastIndexOf("assistant");
+  const answer = at >= 0 ? msgs[at] : undefined;
+  const question = at > 0 && msgs[at - 1]?.role === "user" ? msgs[at - 1] : undefined;
   return (
     <section className="card" aria-label={name}>
       <div className="cardhead"><h2>{name}<span className="exp">{s.assistant.experimental}</span></h2><Link to="/assistant">{s.assistant.sessionsAll}</Link></div>

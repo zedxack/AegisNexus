@@ -25,7 +25,7 @@ function Question({ text, meta }: { text: string; meta: string }) {
   return <div className="question">{text}<span className="meta">{meta}</span></div>;
 }
 
-function Chat({ status, sessionId, initial, onSession }: { status: AssistantStatus; sessionId: string | null; initial: string; onSession: (id: string) => void }) {
+function Chat({ status, sessionId, initial, onSession }: { status: AssistantStatus; sessionId: string | null; initial: string; onSession: (id: string | null) => void }) {
   const { me } = useAuth();
   const { live, busy, ask, dismiss } = useAssistant();
   const ready = status.state === "ready";
@@ -36,7 +36,12 @@ function Chat({ status, sessionId, initial, onSession }: { status: AssistantStat
   const stored = live?.answer.messageId != null && messages.some((m) => m.id === live.answer.messageId);
   const mine = live !== null && !stored && (live.sessionId === sessionId || (sessionId === null && live.sessionId === null));
   const newSession = live?.phase === "done" && sessionId === null ? live.sessionId : null;
-  useEffect(() => { if (newSession) onSession(newSession); }, [newSession, onSession]);
+  // a prefilled question (?q=) belongs to a new chat: a turn finished earlier must not replace it
+  useEffect(() => { if (newSession && !initial) onSession(newSession); }, [newSession, initial, onSession]);
+  // once the stored session shows the answer the turn is over; a later visit starts clean
+  useEffect(() => { if (stored) dismiss(); }, [stored, dismiss]);
+  // after a lost connection the server has stored the question and an unfinished answer
+  const kept = mine && live?.failure != null && messages.at(-2)?.role === "user" && messages.at(-2)?.content === live.question;
   // while a turn runs in this session its question is already stored: do not show it twice
   const shown = mine && messages[messages.length - 1]?.role === "user" ? messages.slice(0, -1) : messages;
   const nothing = shown.length === 0 && !mine;
@@ -44,6 +49,7 @@ function Chat({ status, sessionId, initial, onSession }: { status: AssistantStat
   return (
     <div className="chat">
       <StateNotice status={status} />
+      <span className="sr-only" role="status">{live?.phase === "done" ? s.assistant.answerReady(status.name) : ""}</span>
       {sessionId !== null && q.isPending && ready && <LoadingState rows={2} />}
       {q.isError && <EmptyState title={s.states.errorTitle} hint={q.error.message} />}
       {shown.map((m) => m.role === "user"
@@ -51,14 +57,14 @@ function Chat({ status, sessionId, initial, onSession }: { status: AssistantStat
         : <Answer key={m.id} name={status.name} a={fromMessage(m)} proposals={proposals.filter((p) => p.message_id === m.id)} feedback={m.feedback} />)}
       {mine && live && (
         <>
-          <Question text={live.question} meta={me?.username ?? ""} />
+          {!kept && <Question text={live.question} meta={me?.username ?? ""} />}
           {live.failure ? <Failure f={live.failure} />
             : <Answer name={status.name} a={live.answer} phase={live.phase === "queued" || live.phase === "started" ? live.phase : undefined} proposals={[]} feedback={null} />}
         </>
       )}
       {ready && nothing && sessionId === null && <EmptyState title={s.assistant.crumbNew} hint={s.assistant.placeholder} />}
       <Composer key={initial} name={status.name} initial={initial} busy={busy} disabled={!ready}
-        onAsk={(text) => { if (!busy) dismiss(); void ask(text, sessionId); }} />
+        onAsk={(text) => { if (!busy) dismiss(); if (initial) onSession(sessionId); void ask(text, sessionId); }} />
     </div>
   );
 }

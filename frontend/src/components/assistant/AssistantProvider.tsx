@@ -18,7 +18,12 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     const ctl = new AbortController();
     abort.current = ctl;
     let turn = newTurn(question, sessionId);
-    const put = (next: LiveTurn): void => { turn = next; if (!ctl.signal.aborted) setLive(next); };
+    const release = (): void => { if (abort.current === ctl) abort.current = null; };
+    const put = (next: LiveTurn): void => {
+      turn = next;
+      if (next.phase === "done") release(); // the next question may be asked before the stream closes
+      if (!ctl.signal.aborted) setLive(next);
+    };
     put(turn);
     try {
       await streamAsk(question, sessionId, (e) => put(applyEvent(turn, e)), ctl.signal);
@@ -28,7 +33,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
         : turn.phase === "queued" && turn.answer.steps.length === 0 ? askFailure(null, "") : { kind: "disconnected" as const, detail: "" };
       if (turn.phase !== "done") put({ ...turn, phase: "failed", failure });
     } finally {
-      abort.current = null;
+      release();
       void qc.invalidateQueries({ queryKey: ["assistant"] });
     }
   }, [qc]);

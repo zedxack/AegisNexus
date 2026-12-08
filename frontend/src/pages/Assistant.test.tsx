@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { Link } from "react-router";
 import { describe, expect, it } from "vitest";
+import { SummaryCard } from "../components/assistant/SummaryCard";
 import { setup, type Routes } from "../test-utils";
 import { Assistant } from "./Assistant";
 
@@ -84,5 +86,33 @@ describe("assistant states", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Toʻgʻrisi qanday? (ixtiyoriy)" }), { target: { value: "aslida 57 %" } });
     fireEvent.click(screen.getByRole("button", { name: "Yuborish" }));
     await waitFor(() => expect(calls.find((c) => c.path === "/assistant/feedback")?.body).toEqual({ message_id: "m1", rating: "down", correction: "aslida 57 %" }));
+  });
+});
+
+describe("review regressions", () => {
+  const done = { message_id: "m1", session_id: "s1", status: "ok", answer: "CPU 92 %.", citations: [], flags: [], blocks: {}, steps: [], metrics: {}, insufficient_data: false, hypotheses: null, missing_data: null, proposals: [] };
+
+  it("a finished turn does not take over a later prefilled question", async () => {
+    const { show } = setup("operator", { ...base, "GET /assistant/sessions/s1": session(), "POST /assistant/ask": sse([["done", done]]) });
+    show(<><Link to="/assistant?q=Yangi%20savol">prefill</Link><Assistant /></>, "/assistant");
+    await screen.findByText("Hali suhbat yoʻq.");
+    fireEvent.change(input(), { target: { value: "Nega CPU oshdi?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Soʻrash" }));
+    await screen.findByRole("button", { name: "d1 · list_alerts" }); // moved to the stored session
+    fireEvent.click(screen.getByRole("link", { name: "prefill" }));
+    await waitFor(() => expect(input()).toHaveProperty("value", "Yangi savol"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(input()).toHaveProperty("value", "Yangi savol");
+    expect(screen.queryByRole("button", { name: "d1 · list_alerts" })).toBeNull();
+  });
+
+  it("the overview card never puts a new question above the previous answer", async () => {
+    const s1 = session();
+    s1.messages.push({ ...s1.messages[0]!, id: "q2", content: "Keyingi savol" });
+    const { show } = setup("operator", { ...base, "GET /assistant/sessions": [{ id: "s1", title: "x", questions: 2, last_activity_at: "2026-12-08T06:15:00Z" }], "GET /assistant/sessions/s1": s1 });
+    show(<SummaryCard />);
+    await screen.findByText("CPU 92 %.");
+    expect(screen.getByText(/Nega CPU oshdi\?/)).toBeTruthy();
+    expect(screen.queryByText(/Keyingi savol/)).toBeNull();
   });
 });

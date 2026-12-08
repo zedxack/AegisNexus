@@ -176,3 +176,7 @@ def test_a_started_test_run_is_recorded_and_blocks_a_second_one(tmp_path: Path) 
     E.check_ledger(ledger, "run-a")
     with pytest.raises(SystemExit, match="already run: run-a"):
         E.check_ledger(ledger, "run-b")  # even if run-a's result directory was deleted
+    with pytest.raises(SystemExit):  # the line was removed but not committed
+        E.check_ledger(tmp_path / "gone.jsonl", "run-b", committed=ledger.read_text())
+    with pytest.raises(SystemExit):  # same name again after deleting its answers
+        E.check_ledger(ledger, "run-a", resumable=False)

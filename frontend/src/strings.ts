@@ -13,6 +13,7 @@ export const s = {
   no: "yoʻq",
 
   nav: {
+    pendingApprovals: (n: number) => `${n} ta tasdiq kutilmoqda`,
     label: "Asosiy menyu",
     overview: "Umumiy holat",
     servers: "Serverlar",
@@ -396,7 +397,6 @@ export const s = {
     toggleFailed: "Oʻzgartirib boʻlmadi.",
     refused: "Rad etildi: muhit oʻchirib qoʻygan.",
     breaker: "Circuit breaker",
-    breakerClosed: (th: number) => `yopiq · 0/${th} xato`,
     breakerOpen: "ochiq (avto-amal toʻxtatilgan)",
     breakerThreshold: (th: number) => `${th} ta ketma-ket xatodan keyin ochiladi`,
     cooldown: "Cooldown",
@@ -447,6 +447,7 @@ export const s = {
   },
 
   assistant: {
+    answerReady: (name: string) => `${name} javobi tayyor`,
     experimental: "EKSPERIMENTAL",
     crumbNew: "Yangi suhbat",
     newChat: "Yangi suhbat",

@@ -176,9 +176,9 @@ li:first-child > .irow { border-top: 0; }
 
 /* ---------------- charts */
 .chart { position: relative; }
-.chart .plot { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }
+.chart .plot { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px; }
 .chart .yaxis { position: relative; font-size: 11px; color: var(--dim-ink); }
-.chart .yaxis span { position: absolute; right: 0; transform: translateY(-50%); }
+.chart .yaxis span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
 .chart svg { display: block; width: 100%; overflow: visible; }
 .chart .grid-line { stroke: var(--line); }
 .chart .line { fill: none; stroke: var(--accent); stroke-width: 1.6; }

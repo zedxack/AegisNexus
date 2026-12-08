@@ -46,10 +46,11 @@ export function applyEvent(turn: LiveTurn, e: AskEvent): LiveTurn {
 export function fromDone(d: Done, live: StepView[] = []): AnswerView {
   return {
     messageId: d.message_id, status: d.status, text: d.answer, provisional: false,
-    steps: d.steps.map((x) => ({
+    // "final" records are the answer itself, not a tool call
+    steps: d.steps.filter((x) => x.outcome !== "final").map((x) => ({
       n: x.n, tool: x.tool, args: x.args, label: live.find((l) => l.n === x.n && l.tool === x.tool)?.label ?? null,
       running: false, duplicate: x.outcome === "duplicate", auto: false, rows: x.rows, blockId: x.block,
-      failed: x.outcome === "refused" || x.outcome === "db_error",
+      failed: x.outcome !== "ok" && x.outcome !== "duplicate",
     })),
     citations: d.citations, flags: d.flags, blocks: d.blocks, hypotheses: d.hypotheses ?? [], missing: d.missing_data ?? [],
     insufficient: d.insufficient_data, totalS: d.metrics.total_s ?? null,
@@ -59,9 +60,9 @@ export function fromDone(d: Done, live: StepView[] = []): AnswerView {
 export function fromMessage(m: Message): AnswerView {
   return {
     messageId: m.id, status: m.status, text: m.content, provisional: false,
-    steps: m.steps.map((x) => ({
+    steps: m.steps.filter((x) => x.outcome !== "final").map((x) => ({
       n: x.n, tool: x.tool, args: x.args, label: null, running: false, duplicate: x.outcome === "duplicate", auto: false,
-      rows: x.rows, blockId: x.block_id, failed: x.outcome === "refused" || x.outcome === "db_error",
+      rows: x.rows, blockId: x.block_id, failed: x.outcome !== "ok" && x.outcome !== "duplicate",
     })),
     citations: m.citations ?? [], flags: m.flags ?? [],
     blocks: Object.fromEntries(m.steps.flatMap((x) => (x.block_id && x.text ? [[x.block_id, x.text]] : []))),

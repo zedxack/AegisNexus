@@ -988,7 +988,12 @@ class Runner:
         if self.split == "test2":  # the items belong to exactly this freeze
             check_binding(freeze, EVAL_DIR / "v2" / "generation.json", SPLITS["test2"])
         if self.split in LEDGERS:
-            check_ledger(LEDGERS[self.split], self.out.name)
+            check_ledger(
+                LEDGERS[self.split],
+                self.out.name,
+                committed=committed_text(LEDGERS[self.split]),
+                resumable=any((self.out / f).exists() for f in ("meta.json", "answers.jsonl")),
+            )
         sha = await prompt_sha(self.s)
         if (PROMPT_VERSION, sha) != (frozen["prompt_version"], frozen["prompt_sha256"]):
             raise SystemExit(f"test split: prompt {PROMPT_VERSION}/{sha} is not the frozen one")
@@ -1136,11 +1141,25 @@ def check_binding(freeze: Path, generation: Path, items: Path) -> None:
         raise SystemExit("the items were not generated under this freeze (re-frozen?)")
 
 
-def check_ledger(ledger: Path, run: str) -> None:
-    lines = ledger.read_text().splitlines() if ledger.exists() else []
-    others = sorted({json.loads(x)["run"] for x in lines if x} - {run})
+def check_ledger(ledger: Path, run: str, *, committed: str = "", resumable: bool = True) -> None:
+    """`committed` is the ledger as of HEAD, so deleting a line without committing does not
+    help; a recorded run may only be resumed while its results are still there."""
+    lines = (ledger.read_text() if ledger.exists() else "").splitlines() + committed.splitlines()
+    recorded = {json.loads(x)["run"] for x in lines if x}
+    others = sorted(recorded - {run})
     if others:
         raise SystemExit(f"test split was already run: {others[0]} ({ledger.name})")
+    if run in recorded and not resumable:
+        raise SystemExit(f"test split was already run: {run} (its answers are gone)")
+
+
+def committed_text(path: Path) -> str:
+    out = subprocess.run(
+        ["git", "-C", str(REPO), "show", f"HEAD:{path.relative_to(REPO).as_posix()}"],
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout if out.returncode == 0 else ""
 
 
 def record_run(ledger: Path, run: str, items_sha: str) -> None:
@@ -1163,7 +1182,8 @@ def git_state(ignore: Path | None = None) -> tuple[str, str]:
         text=True,
     ).stdout.strip()
     if ignore is not None:  # the run ledger changes by running
-        dirty = "\n".join(x for x in dirty.splitlines() if not x.endswith(ignore.name))
+        own = ignore.relative_to(REPO).as_posix()
+        dirty = "\n".join(x for x in dirty.splitlines() if x.split()[-1] != own)
     return commit, dirty
 
 

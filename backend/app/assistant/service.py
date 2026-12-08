@@ -224,7 +224,7 @@ async def status(engine: AsyncEngine, settings: Settings) -> dict[str, Any]:
             ),
             {"c": LOCK_CLASS, "k": GLOBAL_KEY},
         )
-    model_up = await LlmClient(settings.assistant_llm_url, timeout=2).health()
+    model_up = await LlmClient(settings.assistant_llm_url).health(wait_s=2)
     return {**out, "state": state, "model_up": model_up, "busy": bool(busy)}
 
 

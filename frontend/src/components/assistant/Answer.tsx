@@ -61,7 +61,8 @@ function ProposalCard({ p }: { p: Proposal }) {
   const outcome = res?.outcome ?? p.outcome;
   const risk = res?.risk_level ?? action.data?.risk_level ?? playbooks.data?.find((x) => x.key === p.playbook_key)?.risk_level ?? "";
   const actionStatus = action.data?.status ?? res?.action_status;
-  const incidentId = action.data?.incident_id ?? server.data?.open_incident?.id;
+  // the host's open incident is related only while the proposal still waits
+  const incidentId = action.data?.incident_id ?? (status === "pending" ? server.data?.open_incident?.id : undefined);
   return (
     <section className="card warn" aria-label={s.assistant.proposal(risk)}>
       <div className="cardhead"><h2 className="tone-warn">{s.assistant.proposal(risk)}</h2><span className="st">{s.assistant.proposalStatus[status] ?? status}</span></div>

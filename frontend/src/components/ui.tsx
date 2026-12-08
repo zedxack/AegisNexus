@@ -85,8 +85,10 @@ export function ConfirmDialog({ title, text, confirm, cancel, danger, busy, onCo
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
+    const opener = document.activeElement;
     d?.showModal();
-    return () => d?.close();
+    // by now React has removed the dialog, so the browser cannot return focus by itself
+    return () => { d?.close(); if (opener instanceof HTMLElement) opener.focus(); };
   }, []);
   return (
     <dialog ref={ref} aria-labelledby="confirm-title" aria-describedby="confirm-text" onCancel={(e) => { e.preventDefault(); onCancel(); }}>

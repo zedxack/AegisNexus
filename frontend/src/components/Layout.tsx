@@ -1,4 +1,4 @@
-import { useState, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useAssistantStatus } from "../api/assistant";
 import { useOverview } from "../api/hooks";
@@ -44,6 +44,13 @@ export function Layout() {
   const items = useNavItems();
   const active = useOverview().data?.active_incidents.length ?? 0;
   const [more, setMore] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!more) return;
+    const onKey = (e: globalThis.KeyboardEvent): void => { if (e.key === "Escape") { setMore(false); moreButton.current?.focus(); } };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [more]);
   const loc = useLocation();
   const [lastPath, setLastPath] = useState(loc.pathname);
   if (lastPath !== loc.pathname) { setLastPath(loc.pathname); setMore(false); } // close the phone menu on navigation
@@ -81,7 +88,7 @@ export function Layout() {
         )}
         <nav className="bottombar" aria-label={s.nav.label}>
           {items.filter((n) => PHONE_MAIN.includes(n.to)).map((n) => <Item key={n.to} n={n} badge={active} />)}
-          <button type="button" className="navlink" aria-expanded={more} aria-controls="phone-menu" onClick={() => setMore((v) => !v)}><Icon.more /><span>{s.nav.more}</span></button>
+          <button ref={moreButton} type="button" className="navlink" aria-expanded={more} aria-controls="phone-menu" onClick={() => setMore((v) => !v)}><Icon.more /><span>{s.nav.more}</span></button>
         </nav>
       </AssistantProvider>
     </LiveCtx.Provider>

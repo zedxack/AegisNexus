@@ -308,3 +308,12 @@ telefonda sarlavha ostidagi chiplarning 10 px chekinishi olib tashlandi, shuning
 **Cheklovlar.** 29-suratda cpu tasdig'i xotira nomli insidentda turibdi (bitta serverda bitta ochiq insident, §8);
 "Ko'rsatkichlar" kartasi ham xotirani ko'rsatadi. Admin kill switch'ni haqiqatda almashtirish e2e da yo'q (oyna ochilib
 bekor qilinadi), mantig'i Vitest'da.
+
+**Mustaqil ko'rib chiqish (reviewer subagent) va tuzatishlar.** Yuqori darajali topilma yo'q. Tuzatildi: (1) tugagan suhbat
+keyingi tayyor savolni (`?q=`) bosib ketardi; (2) umumiy holat kartasi yangi savol ostida eski javobni ko'rsatishi mumkin
+edi; (3) V2 dagi "tasdiq kutilmoqda" qo'ng'irog'i yo'qolgan edi — endi har sahifa sarlavhasida pill; (4) grafik o'qidagi
+sonlar birliksiz edi; (5) kill switch oynasi yopilgach fokus yo'qolardi; (6) javobning o'zi "qadam" deb sanalardi,
+muvaffaqiyatsiz qadamlar yashil belgi olardi; (7) eski taklif begona insidentga havola berardi; (8) holat so'rovining
+2 s chegarasi ishlamasdi; (9) eval "bir marta" jurnalini commit qilmasdan o'chirib chetlab o'tish mumkin edi (scorer
+o'zgarmadi); (10–12) mayda holatlar: `done` dan keyingi savol yo'qolishi, uzilishda savol ikki marta chiqishi, ekran
+o'quvchiga javob e'lon qilinmasligi, telefon menyusida Esc; (13) "0/3 xato" API da yo'q son edi (V2 dan qolgan).

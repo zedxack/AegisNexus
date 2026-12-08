@@ -37,9 +37,9 @@ class LlmClient:
             raise LlmUnavailable(f"{path}: HTTP {r.status_code}: {r.text[:300]}")
         return r.json()
 
-    async def health(self) -> bool:
+    async def health(self, wait_s: float = 5) -> bool:
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(5)) as c:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(wait_s)) as c:
                 r = await c.get(self.base_url + "/health")
         except httpx.HTTPError:
             return False

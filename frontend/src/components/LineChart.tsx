@@ -72,7 +72,7 @@ export function LineChart({ series, title, height = 220, compact = false, foreca
       <div className={compact ? undefined : "plot"}>
         {!compact && (
           <div className="yaxis mono" aria-hidden="true" style={{ height }}>
-            {ticks.map((v) => <span key={v} style={{ top: top(v) }}>{num(v / (percent || v === 0 ? 1 : dom.max >= 1e6 ? 1e6 : dom.max >= 1e3 ? 1e3 : 1), v < 10 && v % 1 ? 1 : 0)}</span>)}
+            {ticks.map((v) => <span key={v} style={{ top: top(v) }}>{percent || v === 0 ? num(v, 0) : metricValue(series.metric, v)}</span>)}
           </div>
         )}
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height }} role="img" tabIndex={compact ? undefined : 0}

@@ -36,7 +36,7 @@ export function Protections() {
                     {p.servers.map((x) => (
                       <tr key={x.hostname}>
                         <td className="mono">{x.hostname}</td>
-                        <td className={x.paused ? "tone-warn" : ""}>{x.paused ? <>{s.protections.breakerOpen}{x.reason ? ` · ${x.reason}` : ""}{x.paused_at ? ` · ${clockTime(x.paused_at)}` : ""}</> : s.protections.breakerClosed(p.circuit_breaker_threshold)}</td>
+                        <td className={x.paused ? "tone-warn" : ""}>{x.paused ? <>{s.protections.breakerOpen}{x.reason ? ` · ${x.reason}` : ""}{x.paused_at ? ` · ${clockTime(x.paused_at)}` : ""}</> : s.protections.breakerClosedShort}</td>
                         <td>{x.cooldown_remaining_s > 0 ? s.protections.cooldownLeft(duration(x.cooldown_remaining_s)) : s.protections.cooldownNone}</td>
                       </tr>
                     ))}
