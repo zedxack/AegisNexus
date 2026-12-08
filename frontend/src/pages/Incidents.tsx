@@ -1,53 +1,21 @@
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { COUNT_LIMIT, useIncidents, useOverview } from "../api/hooks";
 import type { IncidentRow } from "../api/types";
-import { CorkBoard, Dymo, Stamp, vars } from "../components/material";
-import { Async, EmptyState, usePageTitle, useNow } from "../components/ui";
-import { clockHM, duration, shortId } from "../lib/format";
-import { countText, pageCoversSince, startOfDay } from "../lib/notes";
-import { incidentStamp } from "../lib/stamps";
-import { shortTitle } from "../lib/titles";
+import { IncidentList } from "../components/IncidentList";
+import { PageHead } from "../components/PageHead";
+import { Async, Card, EmptyState, usePageTitle, useNow } from "../components/ui";
+import { countText, median, pageCoversSince, startOfDay } from "../lib/day";
+import { duration } from "../lib/format";
 import { s } from "../strings";
 
 const SEV = ["all", "warning", "critical"] as const;
 type Sev = (typeof SEV)[number];
-const TILT = ["-1.2deg", "1.4deg", "0.8deg", "-0.6deg", "1.1deg", "-1.6deg", "0.5deg"];
 
-const median = (xs: number[]): number | null => {
-  if (!xs.length) return null;
-  const a = [...xs].sort((x, y) => x - y);
-  const m = Math.floor(a.length / 2);
-  return a.length % 2 ? (a[m] as number) : ((a[m - 1] as number) + (a[m] as number)) / 2;
-};
-
-function Card({ i, n }: { i: IncidentRow; n: number }) {
-  const t = shortTitle(i.title);
-  const st = incidentStamp(i);
-  const done = i.status === "resolved";
-  const pin = done ? "ok" : i.severity === "critical" || i.pending_approvals > 0 ? "crit" : "warn";
-  const lasted = done && i.resolved_at ? duration((Date.parse(i.resolved_at) - Date.parse(i.detected_at)) / 1000) : null;
+function Group({ title, rows, empty, complete = true }: { title: string; rows: IncidentRow[]; empty: string; complete?: boolean }) {
   return (
-    <Link to={`/incidents/${i.id}`} className={`card-pinned lift ${i.pending_approvals > 0 ? "yellow" : done ? "done" : ""}`} style={vars({ "--tilt": TILT[n % TILT.length] as string })}>
-      <span className={`pin ${pin}`} aria-hidden="true" />
-      <div className="spread" style={{ alignItems: "center" }}><Dymo>{i.hostname}</Dymo><span className={`chip ${i.severity === "critical" ? "crit" : "warn"}`}>{s.severity[i.severity] ?? i.severity}</span></div>
-      <span className="t">{t.title}</span>
-      {t.detail && <span className="meta">{t.detail}</span>}
-      <span className="meta">{s.board.meta(clockHM(i.detected_at), i.alert_count)}</span>
-      <div className="spread" style={{ alignItems: "center" }}>
-        <span className="small muted">{lasted ? s.board.lasted(lasted) : i.pending_approvals > 0 ? s.incidents.pendingBadge(i.pending_approvals) : `№${shortId(i.id)}`}</span>
-        <Stamp ink={st.ink} small>{st.text}</Stamp>
-      </div>
-    </Link>
-  );
-}
-
-function Column({ title, rows, empty, tilt, complete = true }: { title: string; rows: IncidentRow[]; empty: string; tilt: string; complete?: boolean }) {
-  return (
-    <div className="cork-col">
-      <div className="colhead" style={vars({ "--tilt": tilt })}><span className="pin" aria-hidden="true" /><h2>{title}</h2><span className="type small muted">{countText(rows.length, complete)}</span></div>
-      {rows.map((i, n) => <Card key={i.id} i={i} n={n} />)}
-      {rows.length === 0 && <div className="cork-empty">{empty}</div>}
-    </div>
+    <Card title={title} link={<span className="st">{countText(rows.length, complete)}</span>}>
+      {rows.length === 0 ? <p className="small mute">{empty}</p> : <IncidentList rows={rows} />}
+    </Card>
   );
 }
 
@@ -71,41 +39,32 @@ export function Incidents() {
 
   return (
     <>
-      <section className="pagehead" aria-label={s.incidents.title}>
-        <div>
-          <h1>{s.board.titleA} <em>{s.board.titleB}</em></h1>
-          {overview.data && q.data && <p>{s.board.sub(active.length, active.filter((i) => i.pending_approvals > 0).length, countText(doneToday.length, complete))}</p>}
+      <PageHead title={s.incidents.title} sub={overview.data && q.data ? s.incidents.sub(active.length, active.filter((i) => i.pending_approvals > 0).length, countText(doneToday.length, complete)) : undefined}>
+        <div className="seg" role="group" aria-label={s.incidents.filterSev}>
+          {SEV.map((k) => <button key={k} type="button" aria-pressed={sev === k} onClick={() => set("sev", k === "all" ? null : k)}>{s.incidents.sev[k]}</button>)}
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-          <div className="seg" role="group" aria-label={s.board.filterSev}>
-            {SEV.map((k) => <button key={k} type="button" aria-pressed={sev === k} onClick={() => set("sev", k === "all" ? null : k)}>{s.board.sev[k]}</button>)}
-          </div>
-          <button type="button" className="switch" aria-pressed={showDone} onClick={() => set("done", showDone ? "0" : null)}>
-            <span className="track" aria-hidden="true"><i /></span>{s.board.showDone}
-          </button>
-        </div>
-      </section>
+        <label className="check">
+          <input type="checkbox" checked={showDone} onChange={(e) => set("done", e.target.checked ? null : "0")} />
+          <span>{s.incidents.showDone}</span>
+        </label>
+      </PageHead>
 
       <Async q={q} rows={3} isEmpty={(d) => d.length === 0 && active.length === 0} empty={<EmptyState title={s.incidents.empty} hint={s.incidents.emptyHint} />}>
         {() => {
           const keep = (i: IncidentRow): boolean => sev === "all" || i.severity === sev;
-          const pendingRows = active.filter((i) => i.pending_approvals > 0 && keep(i));
-          const openRows = active.filter((i) => i.pending_approvals === 0 && keep(i));
-          const doneRows = doneToday.filter(keep);
           const mttr = median(doneToday.flatMap((i) => (i.resolved_at ? [(Date.parse(i.resolved_at) - Date.parse(i.detected_at)) / 1000] : [])));
+          const cell = (label: string, value: string, hint: string) => <div className="card kpi"><span className="lab">{label}</span><span className="val">{value}</span><span className="hint">{hint}</span></div>;
           return (
             <>
-              <section className="kpis" aria-label={s.board.kpis}>
-                <div className="paper kpi"><span className="caps">{s.board.kActive}</span><span className="v">{active.length}</span><span className="small muted">{[...new Set(active.map((i) => i.hostname))].join(" · ") || s.none}</span></div>
-                <div className="paper kpi"><span className="caps">{s.board.kPending}</span><span className="v">{active.filter((i) => i.pending_approvals > 0).length}</span><span className="small muted">{s.board.kPendingSub}</span></div>
-                <div className="paper kpi"><span className="caps">{s.board.kToday}</span><span className="v">{countText(doneToday.length, complete)}</span><span className="small muted">{s.board.kTodaySub}</span></div>
-                <div className="paper kpi"><span className="caps">{s.board.kMttr}</span><span className="v">{mttr == null ? s.none : duration(mttr)}</span><span className="small muted">{complete ? s.board.kMttrSub : s.board.kMttrPartial(COUNT_LIMIT)}</span></div>
+              <section className="kpis" aria-label={s.incidents.kpis}>
+                {cell(s.incidents.kActive, String(active.length), [...new Set(active.map((i) => i.hostname))].join(" · ") || s.none)}
+                {cell(s.incidents.kPending, String(active.filter((i) => i.pending_approvals > 0).length), s.incidents.kPendingSub)}
+                {cell(s.incidents.kToday, countText(doneToday.length, complete), s.incidents.kTodaySub)}
+                {cell(s.incidents.kMttr, mttr == null ? s.none : duration(mttr), complete ? s.incidents.kMttrSub : s.incidents.kMttrPartial(COUNT_LIMIT))}
               </section>
-              <CorkBoard label={s.board.board}>
-                <Column title={s.board.colOpen} rows={openRows} empty={s.board.emptyOpen} tilt="-1.5deg" />
-                <Column title={s.board.colPending} rows={pendingRows} empty={s.board.emptyPending} tilt="1deg" />
-                {showDone && <Column title={s.board.colDone} rows={doneRows} empty={s.board.emptyDone} tilt="-0.8deg" complete={complete} />}
-              </CorkBoard>
+              <Group title={s.incidents.colPending} rows={active.filter((i) => i.pending_approvals > 0 && keep(i))} empty={s.incidents.emptyPending} />
+              <Group title={s.incidents.colOpen} rows={active.filter((i) => i.pending_approvals === 0 && keep(i))} empty={s.incidents.emptyOpen} />
+              {showDone && <Group title={s.incidents.colDone} rows={doneToday.filter(keep)} empty={s.incidents.emptyDone} complete={complete} />}
             </>
           );
         }}

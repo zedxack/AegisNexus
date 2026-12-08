@@ -17,6 +17,8 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", testMatch: /desktop\.spec\.ts/, use: { viewport: { width: 1440, height: 900 } } },
+    // `make e2e-assistant` only: needs the real local model
+    { name: "assistant", testMatch: /assistant\.spec\.ts/, use: { viewport: { width: 1440, height: 900 } } },
     { name: "phone", testMatch: /phone\.spec\.ts/, use: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
   ],
 });

@@ -1,19 +1,17 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { ApiError } from "../api/client";
 import { useKillSwitch } from "../api/hooks";
 import type { Autoremediation, Role } from "../api/types";
 import { killSwitchControl } from "../lib/roles";
 import { s } from "../strings";
-import { Led } from "./material";
+import { Chip, ConfirmDialog } from "./ui";
 
-/** Kill switch for auto-remediation on a steel panel: a lever under a red safety cover (admin only).
- *  effective = env AND db. Env=false is absolute: the switch is locked and says why. */
-export function KillSwitch({ state, role }: { state: Autoremediation; role: Role | undefined }) {
+/** Kill switch for auto-remediation. effective = env AND db; admin only, behind a confirmation
+ *  dialog. Env=false is absolute: nothing is offered and the reason is shown.
+ *  `compact` is the header button: it is rendered only when this user may actually use it. */
+export function KillSwitch({ state, role, compact = false }: { state: Autoremediation; role: Role | undefined; compact?: boolean }) {
   const mut = useKillSwitch();
-  const [cover, setCover] = useState(false);
-  const coverRef = useRef<HTMLButtonElement>(null);
-  const shut = (): void => { setCover(false); coverRef.current?.focus(); }; // focus never falls to <body>
-  const onEsc = (e: KeyboardEvent): void => { if (e.key === "Escape" && cover) { e.stopPropagation(); shut(); } };
+  const [asking, setAsking] = useState(false);
   const ctl = killSwitchControl(role, state);
   const on = state.effective;
   const err = mut.error instanceof ApiError
@@ -21,31 +19,36 @@ export function KillSwitch({ state, role }: { state: Autoremediation; role: Role
     : mut.isError ? s.protections.toggleFailed : null;
   const reason = ctl.kind === "locked" ? (ctl.reason === "env" ? s.protections.envForcedOff : s.protections.adminOnly) : null;
 
+  const dialog = asking && ctl.kind === "editable" && (
+    <ConfirmDialog
+      title={ctl.next ? s.killswitch.confirmOnTitle : s.killswitch.confirmOffTitle}
+      text={ctl.next ? s.killswitch.confirmOn : s.killswitch.confirmOff}
+      confirm={s.killswitch.confirm} cancel={s.killswitch.cancel} danger={!ctl.next} busy={mut.isPending}
+      onCancel={() => setAsking(false)}
+      onConfirm={() => mut.mutate(ctl.next, { onSettled: () => setAsking(false) })}
+    />
+  );
+
+  if (compact) {
+    if (ctl.kind !== "editable") return null;
+    return (
+      <>
+        <button type="button" className={`btn ${ctl.next ? "" : "danger"}`} onClick={() => setAsking(true)}>{s.killswitch.button}</button>
+        {err && <span className="note crit" role="alert">{err}</span>}
+        {dialog}
+      </>
+    );
+  }
   return (
-    <section className="steel" aria-label={s.protections.killSwitch}>
-      <h2 className="plate">{s.protections.killSwitch}</h2>
-      <div className="ks">
-        <div className="stack" style={{ gap: 10 }}>
-          <div className="state"><Led state={on ? "on" : "red"} lg /><span>{on ? s.protections.on : s.protections.off}</span></div>
-          <span className="small" style={{ maxWidth: 230, lineHeight: 1.45 }}>{on ? s.killswitch.onHint : s.killswitch.offHint}</span>
-        </div>
-        {ctl.kind === "editable" ? (
-          <div className="lever-box on-dark">
-            <button ref={coverRef} type="button" className="redcover" onKeyDown={onEsc} aria-expanded={cover} aria-label={cover ? s.guard.close(s.protections.killSwitch) : s.killswitch.coverOpen(s.protections.killSwitch.toLowerCase())} onClick={() => setCover((v) => !v)}>
-              <span aria-hidden="true">{cover ? "" : s.killswitch.coverText}</span>
-            </button>
-            <button type="button" className="lever" onKeyDown={onEsc} aria-pressed={state.db_enabled} disabled={!cover || mut.isPending}
-              aria-label={s.protections.killSwitch}
-              onClick={() => mut.mutate(ctl.next, { onSettled: shut })}>
-              <span className="knob" aria-hidden="true" />
-            </button>
-          </div>
-        ) : (
-          <div className="lock-plate" role="img" aria-label={s.killswitch.locked}><span aria-hidden="true">{s.killswitch.lockedText}</span></div>
-        )}
-      </div>
-      <span className="tiny">{reason ?? s.killswitch.adminNote}</span>
-      {err && <div className="alertbox" role="alert">{err}</div>}
+    <section className="card" aria-label={s.protections.killSwitch}>
+      <div className="cardhead"><h2>{s.protections.killSwitch}</h2><Chip tone={on ? "ok" : "crit"}>{on ? s.protections.on : s.protections.off}</Chip></div>
+      <p className="small mute">{on ? s.killswitch.onHint : s.killswitch.offHint}</p>
+      {ctl.kind === "editable" && (
+        <button type="button" className={`btn ${ctl.next ? "primary" : "danger"}`} onClick={() => setAsking(true)}>{ctl.next ? s.killswitch.turnOn : s.killswitch.turnOff}</button>
+      )}
+      <p className="tiny dim">{reason ?? s.killswitch.adminNote}</p>
+      {err && <div className="note crit" role="alert">{err}</div>}
+      {dialog}
     </section>
   );
 }

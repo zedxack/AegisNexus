@@ -318,3 +318,80 @@ async def test_answer_audit_carries_the_answer_hash(
                  "AND entity_id = :m"), {"m": done["message_id"]},
         )  # fmt: skip
     assert d["answer_sha256"] == hashlib.sha256(done["answer"].encode()).hexdigest()
+
+
+async def test_status_names_the_assistant_also_when_off(
+    api: httpx.AsyncClient, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ASSISTANT_NAME", "Boshqa-Nom")
+    get_settings.cache_clear()
+    try:
+        assert (await api.get("/api/v1/assistant-status")).status_code == 401
+        await logged_in(engine, api, "viewer")
+        body = (await api.get("/api/v1/assistant-status")).json()
+        assert body == {
+            "name": "Boshqa-Nom",
+            "enabled": False,
+            "state": "off",
+            "model_up": False,
+            "busy": False,
+        }
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
+async def test_status_reports_model_down_busy_and_experiment_pause(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    await logged_in(engine, api, "viewer")
+    url = "/api/v1/assistant-status"
+    body = (await api.get(url)).json()
+    assert (body["state"], body["model_up"], body["busy"]) == ("ready", False, False)
+    async with engine.connect() as conn:
+        await conn.execute(
+            text("SELECT pg_advisory_lock(:c, :k)"), {"c": LOCK_CLASS, "k": GLOBAL_KEY}
+        )
+        try:
+            assert (await api.get(url)).json()["busy"] is True
+        finally:
+            await conn.execute(text("SELECT pg_advisory_unlock_all()"))
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO experiment_runs (name, mode, plan_sha256) "
+                "VALUES ('x', 'detection', 'x')"
+            )
+        )
+    assert (await api.get(url)).json()["state"] == "paused"
+
+
+async def test_session_list_is_own_only_and_feedback_is_returned(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    _, h = await logged_in(engine, api, "operator")
+    res = await api.post(f"{BASE}/ask", json={"question": "birinchi savol"}, headers=h)
+    done = events(res.text)[-1][1]
+    assert done["blocks"] == {}  # no model: no tool ran, nothing to cite
+    listed = (await api.get(f"{BASE}/sessions")).json()
+    assert [(s["id"], s["title"], s["questions"]) for s in listed] == [
+        (done["session_id"], "birinchi savol", 1)
+    ]
+    fb = {"message_id": done["message_id"], "rating": "down", "correction": "aslida boshqa"}
+    assert (await api.post(f"{BASE}/feedback", json=fb, headers=h)).status_code == 200
+    answer = (await api.get(f"{BASE}/sessions/{done['session_id']}")).json()["messages"][-1]
+    assert answer["feedback"] == {"rating": "down", "correction": "aslida boshqa"}
+    await logged_in(engine, api, "admin")
+    assert (await api.get(f"{BASE}/sessions")).json() == []
+    # the text of a stored data block is returned (no model here, so the step is stored by hand),
+    # and an admin reading the session does not see the owner's feedback
+    step = [{"n": 1, "tool": "list_alerts", "args": {}, "outcome": "ok", "block_id": "d1",
+             "rows": "1/1", "text": "a|cpu_high"}]  # fmt: skip
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE assistant_messages SET steps = CAST(:s AS jsonb) WHERE id = :m"),
+            {"s": json.dumps(step), "m": done["message_id"]},
+        )
+    answer = (await api.get(f"{BASE}/sessions/{done['session_id']}")).json()["messages"][-1]
+    assert answer["steps"][0]["text"] == "a|cpu_high"
+    assert answer["feedback"] is None

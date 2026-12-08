@@ -107,3 +107,12 @@ export function countdown(seconds: number): string {
   const sec = String(t % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
+
+/** "08-dek 2026 · 06:18 (UTC+5)" in the operator's own time zone. */
+export function headDate(ms: number): string {
+  const d = new Date(ms);
+  const two = (n: number): string => String(n).padStart(2, "0");
+  const off = -d.getTimezoneOffset();
+  const offset = `${off >= 0 ? "+" : "−"}${Math.floor(Math.abs(off) / 60)}${Math.abs(off) % 60 ? `:${two(Math.abs(off) % 60)}` : ""}`;
+  return s.dates.head(two(d.getDate()), s.dates.months[d.getMonth()] as string, d.getFullYear(), `${two(d.getHours())}:${two(d.getMinutes())}`, offset);
+}

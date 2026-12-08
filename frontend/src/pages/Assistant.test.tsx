@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { Link } from "react-router";
+import { describe, expect, it } from "vitest";
+import { SummaryCard } from "../components/assistant/SummaryCard";
+import { setup, type Routes } from "../test-utils";
+import { Assistant } from "./Assistant";
+
+const status = (over: object = {}) => ({ name: "Yordamchi-X", enabled: true, state: "ready", model_up: true, busy: false, ...over });
+const base: Routes = { "GET /assistant-status": status(), "GET /assistant/sessions": [], "GET /playbooks": [] };
+const input = () => screen.getByRole("textbox", { name: "Yordamchi-Xga savol" });
+const sse = (events: [string, object][]) => () =>
+  new Response(events.map(([e, d], i) => `id: ${i + 1}\nevent: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join(""), { headers: { "Content-Type": "text/event-stream" } });
+const proposal = { id: "p1", message_id: "m1", status: "pending", playbook_key: "kill_cpu_hog", hostname: "db-01", reason: "CPU yuqori", outcome: null, action_id: null, created_at: "", expires_at: "" };
+const session = (feedback: object | null = null) => ({
+  id: "s1", proposals: [proposal],
+  messages: [
+    { id: "q1", role: "user", content: "Nega CPU oshdi?", status: null, citations: [], flags: [], steps: [], metrics: {}, created_at: "2026-12-08T06:15:00Z", feedback: null },
+    { id: "m1", role: "assistant", content: "CPU 92 %.", status: "ok", citations: ["d1"], flags: [], metrics: { total_s: 38 }, created_at: "2026-12-08T06:15:38Z", feedback,
+      steps: [{ n: 1, tool: "list_alerts", args: { hostname: "db-01" }, outcome: "ok", block_id: "d1", rows: "1/1", text: "a91f|cpu_high|92.1" }] },
+  ],
+});
+
+describe("assistant states", () => {
+  it.each([
+    ["off", "Yordamchi-X oʻchiq"],
+    ["paused", "Yordamchi-X eksperiment vaqtida toʻxtatilgan (503)"],
+    ["not_ready", "Yordamchi-X sozlanmagan (503)"],
+  ])("%s: says why, takes no question, keeps the EKSPERIMENTAL label", async (state, title) => {
+    const { calls, show } = setup("operator", { ...base, "GET /assistant-status": status({ state, enabled: state !== "off" }) });
+    show(<Assistant />);
+    await screen.findByText(title);
+    expect(input()).toHaveProperty("disabled", true);
+    expect(screen.getAllByText("EKSPERIMENTAL").length).toBeGreaterThan(0);
+    expect(calls.some((c) => c.path.startsWith("/assistant/"))).toBe(false);
+  });
+
+  it("429 from /ask is shown with the server's reason", async () => {
+    const { show } = setup("operator", { ...base, "POST /assistant/ask": () => Response.json({ detail: "you already have a question in progress" }, { status: 429 }) });
+    show(<Assistant />);
+    await screen.findByText("Hali suhbat yoʻq.");
+    fireEvent.change(input(), { target: { value: "salom" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    await screen.findByText("Navbat yoki limit (429)");
+    expect(screen.getByRole("alert").textContent).toContain("you already have a question in progress");
+  });
+
+  it("a stream that ends without `done` is reported as disconnected", async () => {
+    const { show } = setup("operator", { ...base, "POST /assistant/ask": sse([["status", { state: "started", label: "x" }], ["token", { text: "Yarim" }]]) });
+    show(<Assistant />);
+    await screen.findByText("Hali suhbat yoʻq.");
+    fireEvent.change(input(), { target: { value: "salom" } });
+    fireEvent.click(screen.getByRole("button", { name: "Soʻrash" }));
+    await screen.findByText(/Ulanish uzildi/);
+  });
+
+  it("citation opens its data block; accepting a proposal reports the existing action", async () => {
+    const { calls, show } = setup("operator", {
+      ...base, "GET /assistant/sessions/s1": session(),
+      "POST /assistant/proposals/p1/accept": { status: "accepted", outcome: "already_exists", action_id: "a9", action_status: "pending_approval", risk_level: "L3", note: null },
+      "GET /actions/a9": { id: "a9", incident_id: "inc-7", status: "pending_approval", risk_level: "L3", plan: [] },
+    });
+    show(<Assistant />, "/assistant?s=s1");
+    const cite = await screen.findByRole("button", { name: "d1 · list_alerts" });
+    expect(screen.queryByText(/a91f\|cpu_high/)).toBeNull();
+    fireEvent.click(cite);
+    expect(screen.getByText(/a91f\|cpu_high/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Qabul qilish" }));
+    await screen.findByText(/Bu alert uchun amal allaqachon mavjud\. Amal holati: Tasdiq kutilmoqda/);
+    await waitFor(() => expect(screen.getByRole("link", { name: "Insidentga oʻtish →" }).getAttribute("href")).toBe("/incidents/inc-7"));
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual(["/assistant/proposals/p1/accept"]);
+  });
+
+  it("viewer sees the proposal but no button to act on it", async () => {
+    const { show } = setup("viewer", { ...base, "GET /assistant/sessions/s1": session() });
+    show(<Assistant />, "/assistant?s=s1");
+    await screen.findByText("Taklifni operator yoki administrator koʻrib chiqadi.");
+    expect(screen.queryByRole("button", { name: "Qabul qilish" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rad etish" })).toBeNull();
+  });
+
+  it("'Notoʻgʻri' opens a correction field and sends it", async () => {
+    const { calls, show } = setup("viewer", { ...base, "GET /assistant/sessions/s1": session(), "POST /assistant/feedback": { id: "f1", rating: "down" } });
+    show(<Assistant />, "/assistant?s=s1");
+    fireEvent.click(await screen.findByRole("button", { name: "Notoʻgʻri" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Toʻgʻrisi qanday? (ixtiyoriy)" }), { target: { value: "aslida 57 %" } });
+    fireEvent.click(screen.getByRole("button", { name: "Yuborish" }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/assistant/feedback")?.body).toEqual({ message_id: "m1", rating: "down", correction: "aslida 57 %" }));
+  });
+});
+
+describe("review regressions", () => {
+  const done = { message_id: "m1", session_id: "s1", status: "ok", answer: "CPU 92 %.", citations: [], flags: [], blocks: {}, steps: [], metrics: {}, insufficient_data: false, hypotheses: null, missing_data: null, proposals: [] };
+
+  it("a finished turn does not take over a later prefilled question", async () => {
+    const { show } = setup("operator", { ...base, "GET /assistant/sessions/s1": session(), "POST /assistant/ask": sse([["done", done]]) });
+    show(<><Link to="/assistant?q=Yangi%20savol">prefill</Link><Assistant /></>, "/assistant");
+    await screen.findByText("Hali suhbat yoʻq.");
+    fireEvent.change(input(), { target: { value: "Nega CPU oshdi?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Soʻrash" }));
+    await screen.findByRole("button", { name: "d1 · list_alerts" }); // moved to the stored session
+    fireEvent.click(screen.getByRole("link", { name: "prefill" }));
+    await waitFor(() => expect(input()).toHaveProperty("value", "Yangi savol"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(input()).toHaveProperty("value", "Yangi savol");
+    expect(screen.queryByRole("button", { name: "d1 · list_alerts" })).toBeNull();
+  });
+
+  it("the overview card never puts a new question above the previous answer", async () => {
+    const s1 = session();
+    s1.messages.push({ ...s1.messages[0]!, id: "q2", content: "Keyingi savol" });
+    const { show } = setup("operator", { ...base, "GET /assistant/sessions": [{ id: "s1", title: "x", questions: 2, last_activity_at: "2026-12-08T06:15:00Z" }], "GET /assistant/sessions/s1": s1 });
+    show(<SummaryCard />);
+    await screen.findByText("CPU 92 %.");
+    expect(screen.getByText(/Nega CPU oshdi\?/)).toBeTruthy();
+    expect(screen.queryByText(/Keyingi savol/)).toBeNull();
+  });
+});

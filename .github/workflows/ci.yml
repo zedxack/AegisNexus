@@ -92,6 +92,8 @@ jobs:
         run: |
           docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/frontend:/app" -w /app node:24-alpine \
             sh -c "npm ci --no-audit --no-fund && npm run lint && npm run typecheck && npm test && npm run build"
+      - name: Assistant e2e (needs the local model)
+        run: make e2e-assistant
       - name: Offline build (no external URL in dist, ADR 0010 s.10) and bundle size
         working-directory: frontend
         run: |

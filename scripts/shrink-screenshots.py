@@ -1,6 +1,6 @@
 """Shrink e2e screenshots that exceed the pre-commit large-file limit (500 KiB).
 
-The V2 materials (linen, steel, paper grain) make full-colour PNGs of 0.5-1.8 MB. A file over the limit is
+Full-page screenshots can exceed the limit. A file over the limit is
 re-encoded with a 256-colour palette: fast octree + Floyd-Steinberg dither. Median cut was tried first and
 dropped: it lost the rare reds (badge, stamp ink, gauge needle), and red is a state colour here.
 Files under the limit stay lossless. Exit code 1 if any file is still over the limit.

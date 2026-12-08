@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { useExperimentSummary, useExperiments } from "../api/hooks";
 import type { Experiment } from "../api/types";
+import { PageHead } from "../components/PageHead";
 import { Async, EmptyState, ErrorState, LoadingState, usePageTitle } from "../components/ui";
 import { num } from "../lib/format";
 import { parseMarkdown, type Block, type Inline } from "../lib/markdown";
@@ -43,50 +44,50 @@ export function runId(name: string): string | null {
 }
 
 function entryTitle(name: string): string {
-  const k = Object.keys(s.notebook.kinds).find((p) => name.startsWith(p));
-  return k ? (s.notebook.kinds[k] as string) : name;
+  const k = Object.keys(s.experiments.kinds).find((p) => name.startsWith(p));
+  return k ? (s.experiments.kinds[k] as string) : name;
 }
 
-function Bar({ label, d, n, green }: { label: string; d: number; n: number; green?: boolean }) {
+function Bar({ label, d, n }: { label: string; d: number; n: number }) {
   const w = n > 0 ? (d / n) * 100 : 0;
   return (
-    <div className={`nb-bar ${green ? "green" : ""}`}>
+    <div className="exp-bar">
       <span>{label}</span>
-      <span className="bar" role="img" aria-label={s.notebook.barAria(label, d, n)}><i style={{ width: `${w}%` }} /></span>
-      <span>{d}/{n}</span>
+      <span className="bar" role="img" aria-label={s.experiments.barAria(label, d, n)}><i style={{ width: `${w}%` }} /></span>
+      <span className="mono">{d}/{n}</span>
     </div>
   );
 }
 
-function Entry({ e, no }: { e: Experiment; no: number }) {
+function Entry({ e }: { e: Experiment }) {
   const [open, setOpen] = useState(false);
   const m = e.metrics;
   const id = `sum-${e.name}`;
   const rid = runId(e.name);
   return (
-    <article className="nb-entry" aria-label={e.name}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}><span className="no">{no}.</span><h2>{entryTitle(e.name)}</h2></div>
-      <span className="src">{rid ? s.notebook.source(rid, e.name) : s.notebook.sourceNoId(e.name)}</span>
-      {m?.injections != null && <p className="nb-hand">{s.experiments.injections(m.injections)}{m.mode ? ` · ${s.experiments.mode(m.mode)}` : ""}</p>}
-      {m?.obvious && <Bar label={s.experiments.obvious} d={m.obvious.detected} n={m.obvious.n} green />}
+    <article className="card" aria-label={e.name}>
+      <div className="cardhead"><h2>{entryTitle(e.name)}</h2></div>
+      <p className="mono tiny dim">{rid ? s.experiments.source(rid, e.name) : s.experiments.sourceNoId(e.name)}</p>
+      {m?.injections != null && <p className="small mute">{s.experiments.injections(m.injections)}{m.mode ? ` · ${s.experiments.mode(m.mode)}` : ""}</p>}
+      {m?.obvious && <Bar label={s.experiments.obvious} d={m.obvious.detected} n={m.obvious.n} />}
       {m?.subtle && m.subtle.n > 0 && <Bar label={s.experiments.subtle} d={m.subtle.detected} n={m.subtle.n} />}
       {m && (m.mttd_median_s != null || m.mttr_median_s != null || m.alerts_by_detector) && (
-        <div className="nb-facts">
-          {m.mttd_median_s != null && <span>{s.experiments.mttd}: {num(m.mttd_median_s, 1)} {s.units.s}</span>}
-          {m.mttr_median_s != null && <span>{s.experiments.mttr}: {num(m.mttr_median_s, 1)} {s.units.s}{m.mttr_n != null ? ` (n=${m.mttr_n})` : ""}</span>}
-          {m.alerts_by_detector && <span>{s.experiments.detectors}: {Object.entries(m.alerts_by_detector).map(([k, v]) => `${s.explain.detector[k] ?? k} ${v}`).join(" · ")}</span>}
+        <div className="kv">
+          {m.mttd_median_s != null && <div><span>{s.experiments.mttd}</span><span className="mono">{num(m.mttd_median_s, 1)} {s.units.s}</span></div>}
+          {m.mttr_median_s != null && <div><span>{s.experiments.mttr}</span><span className="mono">{num(m.mttr_median_s, 1)} {s.units.s}{m.mttr_n != null ? ` (n=${m.mttr_n})` : ""}</span></div>}
+          {m.alerts_by_detector && <div><span>{s.experiments.detectors}</span><span>{Object.entries(m.alerts_by_detector).map(([k, v]) => `${s.explain.detector[k] ?? k} ${v}`).join(" · ")}</span></div>}
         </div>
       )}
-      {!m && <p className="nb-hand">{s.notebook.noCsv}</p>}
-      <span className="src">{s.experiments.files}: {e.files.join(", ")}</span>
+      {!m && <p className="small mute">{s.experiments.noCsv}</p>}
+      <p className="tiny dim">{s.experiments.files}: {e.files.join(", ")}</p>
       {e.has_summary ? (
         <>
-          <button type="button" className="key nb-btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+          <button type="button" className="btn ghost" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
             {open ? s.experiments.hideSummary : s.experiments.openSummary}
           </button>
           {open && <div id={id}><Summary name={e.name} /></div>}
         </>
-      ) : <p className="src">{s.experiments.noSummary}</p>}
+      ) : <p className="tiny dim">{s.experiments.noSummary}</p>}
     </article>
   );
 }
@@ -103,21 +104,15 @@ export function Experiments() {
   const q = useExperiments();
   return (
     <>
-      <section className="pagehead" aria-label={s.experiments.title}>
-        <div><h1>{s.notebook.titleA} <em>{s.notebook.titleB}</em></h1><p>{s.notebook.sub}</p></div>
-      </section>
+      <PageHead title={s.experiments.title} sub={s.experiments.intro}>
+        {q.data && <span className="st">{s.experiments.count(q.data.length)}</span>}
+      </PageHead>
       <Async q={q} rows={3} isEmpty={(d) => d.length === 0} empty={<EmptyState title={s.experiments.empty} />}>
         {(rows) => (
-          <section className="notebook" aria-label={s.notebook.label}>
-            <div className="nb-main">
-              <div className="spread"><span className="hand" style={{ fontSize: 26, color: "var(--blue-soft)" }}>{s.notebook.heading}</span><span className="hand" style={{ fontSize: 22, color: "var(--blue-soft)" }}>{s.notebook.count(rows.length)}</span></div>
-              {orderExperiments(rows).map((e, i) => <Entry key={e.name} e={e} no={i + 1} />)}
-            </div>
-            <aside className="nb-aside">
-              <div className="sticky yellow" style={{ transform: "rotate(1.5deg)" }}><span className="tag">{s.notebook.noteTag}</span><p className="b" style={{ margin: "6px 0 0" }}>{s.experiments.intro}</p></div>
-              <div className="sticky blue" style={{ transform: "rotate(-1.2deg)" }}><span className="tag">{s.notebook.orderTag}</span><p className="b" style={{ margin: "6px 0 0" }}>{s.experiments.thesisFirst}</p></div>
-            </aside>
-          </section>
+          <>
+            <p className="small mute">{s.experiments.thesisFirst}</p>
+            <div className="stack">{orderExperiments(rows).map((e) => <Entry key={e.name} e={e} />)}</div>
+          </>
         )}
       </Async>
     </>

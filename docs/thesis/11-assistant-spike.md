@@ -819,6 +819,12 @@ O'tmagan uchta metrika (yugurishdan keyin ko'rilgan; hech narsa sozlanmadi):
   papkasi mavjudligi bilan cheklangan. Keyingi bosqich uchun taklif (kod v2 freeze kirishlarini o'zgartirgani uchun hozir qilinmadi).
 * README §7 dagi `void` tartibi `items.jsonl` ni o'zgartirsa xesh tekshiruvi bilan to'qnashadi — bu yugurishda void 0 bo'ldi.
 
+**Foydalanuvchi qarori (2026-12-08): test v2 natijasi shu cheklov bilan qabul qilindi.** Test hovuzlari dev hovuzlari bilan
+bir muallifdan (p6 dagi "ob-havo, she'r" misoli shuni ko'rsatadi); shuning uchun **refusal va tool natijalari yuqori chegara
+(upper bound) sifatida o'qiladi**, ya'ni haqiqiy mustaqil natija bundan yaxshi emas. Mustaqil o'lchov — inson bahosi
+(30 band, `docs/assistant/eval/human-rating-test2-20261207T194215Z.md`); natijasi hali kiritilmagan.
+Freeze-bandlar bog'lanishi va yugurish yozuvi keyingi bosqichda qo'shildi (README v2 5-yozuv).
+
 ### 9.8. Yakuniy mustaqil ko'rib chiqish (test v2 vaqtida, faqat o'qish; test bandlari va natijalari unga yopiq)
 10 topilma; xavfsizlik bo'yicha topilma yo'q (yangi grant, sir ustuni, ikkinchi tasdiq yo'li yo'q); thesis'dagi dev2 raqamlari
 natija fayllariga mos. Test yugurishi tugagach (kod u paytda o'zgartirilmadi):
@@ -830,3 +836,41 @@ natija fayllariga mos. Test yugurishi tugagach (kod u paytda o'zgartirilmadi):
   freeze ↔ bandlar bog'lanmaganligi va "bir marta" himoyasining zaifligi; void tartibi.
 * **Qisman:** `OutsideData` va `host_scope` ning model sikli ichidagi yo'llari funksiya darajasida testlangan; orkestrator
   darajasida faqat brif yo'li (model chaqirilmasdan) — loyiha qoidasi bo'yicha soxta model yozilmadi.
+
+## 10. Sardor veb-interfeysi (Stage 11a-5)
+
+**Muammo.** 11a-2…11a-4 da yordamchi faqat CLI va API orqali ishlatilardi. Operator javobning qaysi qismi tekshirilganini
+va qaysi ma'lumotga tayanganini ko'ra olishi kerak, chunki model xato qiladi (§9.7).
+
+**Usul** (`docs/design/v3/04-sardor.html`, `frontend/src/pages/Assistant.tsx`, `frontend/src/lib/assistant.ts`):
+* SSE qadamlari ko'rinib boradi; matn avval "dastlabki" (xira), `done` dan keyin yakuniy matn bilan almashadi.
+* Tekshiruv qatori: "tekshirildi" faqat holat `ok`, data blok bor va raqam/xato belgisi yo'q bo'lganda yoziladi; aks holda
+  har bir postcheck belgisi tushuntirishi bilan ko'rsatiladi. Bu raqamlar tekshiruvi, javobning to'g'riligi kafolati emas.
+* Iqtibos bosilsa, model ko'rgan data blok matni ochiladi.
+* Taklif kartasi: qaror mavjud tasdiq yo'lidan; `already_exists` bo'lsa mavjud amal holati va insidentga havola; viewer da
+  tugma yo'q.
+* Feedback ("Foydali" / "Noto'g'ri" + tuzatish matni), o'z suhbatlari ro'yxati.
+* Holatlar: o'chiq, model tayyor emas, eksperiment vaqtida band (503), navbat (429), uzilgan ulanish.
+* Doimiy "EKSPERIMENTAL" yorlig'i; nom faqat API dan (`ASSISTANT_NAME`).
+
+**API qo'shimchalari** (faqat o'qish; `docs/api.md`): `GET /assistant-status`, `GET /assistant/sessions` (faqat o'ziniki),
+suhbat o'qishda data blok matni va o'z feedback'i, `done.blocks`. Yangi yozish huquqi, grant yoki tasdiq yo'li yo'q.
+Eval baholaydigan `steps` maydoni o'zgarmadi.
+
+**Maketdan farqlar:** har qadamning vaqti va model nomi ko'rsatilmaydi (API bermaydi); navbat "band / bo'sh"; yashil
+tekshiruv qatorining matni DESIGN §5 dagidan ehtiyotkorroq (pastdagi kuzatuvga qarang).
+
+**Haqiqiy model bilan ssenariy** (`make e2e-assistant`, 2026-12-08): 3/3 o'tdi — oqim va iqtibos, taklifni qabul qilish
+(`already_exists`; amal `pending_approval` da qoldi), viewer da tugma yo'q. CI da ataylab o'tkazib yuboriladi (model yo'q).
+Suratlar: `docs/thesis/11-assistant/` 01–07 (yakuniy yugurish).
+
+**Kuzatilgan xato (`00-observed-threshold-as-value.png`, oldingi o'tgan yugurishdan; yashil qator eski matnda).** "Faol alertlar" savoliga model "mem_anomaly (15.2%) va mem_drift (12%)" deb yozdi, data
+blokda esa bu sonlar **chegara** ustunida (qiymat 93.2). Postcheck sonning data blokda borligini tekshiradi, qaysi
+ustunga tegishliligini emas, shuning uchun javob "o'tdi". Shu sababli UI dagi yashil qator "tekshirildi" demaydi:
+"Javobdagi sonlar tool natijalarida bor. Maʼnosi tekshirilmaydi — manbani oching." Xato yakuniy yugurishda ham takrorlandi (02-surat: 15.1% va 12% — yana chegaralar). Bu bitta savol, chastotasi
+o'lchanmagan; prompt va postcheck bu bosqichda o'zgartirilmadi.
+
+**Resurs talashuvi (o'lchangan, bitta noutbuk).** Xuddi shu savol CLI orqali 38 s; headless brauzer (trace yozuvi va
+aylanuvchi indikator) bilan bir vaqtda ikki yugurishda 180 s chegarasidan oshdi va UI "Vaqt tugadi" holatini ko'rsatdi.
+Trace va animatsiya o'chirilgach javoblar 47–50 s bo'ldi. Ikki omildan qaysi biri asosiy ekani ajratilmadi. Birinchi
+muvaffaqiyatsiz yugurishda yana cpu nosozligi ishlab turgan edi; ssenariy mem nosozligiga o'tkazildi.

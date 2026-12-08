@@ -5,10 +5,8 @@ import { buildSummary, headerFacts } from "./explain";
 import { parseMarkdown } from "./markdown";
 import { timelineItems } from "./timeline";
 import { age, bytesPerSec, countdown, duration, metricValue, num, percent, roleName, shortId, sigma } from "./format";
-import { angleFor, arcPath, fraction, niceMax, pinned, polar, rangeAngles, scaleTicks, thresholdArcs } from "./gauge";
-import { countText, deriveNotes, pageCoversSince, type NotesInput } from "./notes";
+import { countText, median, pageCoversSince } from "./day";
 import { shortTitle } from "./titles";
-import type { ActionRow } from "../api/types";
 import { atLeast, canDecide, canToggleKillSwitch, killSwitchControl } from "./roles";
 
 describe("format", () => {
@@ -99,7 +97,7 @@ describe("summary template (Avtomatik xulosa)", () => {
     expect(out.sentences[0]).toBe("db-01 serverida xotira hozir 74 %; adaptiv detektor shu server uchun 53 % kutgan edi (+3,4σ).");
     expect(out.sentences[1]).toContain("21 daq oldin");
     expect(out.sentences[2]).toBe("Hozir faol: mem_anomaly — Xotira 71 % (chegara 60 %).");
-    expect(out.sentences[3]).toBe("2 ta alert bitta hodisaga birlashtirilgan (adaptiv detektor).");
+    expect(out.sentences[3]).toBe("2 ta alert bitta insidentga birlashtirilgan (adaptiv detektor).");
     expect(out.source).toBe("mem_drift (adaptiv detektor), mem_anomaly (adaptiv detektor)");
   });
   it("a merged incident also names what is firing NOW (newest first, max 2), from the alerts' own facts", () => {
@@ -135,7 +133,7 @@ describe("summary template (Avtomatik xulosa)", () => {
   });
   it("has no signal -> falls back to the stored title, no numbers", () => {
     const out = buildSummary(detail({ signal: null, alerts: [] }), now);
-    expect(out.sentences[0]).toBe("db-01 serveri uchun hodisa ochilgan: Xotira.");
+    expect(out.sentences[0]).toBe("db-01 serveri uchun insident ochilgan: Xotira.");
     expect(out.source).toBe("—");
   });
   it("header facts mirror the same numbers", () => {
@@ -260,56 +258,6 @@ describe("small formatters", () => {
   });
 });
 
-describe("gauge geometry (DeskRack dial: 270° from bottom-left, clockwise)", () => {
-  const pct = { min: 0, max: 100 };
-  it("maps values to angles exactly like the spec (34 % -> 226.8°)", () => {
-    expect(angleFor(0, pct)).toBe(135);
-    expect(angleFor(100, pct)).toBe(405);
-    expect(angleFor(50, pct)).toBe(270); // straight up
-    expect(angleFor(34, pct)).toBeCloseTo(226.8, 5);
-    expect(angleFor(74, pct)).toBeCloseTo(334.8, 5);
-  });
-  it("clamps out-of-range values and reports the pin", () => {
-    expect(fraction(-5, pct)).toBe(0);
-    expect(fraction(140, pct)).toBe(1);
-    expect(pinned(140, pct)).toBe("high");
-    expect(pinned(-1, pct)).toBe("low");
-    expect(pinned(50, pct)).toBeNull();
-    expect(fraction(5, { min: 3, max: 3 })).toBe(0); // degenerate scale never divides by zero
-  });
-  it("polar points and arc paths", () => {
-    expect(polar(90, 90, 84, 0)).toEqual({ x: 174, y: 90 });
-    expect(polar(90, 90, 84, 270)).toEqual({ x: 90, y: 6 });
-    expect(arcPath(90, 90, 84, 135, 405)).toBe("M30.6 149.4 A84 84 0 1 1 149.4 149.4"); // large arc flag for 270°
-    expect(arcPath(90, 90, 84, 300, 330)).toMatch(/ 0 0 1 /);
-    expect(arcPath(90, 90, 84, 200, 200)).toBe("");
-  });
-  it("band arc follows lo..hi in either order and is clamped to the dial", () => {
-    expect(rangeAngles(60, 40, pct)).toEqual([243, 297]);
-    expect(rangeAngles(-10, 120, pct)).toEqual([135, 405]);
-  });
-  it("warn/crit arcs from the static rules: warning stops where critical starts", () => {
-    const disk = thresholdArcs([{ op: ">", threshold: 85, severity: "warning" }, { op: ">", threshold: 95, severity: "critical" }], pct);
-    expect(disk.warn?.[0]).toBeCloseTo(364.5, 5);
-    expect(disk.warn?.[1]).toBeCloseTo(391.5, 5);
-    expect(disk.crit?.[0]).toBeCloseTo(391.5, 5);
-    expect(disk.crit?.[1]).toBe(405);
-    const cpu = thresholdArcs([{ op: ">", threshold: 90, severity: "warning" }], pct);
-    expect(cpu.crit).toBeNull();
-    expect(cpu.warn?.[1]).toBe(405);
-    expect(thresholdArcs([], pct)).toEqual({ warn: null, crit: null });
-    expect(thresholdArcs([{ op: "==", threshold: 0, severity: "critical" }], pct)).toEqual({ warn: null, crit: null });
-    const low = thresholdArcs([{ op: "<", threshold: 10, severity: "warning" }], pct);
-    expect(low.warn).toEqual([135, 162]);
-  });
-  it("network scale tops out at a 1-2-5 number with labels", () => {
-    expect(niceMax(2_400_000)).toBe(5_000_000);
-    expect(niceMax(1_000)).toBe(1_000);
-    expect(niceMax(0)).toBe(1);
-    expect(scaleTicks({ min: 0, max: 100 })).toEqual([0, 20, 40, 60, 80, 100]);
-  });
-});
-
 describe("short incident titles (numbers go to the subtitle)", () => {
   it("splits the analyzer message templates", () => {
     expect(shortTitle("CPU yuklanishi yuqori: 100% (> 90%, 60 s)")).toEqual({ title: "CPU yuklanishi yuqori", detail: "100% (> 90%, 60 s)" });
@@ -321,61 +269,7 @@ describe("short incident titles (numbers go to the subtitle)", () => {
   });
 });
 
-const act = (over: Partial<ActionRow>): ActionRow => ({
-  id: "x", incident_id: "inc-1", server_id: "s", hostname: "web-01", playbook_key: "kill_cpu_hog", playbook_name: "CPU yeyuvchi jarayonni toʻxtatish",
-  risk_level: "L3", status: "pending_approval", phase: "approval", dry_run: false, requested_at: "2026-12-04T09:49:05Z", started_at: null,
-  finished_at: null, approval_expires_at: "2026-12-04T09:59:05Z", decided_by: null, reason: null, error: null, post_check_passed: null, steps: null, ...over,
-});
-
-describe("sticky notes are derived from real state only", () => {
-  const now = Date.parse("2026-12-04T09:49:24Z");
-  const base: NotesInput = { now, dayStart: Date.parse("2026-12-03T19:00:00Z"), pending: [], forecasts: [], anomalies: [], actions: [], actionsComplete: true };
-  it("calm empty state when nothing needs attention", () => {
-    const n = deriveNotes(base);
-    expect(n).toHaveLength(1);
-    expect(n[0]).toMatchObject({ key: "calm", tone: "green" });
-    expect(n[0]?.href).toBeUndefined();
-  });
-  it("pending approval with time left, soonest deadline first, links to the incident", () => {
-    const n = deriveNotes({ ...base, pending: [act({ id: "b", approval_expires_at: "2026-12-04T10:20:00Z" }), act({ id: "a" }), act({ id: "c", phase: "dry_run" })] });
-    expect(n.map((x) => x.key)).toEqual(["p-a", "p-b"]);
-    expect(n[0]?.title).toBe("web-01: CPU yeyuvchi jarayonni toʻxtatish");
-    expect(n[0]?.body).toBe("9 daq 41 s qoldi — keyin muddati oʻtadi");
-    expect(n[0]?.href).toBe("/incidents/inc-1");
-    expect(deriveNotes({ ...base, now: Date.parse("2026-12-04T10:00:00Z"), pending: [act({})] })[0]?.body).toBe("muddati oʻtdi");
-  });
-  it("disk forecast only when it qualifies; the soonest one", () => {
-    const fc = (eta: number | null, q = true) => ({ qualifies: q, eta_seconds: eta, eta_at: eta ? "2026-12-04T10:27:24Z" : null, limit_percent: 95, level: 71.2, slope_pph: 37.9, positive_fraction: 0.9, n: 40, window_seconds: 1800, method: "theil_sen" });
-    const n = deriveNotes({ ...base, forecasts: [
-      { host: "file-01", label: "/data", forecast: fc(2280) },
-      { host: "web-01", label: "/", forecast: fc(9000) },
-      { host: "db-01", label: "/", forecast: fc(null, false) },
-    ] });
-    expect(n).toHaveLength(1);
-    expect(n[0]?.title).toBe("file-01 /data 38 daq da toʻladi");
-    expect(n[0]?.body).toMatch(/^hozir 71 % · 95 % ga ~\d\d:\d\d da$/);
-    expect(deriveNotes({ ...base, forecasts: [{ host: "db-01", label: "/", forecast: fc(null, false) }] })[0]?.key).toBe("calm");
-  });
-  it("top anomaly by |sigma| (capped on display)", () => {
-    const an = (host: string, deviation: number) => ({ host, metric: "mem.percent", label: "", deviation, current: 74, detector: "adaptive", since: "2026-12-04T09:48:12Z", incidentId: `i-${host}` });
-    const n = deriveNotes({ ...base, anomalies: [an("web-01", 2.1), an("db-01", -42)] });
-    expect(n[0]?.title).toBe("db-01 xotira <−10σ");
-    expect(n[0]?.body).toMatch(/^hozir 74 % · adaptiv detektor \d\d:\d\d dan beri koʻryapti$/);
-  });
-  it("today's auto-remediation summary counts only actions of today that actually ran", () => {
-    const actions = [
-      act({ id: "1", status: "succeeded", hostname: "web-01", playbook_name: "nginx ni qayta ishga tushirish", finished_at: "2026-12-04T08:12:40Z" }),
-      act({ id: "2", status: "failed", finished_at: "2026-12-04T07:01:00Z" }),
-      act({ id: "3", status: "rejected", finished_at: "2026-12-04T06:30:19Z" }), // did nothing
-      act({ id: "4", status: "skipped", reason: "cooldown", finished_at: "2026-12-04T06:31:00Z" }), // did nothing
-      act({ id: "5", status: "succeeded", finished_at: "2026-12-03T10:00:00Z" }), // yesterday
-      act({ id: "6", status: "pending_approval" }),
-    ];
-    const n = deriveNotes({ ...base, actions });
-    expect(n[0]).toMatchObject({ key: "auto", title: "Bugun 2 ta amal bajarildi — 1 tasi muvaffaqiyatli", body: "oxirgisi: web-01 · nginx ni qayta ishga tushirish" });
-    // a page cut by the API limit inside today => lower bounds, never a guessed total
-    expect(deriveNotes({ ...base, actions, actionsComplete: false })[0]?.title).toBe("Bugun 2+ ta amal bajarildi — 1+ tasi muvaffaqiyatli");
-  });
+describe("counting today over newest-first pages", () => {
   it("a newest-first page covers a period only if it is short or reaches back past its start", () => {
     const since = Date.parse("2026-12-04T00:00:00Z");
     const rows = (oldest: string) => [{ ts: "2026-12-04T09:00:00Z" }, { ts: oldest }];
@@ -384,6 +278,9 @@ describe("sticky notes are derived from real state only", () => {
     expect(pageCoversSince(rows("2026-12-04T01:00:00Z"), 2, since)).toBe(false); // full page inside today: cut
     expect(countText(7, true)).toBe("7");
     expect(countText(7, false)).toBe("7+");
+    expect(median([])).toBeNull();
+    expect(median([5, 1, 3])).toBe(3);
+    expect(median([4, 2])).toBe(3);
   });
 });
 

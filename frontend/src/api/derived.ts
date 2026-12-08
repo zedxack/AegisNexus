@@ -1,12 +1,10 @@
 import { useQueries } from "@tanstack/react-query";
 import { getJson } from "./client";
-import type { IncidentDetail, IncidentRow, Series, ServerDetail, ServerRow } from "./types";
-import type { AnomalyInput } from "../lib/notes";
+import type { Series, ServerDetail, ServerRow } from "./types";
 
 const MAX_SERVERS = 6;
-const MAX_INCIDENTS = 5;
 export const isRealMount = (label: string): boolean => label !== "" && !label.startsWith("/etc/");
-/** Loopback traffic is not the server's network: never pick `lo` for a NET dial/channel. */
+/** Loopback traffic is not the server's network: never pick `lo` for a network chart. */
 export const isRealIface = (label: string): boolean => label !== "" && label !== "lo";
 
 export interface DiskCandidate { host: string; label: string; series: Series }
@@ -27,16 +25,4 @@ export function useDiskSeries(servers: ServerRow[]): { items: DiskCandidate[]; l
   const series = useQueries({ queries: pairs.map((p) => ({ queryKey: ["series", p.host, "disk.used_percent", p.label, "1h"], queryFn: ({ signal }: { signal: AbortSignal }) => getJson<Series>(`/servers/${encodeURIComponent(p.host)}/series?metric=disk.used_percent&label=${encodeURIComponent(p.label)}&range=1h`, signal), refetchInterval: 30_000 })) });
   const items = series.flatMap((q, i) => (q.data ? [{ ...(pairs[i] as { host: string; label: string }), series: q.data }] : []));
   return { items, loading: details.some((d) => d.isPending) || series.some((q) => q.isPending) };
-}
-
-/** Live deviations of the open incidents (expected/σ only while open: current baseline). */
-export function useAnomalies(active: IncidentRow[]): { anomalies: AnomalyInput[]; details: (IncidentDetail | undefined)[] } {
-  const qs = useQueries({ queries: active.slice(0, MAX_INCIDENTS).map((i) => ({ queryKey: ["incident", i.id], queryFn: ({ signal }: { signal: AbortSignal }) => getJson<IncidentDetail>(`/incidents/${encodeURIComponent(i.id)}`, signal), refetchInterval: 15_000 })) });
-  const details = qs.map((q) => q.data);
-  const anomalies: AnomalyInput[] = details.flatMap((d) => {
-    const sig = d?.signal;
-    if (!d || !sig || sig.deviation_sigma === undefined || d.incident.status === "resolved") return [];
-    return [{ host: d.incident.hostname, metric: sig.metric, label: sig.label, deviation: sig.deviation_sigma, current: sig.current, detector: d.alerts[0]?.detector ?? "adaptive", since: d.incident.detected_at, incidentId: d.incident.id }];
-  });
-  return { anomalies, details };
 }
