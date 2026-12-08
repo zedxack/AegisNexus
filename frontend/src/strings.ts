@@ -447,6 +447,18 @@ export const s = {
   },
 
   assistant: {
+    block: {
+      raw: "Xom maʼlumot",
+      rows: "Qatorlar",
+      empty: "Mos qator yoʻq.",
+      kinds: { S: "Server", I: "Insident", A: "Alertlar", X: "Amallar", T: "Xronologiya", F: "Faktlar", H: "Serverlar boʻyicha" } as Record<string, string>,
+      fields: {
+        hostname: "server", since_hours: "oxirgi soatlar", from_date: "sanadan", to_date: "sanagacha", state: "holat filtri",
+        status: "holat filtri", severity: "daraja filtri", rule_key: "qoida filtri", playbook_key: "playbook", incident_id: "insident",
+        metric: "metrika", window_minutes: "oyna (daqiqa)", day: "kun", vaqt: "vaqt zonasi", sana: "sana", yil: "yil", birlik: "birlik",
+        qatorlar: "jami qator", korsatildi: "koʻrsatildi", guruhlar: "sanoq",
+      } as Record<string, string>,
+    },
     answerReady: (name: string) => `${name} javobi tayyor`,
     experimental: "EKSPERIMENTAL",
     crumbNew: "Yangi suhbat",

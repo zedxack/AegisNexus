@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { IncidentDetail } from "../api/types";
+import { Route, Routes } from "react-router";
+import type { IncidentDetail, Series, ServerDetail as Detail } from "../api/types";
+import { ServerDetail } from "../pages/ServerDetail";
 import { setup } from "../test-utils";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { KillSwitch } from "./KillSwitch";
+import { LineChart } from "./LineChart";
 
 const detail = (phase = "approval"): IncidentDetail => ({
   incident: { id: "inc-1", server_id: "s", hostname: "web-01", title: "t", severity: "critical", status: "open", detected_at: "2026-12-04T09:00:00Z", acknowledged_at: null, resolved_at: null, root_cause: null, watch_until: null },
@@ -88,5 +91,31 @@ describe("kill switch", () => {
     show(<><KillSwitch state={off} role="admin" /><KillSwitch compact state={off} role="admin" /></>);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText(/AUTOREMEDIATION_ENABLED=false/)).toBeTruthy();
+  });
+});
+
+describe("server page", () => {
+  it("hides information rows that have no value", async () => {
+    const detail: Detail = {
+      server: { id: "s", hostname: "web-01", display_name: null, role: "web", os_info: null, agent_version: "0.5.0", status: "online", last_seen_at: null, auto_remediation_paused: false, auto_remediation_paused_reason: null, ip_address: "", health: "healthy" },
+      latest: [], firing_alerts: [], open_incident: null,
+    };
+    const { show } = setup("viewer", { "GET /servers": [], "GET /servers/web-01": detail, "GET /playbooks": [], "GET /overview": { pending_approvals: [] } });
+    show(<Routes><Route path="/servers/:hostname" element={<ServerDetail />} /></Routes>, "/servers/web-01");
+    await screen.findByText("0.5.0");
+    for (const gone of ["OS", "IP", "Oxirgi signal"]) expect(screen.queryByText(gone, { selector: ".kv span" })).toBeNull();
+    expect(screen.getByText("Agent", { selector: ".kv span" })).toBeTruthy();
+  });
+
+  it("labels the static threshold lines of a small chart", () => {
+    const series: Series = {
+      hostname: "web-01", metric: "disk.used_percent", label: "/", range: "1h", step_seconds: 15, alerts: [], band: null, forecast: null,
+      points: [{ ts: "2026-12-08T00:00:00Z", value: 36, band: null }, { ts: "2026-12-08T00:00:15Z", value: 36, band: null }],
+      thresholds: [{ rule_key: "disk_warn", op: ">", threshold: 85, severity: "warning" }, { rule_key: "disk_crit", op: ">", threshold: 95, severity: "critical" }],
+    };
+    const { show } = setup("viewer", {});
+    show(<LineChart series={series} title="Disk /" compact height={80} />);
+    expect(screen.getByText(/disk_warn.*85/)).toBeTruthy();
+    expect(screen.getByText(/disk_crit.*95/)).toBeTruthy();
   });
 });

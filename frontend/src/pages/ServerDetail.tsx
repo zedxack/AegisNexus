@@ -66,6 +66,16 @@ function Body({ d, hostname }: { d: Detail; hostname: string }) {
   const services = d.latest.filter((m) => m.metric === "service.up");
   const matching = (playbooks.data ?? []).filter((p) => p.enabled && (!p.definition.applies_to_roles?.length || p.definition.applies_to_roles.includes(srv.role ?? "")));
   const fc = q.data?.forecast;
+  // [name, value, class]; a row without a value is not shown
+  const info: [string, string | null | undefined, string?][] = [
+    [s.server.infoRole, [srv.display_name, srv.role && roleName(srv.role)].filter(Boolean).join(" · ")],
+    [s.server.infoOs, srv.os_info],
+    [s.server.infoAgent, srv.agent_version, "mono"],
+    [s.server.infoIp, srv.ip_address, "mono"],
+    [s.server.infoStatus, s.serverStatus[srv.status] ?? srv.status],
+    [s.server.infoSeen, srv.last_seen_at && age(srv.last_seen_at, now)],
+    [s.server.infoAuto, srv.auto_remediation_paused ? s.server.paused : s.server.autoOn, srv.auto_remediation_paused ? "tone-warn" : ""],
+  ];
 
   return (
     <>
@@ -90,13 +100,7 @@ function Body({ d, hostname }: { d: Detail; hostname: string }) {
         </Card>
         <Card title={s.server.info}>
           <div className="kv">
-            <div><span>{s.server.infoRole}</span><span>{[srv.display_name, roleName(srv.role)].filter(Boolean).join(" · ") || s.none}</span></div>
-            <div><span>{s.server.infoOs}</span><span>{srv.os_info ?? s.none}</span></div>
-            <div><span>{s.server.infoAgent}</span><span className="mono">{srv.agent_version ?? s.none}</span></div>
-            <div><span>{s.server.infoIp}</span><span className="mono">{srv.ip_address ?? s.none}</span></div>
-            <div><span>{s.server.infoStatus}</span><span>{s.serverStatus[srv.status] ?? srv.status}</span></div>
-            <div><span>{s.server.infoSeen}</span><span>{age(srv.last_seen_at, now)}</span></div>
-            <div><span>{s.server.infoAuto}</span><span className={srv.auto_remediation_paused ? "tone-warn" : ""}>{srv.auto_remediation_paused ? s.server.paused : s.server.autoOn}</span></div>
+            {info.filter((r) => r[1]).map(([name, value, cls]) => <div key={name}><span>{name}</span><span className={cls}>{value}</span></div>)}
           </div>
         </Card>
       </div>

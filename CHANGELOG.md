@@ -6,6 +6,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Fixed
+- Stage 11a-6: the assistant reported an alert's threshold as its value. A shared observed value had moved to the data
+  block header, leaving only thresholds in the rows. ADR 0011 T3: every alert row (`list_alerts`, `get_server_status`,
+  `get_incident`, `postmortem_facts`) carries `qiymat`, `chegara` and, for adaptive detectors, `kutilgan`, each with its
+  own unit (a drift threshold is a score, not a percentage). Tool budget stays <= 600 tokens; a cut list shows 1-2 rows fewer.
+- Chart labels and the time axis were offset 18 px from the plot after the y axis was widened.
+
+### Added
+- Stage 11a-6: post-check flag `value_threshold_confusion` (informational, not scored). A cited data block is shown as
+  tables with a "Xom maʼlumot" button for the original text. Static threshold lines of the small charts are labelled;
+  server information rows without a value are hidden. `experiments/assistant-core/format_tokens.py` measures block cost.
+
 ### Changed
 - Stage 11a-5: the dashboard moved to design v3 "Nazorat markazi" (`docs/design/v3/`, tokens in `frontend/src/tokens.css`,
   Inter + JetBrains Mono bundled). The v2 "operator desk" materials and fonts are gone. L3 approval is two steps (tick the
