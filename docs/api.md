@@ -126,3 +126,20 @@ uchun `aegis_assistant` roli), `ASSISTANT_LLM_URL` / `ASSISTANT_EMBED_URL` (comp
 `ASSISTANT_TIMEOUT_SECONDS` (180), `ASSISTANT_QUEUE_WAIT_SECONDS` (120), `ASSISTANT_RATE_LIMIT_COUNT` (10) /
 `_WINDOW_SECONDS` (600), `ASSISTANT_PROPOSAL_TTL_SECONDS` (1800), `ASSISTANT_TOOL_TOKEN_BUDGET` (600),
 `ASSISTANT_MAX_STEPS` (4).
+
+## Telegram bog'lash (Stage 11b, ADR 0011 T4): `/api/v1/telegram-link`
+
+Har kim faqat **o'z** akkauntini boshqaradi. Yordamchi o'chiq bo'lsa ham ishlaydi.
+
+| Yo'l | Ruxsat | Mazmun |
+|---|---|---|
+| `GET /telegram-link` | viewer+ | `{linked, telegram_username, linked_at, command}` (`command` — botdagi savol buyrug'i, `ASSISTANT_NAME` dan). |
+| `POST /telegram-link/code` | viewer+ (CSRF) | `{code, expires_at}`: bir martalik, 10 daqiqa; faqat shu javobda ko'rinadi (bazada xesh); yangi kod eskisini bekor qiladi. |
+| `DELETE /telegram-link` | viewer+ (CSRF) | Bog'lanish va ochiq kodni o'chiradi: `{linked: false, revoked}`. |
+
+Bot buyruqlari (faqat `TELEGRAM_CHAT_ID` chatida; `responder` jarayoni): `/link KOD`, `/unlink`, `/help`,
+`/sardor savol`; shaxsiy chatda oddiy matn ham savol. Baholash tugmalari `ASSISTANT_TELEGRAM_KEY` bilan imzolanadi.
+Takliflarni Telegram'dan qabul qilib bo'lmaydi; L3 tasdiq o'zgarmagan.
+
+Sozlamalar (`responder`): `ASSISTANT_ENABLED`, `ASSISTANT_NAME`, `ASSISTANT_DB_PASSWORD`, `ASSISTANT_TELEGRAM_KEY`,
+`DASHBOARD_URL` (xabarlardagi havola; bo'sh — havolasiz).

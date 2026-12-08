@@ -933,3 +933,41 @@ Javob: `mem_high (92.9%)`, `mem_anomaly (92.9%)`, `mem_drift (92.8%)` — uchala
 (ikkalasida to'g'ri), statistik dalil emas. Avvalgi xato holat: `11-assistant/00-observed-threshold-as-value.png`.
 
 Tekshiruvlar: backend pytest 692 o'tdi (5 skip), agent 95, Vitest 70, Sardor e2e 3/3, dashboard e2e 8/8.
+
+## 11. Sardor Telegram orqali (Stage 11b)
+
+Dizayn: ADR 0011 T4. Veb bilan bir xil yo'l (orchestrator, tool roli, rate limit, navbat); farqi — kirish va chiqish.
+
+### 11.1. Qarorlar va sabablari
+
+| Masala | Qaror | Sabab |
+|---|---|---|
+| Botni kim o'qiydi | `responder` ichida, savol alohida vazifada | bitta token — bitta `getUpdates` o'quvchisi; tasdiq tugmalari kutmasligi kerak |
+| Bog'lanish qayerda | alohida `telegram_links` jadvali | `users.telegram_chat_id` L3 tasdiq huquqini beradi; savol uchun bog'lash huquq qo'shmasligi kerak |
+| Ruxsat etilgan chat | faqat `TELEGRAM_CHAT_ID` | begona chatga server ma'lumoti chiqmasin |
+| Matn | `parse_mode` yo'q; havola, `@`, `/` o'xshash belgilarga almashtiriladi | model va log matni bosiladigan narsaga aylanmasin |
+| Taklif | faqat xabar + veb havolasi | Telegram'dan yangi tasdiq/qabul yo'li ochilmaydi |
+
+### 11.2. Tekshiruv
+
+* **Handler testlari** (`backend/tests/test_assistant_telegram.py`): haqiqiy Postgres; Bot API o'rnida lokal stub server;
+  model o'rnida yopiq port. Bog'lash, muddat, qayta ishlatish, urinish cheklovi, begona chat, bog'lanmagan akkaunt,
+  eskirgan xabar, o'chiq/eksperiment/limit, bir vaqtda bitta savol, bekor qilingan bog'lanishga javob yubormaslik,
+  imzo, escape, 4096 belgi, tokenning logga chiqmasligi, toshqin cheklovi, forward qilingan xabar, ishlatilmagan
+  kodning yaroqsiz qilinishi. Natija: backend 724 o'tdi (5 skip), Vitest 72, Sardor e2e 3/3 (veb sahifa).
+* **Haqiqiy model bilan** (`responder` konteyneri, Bot API — konteyner ichidagi stub, tashqariga so'rov yo'q): 2 savol,
+  44 s va 104 s (`experiments/assistant-core/telegram_smoke.py`, chiqishi `telegram-smoke.txt`); ikkalasida javob "o'ylayapti" xabarini tahrirlab keldi, iqtibos va havola bilan; baho saqlandi. Bu
+  yo'l ishlashini ko'rsatadi, javob sifatini o'lchamaydi (sifat — §8–10 baholashlari).
+* **Haqiqiy Telegram bilan sinalmagan.** Qo'lda tekshirish: `docs/assistant/telegram-checklist.md`.
+
+### 11.3. Cheklovlar
+
+* Havola va buyruqlarni zararsizlantirish Telegram'ning haqiqiy mijozida hali ko'rilmagan.
+* Dashboard faqat `localhost` da: telefondan havola faqat o'z tunnel/proksingiz bilan ochiladi (`DASHBOARD_URL`).
+* Suhbat xotirasi yo'q: har savol mustaqil (veb'dagidek).
+* Guruhda yuborilgan `/link KOD` boshqa a'zolarga ko'rinadi. Bot ko'rgan har qanday `/link` dagi kod yaroqsiz
+  qilinadi (ishlatilmasa ham). Lekin `responder` ishlamayotgan paytda guruhga yozilgan kod, o'z navbati kelguncha
+  tekshirilmaydi: bu holda ham xabarlar tartib bilan o'qilgani uchun egasining xabari birinchi turadi.
+* Bog'lanishni administrator CLI'dan ko'ra olmaydi va bekor qila olmaydi (faqat egasi, yoki foydalanuvchini o'chirish).
+* Javoblar Telegram serverlaridan o'tadi: bu server nomlari va ko'rsatkichlarini o'z ichiga oladi (alert
+  xabarnomalari kabi). To'liq lokal talab bo'lsa, Telegram kanalini yoqmaslik kerak.

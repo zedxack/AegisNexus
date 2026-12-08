@@ -6,6 +6,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added
+- Stage 11b: ask the assistant over Telegram (ADR 0011 T4). Link a Telegram account with a one-time code from the web
+  (10 minutes, single use, stored hashed); `/link`, `/unlink`, `/<assistant name> question`. Only the configured chat
+  and linked users; refusals are audited. Same orchestrator, role, rate limit and queue as the web; answers show sources,
+  post-check flags and a web link, never as markup. Feedback buttons are signed with `ASSISTANT_TELEGRAM_KEY`.
+  Proposals are information only; approvals are unchanged, and a link grants no approval rights. Per-sender and global
+  flood limits; forwarded messages are ignored; a posted but unused link code is invalidated; silent to strangers while
+  the assistant is off.
+- `/api/v1/telegram-link`, migration 0011, a Telegram card on the assistant page, and
+  `docs/assistant/telegram-checklist.md` (not yet run against real Telegram).
+
+### Changed
+- The responder joins the internal assistant network and answers assistant messages from its existing poller.
+
 ### Fixed
 - Stage 11a-6: the assistant reported an alert's threshold as its value. A shared observed value had moved to the data
   block header, leaving only thresholds in the rows. ADR 0011 T3: every alert row (`list_alerts`, `get_server_status`,
