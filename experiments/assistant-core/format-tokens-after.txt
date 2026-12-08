@@ -1,0 +1,9 @@
+list_alerts hostname=web-01 since_hours=3        full  1216 tok (26 rows) | budget 600: 596 tok, 10/26 rows
+list_alerts since_hours=24                       full  3255 tok (57 rows) | budget 600: 552 tok, 6/57 rows
+list_alerts rule_key=_drift since_hours=24       full   632 tok (10 rows) | budget 600: 554 tok, 8/10 rows
+get_incident incident_id=c208f8                  full   633 tok (17 rows) | budget 600: 598 tok, 14/17 rows
+get_incident incident_id=9c0009                  full  1006 tok (33 rows) | budget 600: 599 tok, 10/33 rows
+get_incident incident_id=5add07                  full   638 tok (17 rows) | budget 600: 586 tok, 13/17 rows
+postmortem_facts incident_id=c208f8              full   250 tok (8 rows) | budget 600: 250 tok, 8/8 rows
+postmortem_facts incident_id=9c0009              full   339 tok (13 rows) | budget 600: 339 tok, 13/13 rows
+postmortem_facts incident_id=5add07              full   253 tok (8 rows) | budget 600: 253 tok, 8/8 rows

@@ -15,6 +15,7 @@ from app.analyzer.adaptive.config import load_config
 from app.assistant import facts, postcheck
 from app.assistant import tools as T
 from tests.assistant_helpers import NOW, ro_conn, seed, tool_ctx
+from tests.test_assistant_t2 import _orch
 
 ADAPTIVE_YML = Path(__file__).resolve().parents[2] / "deploy" / "rules" / "adaptive.yml"
 
@@ -160,6 +161,22 @@ MEMORY = _block(
         ("mem_drift: 12 ta alert.", None),  # a count
         ("mem_high yonmoqda. Yana 90 daqiqa kuzatamiz.", None),  # another sentence
         ("cpu_high 90%.", None),  # not among the rows
+        # review: counts, dates, durations and repeats are not readings
+        ("mem_drift: 12 ta.", None),
+        ("mem_drift — 12 ta, mem_high — 3 ta", None),
+        ("mem_drift: 12 tasi hal bo'lgan.", None),
+        ("mem_drift 12-dekabr kuni yongan.", None),
+        ("mem_drift 12 daqiqa davom etdi.", None),
+        ("mem_drift 12 marta yongan.", None),
+        ("mem_high 90 soniyadan keyin hal bo'ldi.", None),
+        # review: limits that are openly called limits
+        ("Chegaralar: mem_high 90%, mem_anomaly 15.1%, mem_drift 12 ball.", None),
+        ("mem_anomaly chegaralari 90% va 15.1%.", None),
+        ("mem_high 90% dan ortiq bo'lganda yonadi.", None),
+        ("mem_high: 93% / 90% (chegara).", None),
+        ("Chegara qiymati bu qoidada 90% (mem_high).", None),
+        # review: the name in backticks
+        ("Xotira 12% (`mem_drift`) bo'lgan.", ["12 (mem_drift)"]),
     ],
 )  # fmt: skip
 def test_threshold_said_as_value_is_flagged(answer: str, wrong: list[str] | None) -> None:
@@ -177,3 +194,22 @@ def test_alert_rows_are_read_from_every_block_shape() -> None:
     shared = _block("id|qiymat|chegara", "a1|93%|90%", "a2|94%|90%", qoida="mem_high")
     for block, answer in ((typed, "mem_drift 12%"), (shared, "mem_high 90%")):
         assert postcheck.value_threshold_confusion(answer, [block]) is not None, block
+
+
+async def test_the_flag_is_attached_to_a_final_answer(engine: AsyncEngine) -> None:
+    """The wiring: the real tool block through the orchestrator's final-answer path."""
+    s = await seed(engine)
+    await _memory_alerts(engine, s.web, s.incident_web)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=4000)
+        await T.run_tool(ctx, "list_alerts", T.validate_args("list_alerts", {}, ctx.enums))
+    orch = _orch(ctx)
+
+    def flags(answer: str) -> list[str]:
+        out = orch._final(
+            "answer", {"answer": answer, "citations": ["d1"], "insufficient_data": False}
+        )
+        return [f["flag"] for f in out.flags]
+
+    assert "value_threshold_confusion" in flags("web-01 da mem_drift (12%) yonmoqda.")
+    assert "value_threshold_confusion" not in flags("web-01 da mem_drift (93%) yonmoqda.")

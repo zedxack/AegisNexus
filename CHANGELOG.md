@@ -10,7 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - Stage 11a-6: the assistant reported an alert's threshold as its value. A shared observed value had moved to the data
   block header, leaving only thresholds in the rows. ADR 0011 T3: every alert row (`list_alerts`, `get_server_status`,
   `get_incident`, `postmortem_facts`) carries `qiymat`, `chegara` and, for adaptive detectors, `kutilgan`, each with its
-  own unit (a drift threshold is a score, not a percentage). Tool budget stays <= 600 tokens; a cut list shows 1-2 rows fewer.
+  own unit (a drift threshold is a score, not a percentage; a stopped service has no threshold). Tool budget stays <= 600 tokens; a cut list shows 1-2 rows fewer.
 - Chart labels and the time axis were offset 18 px from the plot after the y axis was widened.
 
 ### Added

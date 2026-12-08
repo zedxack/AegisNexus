@@ -37,7 +37,7 @@ export function DataBlock({ title, text }: { title: string; text: string }) {
               </div>
             );
           })}
-          {view.tables.length === 0 && <p className="small mute">{s.assistant.block.empty}</p>}
+          {view.tables.length === 0 && view.notes.length === 0 && <p className="small mute">{s.assistant.block.empty}</p>}
           {view.notes.map((n, i) => <p key={i} className="tiny dim">{n}</p>)}
         </>
       )}

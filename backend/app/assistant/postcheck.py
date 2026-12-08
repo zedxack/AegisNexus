@@ -175,7 +175,16 @@ def count_mismatch(
 
 
 # a number is openly a limit when one of these stands next to it
-THRESHOLD_WORDS = re.compile(r"chegara|threshold|limit|me.yor|>|≥|dan (yuqori|osh|ko.p|katta|past)")
+THRESHOLD_WORDS = re.compile(
+    r"chegara|threshold|limit|me.yor|>|≥|dan (yuqori|osh|ort|ko.p|katta|baland|past)"
+)
+# "Chegaralar: ..." / "... chegaralari 90% va 15%": the whole sentence lists limits
+LIMIT_LIST = re.compile(r"chegaralar|^\W*chegara\w*\s*:")
+# the number counts or times something, it is not a reading
+NOT_A_READING = re.compile(
+    r"\s*-?\s*(ta(si|dan|ni|lik)?\b|marta|daqiqa|daq\b|soniya|sekund|soat|kun|hafta|oy\b|yil)"
+)
+SENTENCE_END = r"[.!?](?=\s|$)|;|\n"
 
 
 def alert_numbers(block_texts: list[str]) -> dict[str, tuple[set[float], set[float]]]:
@@ -203,38 +212,46 @@ def alert_numbers(block_texts: list[str]) -> dict[str, tuple[set[float], set[flo
 
 
 def value_threshold_confusion(answer: str, block_texts: list[str]) -> dict[str, Any] | None:
+    """A heuristic on purpose biased to silence: it reads the numbers next to an alert's name and
+    gives up whenever the sentence says it is talking about limits, counts or times."""
     alerts = alert_numbers(block_texts)
     if not alerts:
         return None
     names = "|".join(re.escape(r) for r in sorted(alerts, key=len, reverse=True))
-    text = TIME.sub(" ", answer)
-    found = list(re.finditer(rf"(?<!\w)({names})(?!\w)", text))
+    clean = MONTH_DAY.sub(" ", TIME.sub(" ", answer.replace("`", "").replace("*", "")))
     wrong: list[str] = []
+    for sentence in re.split(SENTENCE_END, clean):
+        if LIMIT_LIST.search(sentence.lower()):
+            continue
+        found = list(re.finditer(rf"(?<!\w)({names})(?!\w)", sentence))
 
-    def judge(rule: str, said: str, before: str, after: str) -> None:
-        values, limits = alerts[rule]
-        v = _value(said)
-        if v in values or v not in limits or after.lstrip(" %").startswith("ta "):
-            return
-        if not THRESHOLD_WORDS.search(f"{before} {after}".lower()):
-            wrong.append(f"{said} ({rule})")
+        def judge(rule: str, said: str, before: str, after: str) -> None:
+            values, limits = alerts[rule]
+            v = _value(said)
+            tail = after.lstrip(" %")
+            if v in values or v not in limits or NOT_A_READING.match(tail):
+                return
+            if re.match(r"(ball)?\s*\(\s*chegara", tail):
+                return
+            near = f"{before} {re.split(r'[,)(]', after)[0]}".lower()
+            if not THRESHOLD_WORDS.search(near):
+                wrong.append(f"{said} ({rule})")
 
-    for i, m in enumerate(found):
-        rule = m.group(1)
-        # "93% (mem_high)": the number just before the name
-        lead = re.search(rf"({NUM.pattern})\s*%?\s*\(\s*$", text[: m.start()])
-        if lead:
-            judge(rule, lead.group(1), text[max(0, lead.start() - 20) : lead.start()], "")
-        # "mem_high (93%)": the numbers up to the next alert name or the end of the sentence
-        stop = found[i + 1].start() if i + 1 < len(found) else len(text)
-        segment = re.split(r"[.!?](?=\s|$)|;|\n", text[m.end() : stop])[0]
-        if i + 1 < len(found) and re.search(r"%?\s*\(\s*$", segment):
-            segment = re.sub(rf"{NUM.pattern}\s*%?\s*\(\s*$", "", segment)  # the next name's
-        previous = 0
-        for n in NUM.finditer(segment):
-            after = re.split(r"[,)(]", segment[n.end() :])[0]
-            judge(rule, n.group(0), segment[previous : n.start()], after)
-            previous = n.end()
+        for i, m in enumerate(found):
+            rule = m.group(1)
+            # "93% (mem_high)": the number just before the name
+            lead = re.search(rf"({NUM.pattern})\s*%?\s*\(\s*$", sentence[: m.start()])
+            if lead:
+                judge(rule, lead.group(1), sentence[: lead.start()], "")
+            # "mem_high (93%)": the numbers up to the next alert name
+            stop = found[i + 1].start() if i + 1 < len(found) else len(sentence)
+            segment = sentence[m.end() : stop]
+            if i + 1 < len(found):  # "... 12% (next_name)" belongs to the next name
+                segment = re.sub(rf"{NUM.pattern}\s*%?\s*\(\s*$", "", segment)
+            previous = 0
+            for n in NUM.finditer(segment):
+                judge(rule, n.group(0), segment[previous : n.start()], segment[n.end() :])
+                previous = n.end()
     if not wrong:
         return None
     return {"flag": "value_threshold_confusion", "values": list(dict.fromkeys(wrong))}
