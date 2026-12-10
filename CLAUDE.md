@@ -43,7 +43,7 @@ Do not create modules/ (security) or other future-stage folders before their sta
 ## Commands
 - `make up` / `down` / `logs` — compose stack (postgres + migrate + backend)
 - `make testbed-enroll` / `testbed-up` / `testbed-down` — 3 testbed nodes (needs `make up`; tokens in testbed/.env)
-- Operator CLI: `docker compose ... exec backend python -m app.cli servers add|list|rotate-token|deactivate`
+- Operator CLI (Stage 12b: one-shot `cli` service with the owner credentials, never `exec backend`): `make cli ARGS="servers add|list|rotate-token|deactivate ..."` = `docker compose ... run --rm cli ...`
 - `make test` — backend pytest (REAL compose Postgres, separate `aegisnexus_test` DB) + agent pytest (its integration test uses the running compose backend). Needs `make up` first; no mocks
 - `scripts/fault.sh <web-01|db-01|file-01> cpu|mem|disk|stop-service <seconds>` — fault injection inside the testbed container (self-cleaning, prints UTC start/end)
 - Analyzer: compose service `analyzer` (`python -m app.analyzer`, one instance via pg advisory lock); rules in `deploy/rules/static.yml` (restart analyzer after editing); Telegram via `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` in root `.env` (empty => outbox rows `disabled`). Never print the token.

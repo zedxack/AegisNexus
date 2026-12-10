@@ -56,7 +56,7 @@ print([r.key for r in load_rules(Path('../deploy/rules/static.yml'))])"
 
 Alert va insident'larni ko'rish:
 ```bash
-docker compose --env-file .env -f deploy/docker-compose.yml exec analyzer python -m app.cli alerts list --state firing
-docker compose --env-file .env -f deploy/docker-compose.yml exec analyzer python -m app.cli incidents list --status open
-docker compose --env-file .env -f deploy/docker-compose.yml exec analyzer python -m app.cli incidents show <id>
+docker compose --env-file .env -f deploy/docker-compose.yml run --rm cli alerts list --state firing
+docker compose --env-file .env -f deploy/docker-compose.yml run --rm cli incidents list --status open
+docker compose --env-file .env -f deploy/docker-compose.yml run --rm cli incidents show <id>
 ```

@@ -11,11 +11,11 @@ chmod 600 "$OUT"
 
 enroll() {  # hostname role VAR
   local host=$1 role=$2 var=$3 token
-  if "${COMPOSE[@]}" exec -T backend python -m app.cli servers list | awk 'NR>1{print $1}' | grep -qx "$host"; then
-    token=$("${COMPOSE[@]}" exec -T backend python -m app.cli servers rotate-token --hostname "$host" --quiet)
+  if "${COMPOSE[@]}" run --rm -T cli servers list | awk 'NR>1{print $1}' | grep -qx "$host"; then
+    token=$("${COMPOSE[@]}" run --rm -T cli servers rotate-token --hostname "$host" --quiet)
     echo "rotated token: $host" >&2
   else
-    token=$("${COMPOSE[@]}" exec -T backend python -m app.cli servers add --hostname "$host" --role "$role" --quiet)
+    token=$("${COMPOSE[@]}" run --rm -T cli servers add --hostname "$host" --role "$role" --quiet)
     echo "enrolled: $host" >&2
   fi
   [ -n "$token" ] || { echo "empty token for $host" >&2; exit 1; }

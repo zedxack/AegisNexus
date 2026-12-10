@@ -10,7 +10,7 @@ TESTBED = docker compose -p aegisnexus-testbed --env-file testbed/.env -f deploy
 NODE_IMAGE = node:24-alpine
 NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v $(CURDIR)/frontend:/app -w /app
 
-.PHONY: up down logs test test-roles lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval
+.PHONY: up down logs test test-roles cli lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval
 .PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e e2e-assistant
 .PHONY: assistant-up assistant-down assistant-logs test-assistant backup restore-test certs
 
@@ -30,6 +30,11 @@ test:
 	$(MAKE) test-roles
 	$(UV_AGENT) pytest -v --cov=aegis_agent --cov-report=term --cov-report=xml
 	$(MAKE) frontend-test
+
+# Operator CLI (Stage 12b): one-shot container with the owner's credentials, e.g. make cli ARGS="servers list"
+ARGS ?=
+cli:
+	$(COMPOSE) run --rm cli $(ARGS)
 
 # Stage 12b (G10): the API test modules again, the application's engine running as aegis_backend
 # (fixtures stay the owner): a missing grant fails here as it would in the deployed backend.

@@ -32,8 +32,8 @@ compose=(docker compose --env-file .env -f deploy/docker-compose.yml)
 for q in "${QUESTIONS[@]}"; do
   echo "=== $q" >&2
   load=$(cut -d' ' -f1 /proc/loadavg)
-  json=$("${compose[@]}" exec -T -e ASSISTANT_ENABLED=true backend \
-    python -m app.cli assistant ask "$q" --json | tail -1)
+  json=$("${compose[@]}" run --rm -T -e ASSISTANT_ENABLED=true cli \
+    assistant ask "$q" --json | tail -1)
   python3 -c 'import json,sys; d=json.loads(sys.argv[1]); d["question"]=sys.argv[2]; d["loadavg1_before"]=float(sys.argv[3]); print(json.dumps(d, ensure_ascii=False))' \
     "$json" "$q" "$load" >> "$out"
   sleep 20  # let the CPU settle between questions
