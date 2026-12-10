@@ -20,6 +20,7 @@ from app.responder.playbooks import LoadedPlaybook, Playbook, sync_playbooks
 
 CHAT_ID = "4242"
 TOKEN = "TEST-TOKEN-123"
+BOT_NAME = "AegisTestBot"
 
 
 def settings_for(stub: "StubTelegram | None" = None, **update: Any) -> Settings:
@@ -76,6 +77,8 @@ class StubTelegram:
         if method == "sendMessage":
             self._next_message_id += 1
             return {"message_id": self._next_message_id}
+        if method == "getMe":
+            return {"id": 1, "is_bot": True, "username": BOT_NAME}
         if method == "getUpdates":
             offset = payload.get("offset") or 0
             return [u for u in self.updates if u["update_id"] >= offset]

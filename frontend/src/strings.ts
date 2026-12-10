@@ -579,6 +579,10 @@ export const s = {
       since: (when: string) => `${when} dan beri`,
       ask: (command: string) => `Savol: /${command} savolingiz`,
       revoke: "Bogʻlanishni bekor qilish",
+      unavailable: {
+        not_configured: "Telegram sozlanmagan: .env faylida TELEGRAM_BOT_TOKEN va TELEGRAM_CHAT_ID yoʻq. Sozlab, `make up` qiling.",
+        unknown: "Telegram holati nomaʼlum: responder xizmati hali xabar bermagan. `make up` bilan ishga tushiring.",
+      } as Record<string, string>,
     },
     canTitle: "Nima qila oladi",
     can: [

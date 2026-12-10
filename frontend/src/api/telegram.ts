@@ -2,7 +2,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deleteJson, getJson, postJson } from "./client";
 
-export interface LinkStatus { linked: boolean; telegram_username: string | null; linked_at: string | null; command: string }
+export interface LinkStatus {
+  linked: boolean; telegram_username: string | null; linked_at: string | null; command: string;
+  /** false: no Telegram channel (the responder has no bot token), so no code can be used */
+  available: boolean; reason: "not_configured" | "unknown" | null;
+}
 export interface LinkCode { code: string; expires_at: string }
 
 const KEY = ["telegram-link"];

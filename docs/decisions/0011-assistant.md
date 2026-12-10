@@ -273,5 +273,7 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   parallel savol (bot javoblari L3 so'rovlari bilan bitta chatga ketadi). Forward, inline-bot va chat nomidan
   yuborilgan xabarlar bajarilmaydi. Ko'rilgan, lekin ishlatilmagan `/link` kodi yaroqsiz qilinadi.
   `ASSISTANT_ENABLED=false` da faqat `/link`, `/unlink` va "o'chiq" javobi; begonalarga javob yo'q.
+  `/buyruq@boshqabot` bajarilmaydi (`getMe`; nom noma'lum bo'lsa ham bajarilmaydi). Veb kod bermaydi, agar `responder`
+  bot tokeni yo'qligini xabar qilgan bo'lsa (`runtime_settings.telegram_assistant`; token backend'ga o'tmaydi).
 * **O'zgarmaydi:** xavfsizlik modeli (tool'lar `aegis_assistant` roli), yangi grant yo'q, prompt (p7), L3 tasdiq faqat
   `decide()`, `ASSISTANT_ENABLED=false` standart.

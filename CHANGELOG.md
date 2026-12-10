@@ -13,7 +13,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   post-check flags and a web link, never as markup. Feedback buttons are signed with `ASSISTANT_TELEGRAM_KEY`.
   Proposals are information only; approvals are unchanged, and a link grants no approval rights. Per-sender and global
   flood limits; forwarded messages are ignored; a posted but unused link code is invalidated; silent to strangers while
-  the assistant is off.
+  the assistant is off. `/cmd@otherbot` is ignored (checked with `getMe`); the web offers no code, and says why, while
+  the responder has no bot token.
 - `/api/v1/telegram-link`, migration 0011, a Telegram card on the assistant page, and
   `docs/assistant/telegram-checklist.md` (not yet run against real Telegram).
 

@@ -7,7 +7,7 @@ import { setup, type Routes } from "../test-utils";
 import { Assistant } from "./Assistant";
 
 const status = (over: object = {}) => ({ name: "Yordamchi-X", enabled: true, state: "ready", model_up: true, busy: false, ...over });
-const unlinked = { linked: false, telegram_username: null, linked_at: null, command: "sardor" };
+const unlinked = { linked: false, telegram_username: null, linked_at: null, command: "sardor", available: true, reason: null };
 const base: Routes = { "GET /assistant-status": status(), "GET /assistant/sessions": [], "GET /playbooks": [], "GET /telegram-link": unlinked };
 const input = () => screen.getByRole("textbox", { name: "Yordamchi-Xga savol" });
 const sse = (events: [string, object][]) => () =>
@@ -128,7 +128,7 @@ describe("telegram linking", () => {
   it("shows a one-time code as the exact bot message, also while the assistant is off", async () => {
     const { calls, show } = setup("viewer", {
       "GET /assistant-status": status,
-      "GET /telegram-link": { linked: false, telegram_username: null, linked_at: null, command: "sardor" },
+      "GET /telegram-link": unlinked,
       "POST /telegram-link/code": { code: "ABCDE23456", expires_at: new Date(Date.now() + 600_000).toISOString() },
     });
     show(<Assistant />, "/assistant");
@@ -141,7 +141,7 @@ describe("telegram linking", () => {
   it("a linked account can be revoked", async () => {
     const { calls, show } = setup("operator", {
       "GET /assistant-status": status,
-      "GET /telegram-link": { linked: true, telegram_username: "ali", linked_at: "2026-12-08T07:00:00Z", command: "sardor" },
+      "GET /telegram-link": { ...unlinked, linked: true, telegram_username: "ali", linked_at: "2026-12-08T07:00:00Z" },
       "DELETE /telegram-link": { linked: false, revoked: true },
     });
     show(<Assistant />, "/assistant");
@@ -149,5 +149,16 @@ describe("telegram linking", () => {
     expect(screen.getByText(/\/sardor savolingiz/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Bogʻlanishni bekor qilish" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/telegram-link")).toBe(true));
+  });
+
+  it("offers no button, and says why, when Telegram is not set up", async () => {
+    const { calls, show } = setup("viewer", {
+      "GET /assistant-status": status,
+      "GET /telegram-link": { ...unlinked, available: false, reason: "not_configured" },
+    });
+    show(<Assistant />, "/assistant");
+    expect(await screen.findByText(/TELEGRAM_BOT_TOKEN/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Telegramʼni bogʻlash" })).toBeNull();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 });

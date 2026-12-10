@@ -21,7 +21,7 @@ Bot guruhda bo'lsa (`TELEGRAM_CHAT_ID` manfiy son), buyruqlarni guruhda yozing; 
 
 ## 2. Bog'lash
 
-- [ ] Veb'da **Telegram'ni bog'lash** → `/link …` satri chiqadi.
+- [ ] Veb'da **Telegram'ni bog'lash** (kanal sozlanmagan bo'lsa tugma o'rniga sabab ko'rsatiladi) → `/link …` satri chiqadi.
 - [ ] O'sha satrni botga yuboring → "Bog'landi: <login> (<rol>)". Veb kartasi bir necha soniyada "Bog'langan" bo'ladi.
 - [ ] Xuddi shu kodni qayta yuboring → "Kod noto'g'ri yoki muddati o'tgan".
 

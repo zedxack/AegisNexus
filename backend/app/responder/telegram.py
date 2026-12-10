@@ -26,6 +26,7 @@ class TelegramApi:
         self._base = settings.telegram_api_base
         self.chat_id = settings.telegram_chat_id
         self._client = client
+        self._username: str | None = None
 
     def _redact(self, msg: str) -> str:
         return msg.replace(self._token, "<token>")
@@ -89,6 +90,13 @@ class TelegramApi:
                 "reply_markup": _keyboard(buttons) if buttons else {"inline_keyboard": []},
             },
         )
+
+    async def bot_username(self) -> str | None:
+        """The bot's own @name, to tell /cmd@ourbot from /cmd@otherbot. None when unknown."""
+        if self._username is None:
+            me = await self._call("getMe", {})
+            self._username = str(me.get("username") or "") or None
+        return self._username
 
     async def answer_callback(self, callback_id: str, text: str, alert: bool = False) -> None:
         await self._call(

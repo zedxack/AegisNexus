@@ -25,7 +25,10 @@ export function TelegramLink({ name }: { name: string }) {
           <button type="button" className="btn" disabled={unlink.isPending} onClick={() => { make.reset(); unlink.mutate(); }}>{t.revoke}</button>
         </div>
       )}
-      {q.data && !q.data.linked && (
+      {q.data && !q.data.linked && !q.data.available && (
+        <p className="small mute" role="status">{t.unavailable[q.data.reason ?? "unknown"] ?? t.unavailable.unknown}</p>
+      )}
+      {q.data && !q.data.linked && q.data.available && (
         <div className="stack">
           <p className="small mute">{t.intro(name)}</p>
           {code && (

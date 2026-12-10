@@ -133,11 +133,11 @@ Har kim faqat **o'z** akkauntini boshqaradi. Yordamchi o'chiq bo'lsa ham ishlayd
 
 | Yo'l | Ruxsat | Mazmun |
 |---|---|---|
-| `GET /telegram-link` | viewer+ | `{linked, telegram_username, linked_at, command}` (`command` — botdagi savol buyrug'i, `ASSISTANT_NAME` dan). |
-| `POST /telegram-link/code` | viewer+ (CSRF) | `{code, expires_at}`: bir martalik, 10 daqiqa; faqat shu javobda ko'rinadi (bazada xesh); yangi kod eskisini bekor qiladi. |
+| `GET /telegram-link` | viewer+ | `{linked, telegram_username, linked_at, command, available, reason}` (`command` — botdagi savol buyrug'i, `ASSISTANT_NAME` dan; `available=false` — Telegram kanali yo'q: `reason` `not_configured` yoki `unknown`). Holatni `responder` ishga tushganda `runtime_settings` ga yozadi (bot tokeni faqat unda). |
+| `POST /telegram-link/code` | viewer+ (CSRF) | kanal yo'q bo'lsa `409`; aks holda `{code, expires_at}`: bir martalik, 10 daqiqa; faqat shu javobda ko'rinadi (bazada xesh); yangi kod eskisini bekor qiladi. |
 | `DELETE /telegram-link` | viewer+ (CSRF) | Bog'lanish va ochiq kodni o'chiradi: `{linked: false, revoked}`. |
 
-Bot buyruqlari (faqat `TELEGRAM_CHAT_ID` chatida; `responder` jarayoni): `/link KOD`, `/unlink`, `/help`,
+Bot buyruqlari (faqat `TELEGRAM_CHAT_ID` chatida; `responder` jarayoni; `/buyruq@boshqabot` bajarilmaydi, nomsiz yoki o'z botimiz nomi bilan ishlaydi): `/link KOD`, `/unlink`, `/help`,
 `/sardor savol`; shaxsiy chatda oddiy matn ham savol. Baholash tugmalari `ASSISTANT_TELEGRAM_KEY` bilan imzolanadi.
 Takliflarni Telegram'dan qabul qilib bo'lmaydi; L3 tasdiq o'zgarmagan.
 

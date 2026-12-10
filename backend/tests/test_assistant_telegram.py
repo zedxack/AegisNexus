@@ -34,9 +34,10 @@ from app.responder.approvals import (
     parse_callback_data,
 )
 from app.responder.telegram import TelegramApi
+from app.services.runtime import set_telegram_available
 from tests.api_helpers import audit_rows, logged_in, make_user
 from tests.assistant_helpers import playbooks, seed
-from tests.responder_helpers import TOKEN, StubTelegram, settings_for
+from tests.responder_helpers import BOT_NAME, TOKEN, StubTelegram, settings_for
 
 GROUP = "-1009000"
 KEY = SecretStr("assistant-feedback-test-key")
@@ -124,6 +125,12 @@ async def world(engine: AsyncEngine, **update: Any) -> AsyncIterator[World]:
                 await bot.close()
 
 
+async def channel_up(engine: AsyncEngine, available: bool = True) -> None:
+    """What the responder writes at start (it alone knows whether the bot token is set)."""
+    async with engine.begin() as conn:
+        await set_telegram_available(conn, available, datetime.now(UTC))
+
+
 @pytest_asyncio.fixture
 async def seeded(engine: AsyncEngine) -> None:
     await seed(engine)
@@ -136,6 +143,7 @@ async def seeded(engine: AsyncEngine) -> None:
 async def test_link_code_is_hashed_single_use_and_shown_once(
     api: httpx.AsyncClient, engine: AsyncEngine
 ) -> None:
+    await channel_up(engine)
     username, h = await logged_in(engine, api, "viewer")
     assert (await api.get("/api/v1/telegram-link")).json()["linked"] is False
     made = (await api.post("/api/v1/telegram-link/code", headers=h)).json()
@@ -195,6 +203,7 @@ async def test_guessing_codes_is_throttled(engine: AsyncEngine) -> None:
 async def test_unlink_from_the_bot_and_from_the_web(
     api: httpx.AsyncClient, engine: AsyncEngine, seeded: None
 ) -> None:
+    await channel_up(engine)
     username, h = await logged_in(engine, api, "operator")
     async with world(engine) as w:
         sender = tg_id()
@@ -281,7 +290,7 @@ async def test_command_name_follows_the_configured_name(engine: AsyncEngine) -> 
     async with world(engine, assistant_name="Posbon 2") as w:
         sender, _, _ = await w.linked()
         assert await w.say(sender, "/sardor holat?") == "ignored"
-        assert await w.say(sender, "/posbon2@some_bot") == "help"
+        assert await w.say(sender, f"/posbon2@{BOT_NAME}") == "help"
         assert "/posbon2 savol" in w.sent()[-1]["text"] and "Posbon 2" in w.sent()[-1]["text"]
 
 
@@ -293,6 +302,7 @@ async def test_question_is_answered_in_place_like_on_the_web(
 ) -> None:
     monkeypatch.setenv("ASSISTANT_ENABLED", "true")  # for the web API reading the session back
     get_settings.cache_clear()
+    await channel_up(engine)
     username, h = await logged_in(engine, api, "viewer")
     async with world(engine) as w:
         sender = tg_id()
@@ -647,3 +657,55 @@ def test_a_long_check_list_never_pushes_out_the_proposal_and_link() -> None:
     assert fmt.length(text_) <= fmt.LIMIT
     assert "Telegram'dan qabul qilinmaydi" in text_
     assert text_.endswith("To'liq javob: http://dash.example/assistant?s=s-1")
+
+
+# ----------------------------------------------------------- the bot's own name, and the channel
+
+
+async def test_commands_addressed_to_another_bot_are_not_ours(engine: AsyncEngine) -> None:
+    async with world(engine) as w:
+        sender, user_id, username = await w.linked()
+        w.stub.calls.clear()
+        assert await w.say(sender, "/help@SomeoneElseBot") == "ignored"
+        assert await w.say(sender, "/unlink@SomeoneElseBot") == "ignored"
+        assert await w.say(sender, "/sardor@SomeoneElseBot holat?") == "ignored"
+        assert not w.sent() and not w.bot.tasks
+        assert await w.one("SELECT count(*) FROM telegram_links") == 1  # still linked
+        # ours: any case; and a command without a name
+        assert await w.say(sender, f"/help@{BOT_NAME.lower()}") == "help"
+        assert await w.say(sender, "/help") == "help"
+        # a code posted for another bot is exposed all the same
+        code = await w.code(user_id, username)
+        assert await w.say(tg_id(), f"/link@SomeoneElseBot {code}") == "ignored"
+        assert await w.say(tg_id(), f"/link {code}") == "bad_code"
+
+
+async def test_an_unknown_bot_name_fails_closed(engine: AsyncEngine) -> None:
+    async with world(engine) as w:
+        sender, _, _ = await w.linked()
+        w.stub.fail = True  # getMe cannot be answered: do not guess
+        assert await w.say(sender, f"/help@{BOT_NAME}") == "ignored"
+        w.stub.fail = False
+        assert await w.say(sender, f"/help@{BOT_NAME}") == "help"  # and recovers
+
+
+async def test_dashboard_offers_linking_only_when_the_channel_exists(
+    api: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    _, h = await logged_in(engine, api, "viewer")
+    expected = [(None, "unknown"), (False, "not_configured"), (True, None)]
+    for flag, reason in expected:
+        if flag is not None:
+            await channel_up(engine, flag)
+        got = (await api.get("/api/v1/telegram-link")).json()
+        assert (got["available"], got["reason"]) == (reason is None, reason)
+        r = await api.post("/api/v1/telegram-link/code", headers=h)
+        assert (r.status_code == 200) == (reason is None), r.text
+        if reason:
+            assert reason in r.json()["detail"]
+    assert await w_codes(engine) == 1  # only the one issued while the channel was up
+
+
+async def w_codes(engine: AsyncEngine) -> int:
+    async with engine.connect() as conn:
+        return int(await conn.scalar(text("SELECT count(*) FROM telegram_link_codes")) or 0)

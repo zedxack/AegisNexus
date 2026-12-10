@@ -107,11 +107,14 @@ class AssistantBot:
         if not isinstance(body, str) or not isinstance(sender.get("id"), int):
             return "ignored"
         private = chat.get("type") == "private"
-        command, argument = None, body.strip()
+        command, argument, elsewhere = None, body.strip(), False
         if argument.startswith("/"):
             head, *rest = argument.split(maxsplit=1)
-            command = head[1:].split("@")[0].lower()
+            command, _, addressee = head[1:].partition("@")
+            command = command.lower()
             argument = rest[0].strip() if rest else ""
+            if addressee and not await self._is_us(addressee):
+                elsewhere = True
         ask = command_name(self.settings)
         if command not in (ask, "link", "unlink", "start", "help") and not (
             command is None and private
@@ -130,11 +133,11 @@ class AssistantBot:
         )
         foreign = chat_id != self.settings.telegram_chat_id
         flooding = self._flooding(user_id, now)
-        if sender.get("is_bot") or relayed or foreign or stale or flooding:
+        if sender.get("is_bot") or relayed or elsewhere or foreign or stale or flooding:
             if command == "link" and argument:
                 async with self.engine.begin() as conn:
                     await telegram_link.burn_code(conn, argument)
-        if sender.get("is_bot") or relayed:
+        if sender.get("is_bot") or relayed or elsewhere:
             return "ignored"
         if flooding:
             return "dropped"
@@ -207,6 +210,15 @@ class AssistantBot:
             return True
         seen.append(now.timestamp())
         return False
+
+    async def _is_us(self, addressee: str) -> bool:
+        """`/cmd@name` is ours only when name is this bot; unknown => not ours (fail closed)."""
+        try:
+            own = await self.tg.bot_username()
+        except TelegramError as e:
+            log.warning("getMe failed: %s", e)
+            return False
+        return own is not None and own.lower() == addressee.lower()
 
     def _help(self) -> str:
         ask = command_name(self.settings)

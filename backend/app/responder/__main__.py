@@ -32,6 +32,7 @@ from app.responder.approvals import (
 from app.responder.engine import tick
 from app.responder.playbooks import PlaybookError, load_playbooks, sync_playbooks
 from app.responder.telegram import TelegramApi, TelegramError
+from app.services.runtime import set_telegram_available
 
 log = logging.getLogger("aegisnexus.responder")
 
@@ -166,6 +167,7 @@ async def amain() -> int:
 
     async with engine.begin() as conn:
         synced = await sync_playbooks(conn, loaded)
+        await set_telegram_available(conn, key is not None, datetime.now(UTC))
     log.info("playbooks synced from %s: %s", settings.playbooks_dir, synced)
     log.info(
         "auto-remediation %s; Telegram approvals %s",
