@@ -76,9 +76,13 @@ Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa 
 | `GET /assistant/sessions/{id}` | egasi yoki admin | Xabarlar (qadamlar va data blok matni `text`, iqtiboslar, belgilar, o'lchovlar, o'z bahoingiz `feedback`) va takliflar. |
 | `DELETE /assistant/sessions/{id}` | faqat egasi (CSRF) | `204`. Suhbatning xabarlari, takliflari va baholari o'chadi (`ON DELETE CASCADE`); boshqa birovniki (admin ham) `404`; egasining savoli yugurib turgan bo'lsa `409`. Yordamchi o'chiq bo'lsa ham ishlaydi. Audit: `assistant.session_deleted` + sessiya id, matnsiz. Bajarilgan amallar (`actions`) va Telegram bog'lanishi (akkaunt darajasida) qoladi. |
 | `GET /assistant-status` | viewer+ | `{name, enabled, state: off\|ready\|paused\|not_ready, model_up, busy}`. `/assistant/*` dan tashqarida: yordamchi o'chiq bo'lsa ham javob beradi (dashboard nomni va holatni shundan oladi). |
-| `POST /assistant/feedback` `{message_id, rating: up\|down, correction?}` | viewer+ (CSRF) | Faqat o'z javobingizga; qayta yuborish yangilaydi. |
+| `POST /assistant/feedback` `{message_id, rating: up\|down, correction? ≤2000}` | viewer+ (CSRF) | Faqat o'z javobingizga; qayta yuborish yangilaydi. `down` + `correction` (3–800 belgi) bilim **qoralamasi** yaratadi (har bir (foydalanuvchi, javob) uchun bitta; qayta yuborish uni yangilaydi). Javobda `knowledge`: `created\|updated\|too_long\|limit\|skipped\|null`. |
 | `POST /assistant/proposals/{id}/accept` | operator+ (CSRF) | Responder'ning o'sha yo'li: mos yonib turgan alert + `_skip_reason` + `_create_action`; L3 → `pending_approval`, tasdiq faqat `/actions/{id}/approve` (ya'ni `decide()`). Javob: `outcome` (`created` / `already_exists` / skip sababi), `action_id`, `action_status`, `risk_level` (amal bo'lsa — amalning o'z darajasi; `already_exists` da responder oldinroq yaratgan **mavjud** amal), `note` (`pending_approval` bo'lsa: tasdiq faqat `decide()` yo'li — Telegram, `/actions/{id}/approve` yoki CLI; taklifni qabul qilish tasdiq emas). |
 | `POST /assistant/proposals/{id}/reject` | operator+ (CSRF) | |
+| `GET /assistant/knowledge?state=` | viewer+ | Tasdiqlangan bilimlar (viewer faqat `approved`; operator+ hamma holat: `draft\|approved\|retired`). Qator: `id, title, body, source (feedback\|postmortem\|manual), status, created_by, created_at, approved_by/at, retired_by/at, indexed`. |
+| `POST /assistant/knowledge` `{title ≤120, body 3–800, from_message_id?}` | operator+ (CSRF) | **Qoralama** yaratadi (`201`). `from_message_id` = o'z postmortem javobingiz (manba `postmortem`), aks holda `manual`. Ko'rib chiqilmagan 20 tadan ortiq qoralama → `429`. |
+| `POST /assistant/knowledge/{id}/approve` · `/retire` | **faqat admin** (CSRF) | `draft→approved`; `draft\|approved→retired`; boshqa o'tish `409`. Tasdiqlashda embedding hisoblanadi: `indexed:false` bo'lsa (embedding xizmati o'chiq) `python -m app.assistant index` yakunlaydi. Tasdiqlangan matn tahrirlanmaydi. |
+| `DELETE /assistant/knowledge/{id}` | muallif yoki admin (CSRF) | Faqat **qoralama** (`204`); boshqasi `404`. |
 
 **SSE hodisalari** (`text/event-stream`): `status` (`{state: queued|started, label}`), `step` (`{n, tool, label, args,
 duplicate, auto?}` — masalan `label: "alertlar o'qilyapti"`; `auto: true` — orkestrator o'zi qo'shgan qadam, pastga
@@ -114,6 +118,15 @@ band bo'lsa `queued` hodisasi, 120 s dan keyin `queue_timeout`). Butun savolga 1
 `assistant.feedback`, `assistant.proposal.created|accepted|rejected|expired`. `assistant.answer` javob matnining
 `answer_sha256` xeshini saqlaydi. Taklif 30 daqiqadan keyin `expired` bo'ladi (har savol va sessiyani o'qishdan oldin
 tekshiriladi); taklif o'zi tayangan bloklarni `citations` da saqlaydi.
+
+**Bilim (ADR 0011 T5):** Sardor modeli o'qitilmaydi; operatorlar yozgan va admin tasdiqlagan matnlar `search_knowledge` tool'i
+orqali o'qiladi (`ASSISTANT_KNOWLEDGE_ENABLED=false` bo'lsa tool yo'q). `aegis_assistant` roli `assistant_knowledge`
+jadvaliga **kirmaydi**, faqat `assistant_knowledge_approved` view'iga (faqat `approved`). Natija `kN` data bloki (600 token
+umumiy byudjetda); bilim bloki ko'ringan savolda `propose_action` rad etiladi; javob oxiriga "operatorlar tasdiqlagan
+bilimga asoslangan" izohi (`knowledge_used`) kodda qo'shiladi. Audit: `assistant.knowledge_created|updated|approved|retired|
+deleted` — faqat id, manba va `text_sha256`. **Qo'pol so'z:** `deploy/rules/profanity.yml` bo'yicha oldindan tekshiruv
+topsa, model ham, tool ham chaqirilmaydi: javob betaraf shablon (`status: refused`, bayroq `abusive`), so'z hech qayerga
+yozilmaydi. Telegram'da "Noto'g'ri" faqat bahoni saqlaydi va veb havolasini yuboradi (tuzatish matni Telegram orqali qabul qilinmaydi).
 
 **CLI**: `python -m app.cli assistant ask "SAVOL" [--as USER] [--session ID] [--json]`, `assistant proposals list
 [--status S]`, `assistant proposals accept|reject ID [--as USER]`, `assistant warmup`, `assistant db-role` (parolni

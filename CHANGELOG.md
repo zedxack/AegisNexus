@@ -18,6 +18,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `/api/v1/telegram-link`, migration 0011, a Telegram card on the assistant page, and
   `docs/assistant/telegram-checklist.md` (not yet run against real Telegram).
 
+### Added (Stage 11c — "O'rganish", ADR 0011 T5)
+- Approved operator knowledge instead of fine-tuning: `assistant_knowledge` + read-only view for the assistant role
+  (migration 0013), admin-only approval, `search_knowledge` tool (`kN` blocks inside the 600-token budget), "Bilimlar"
+  page, "wrong" + correction becomes a draft. A note in the context blocks `propose_action`. Prompt p8 (identical to p7
+  when the feature is off).
+- Deterministic abusive-language pre-check (`deploy/rules/profanity.yml`): no model call, neutral answer, the words
+  appear in no log/audit/answer.
+- Pre-registered learning evaluation `docs/assistant/eval/learning/` + runner `eval-learning`.
+
 ### Added (cont.)
 - Delete your own assistant conversation (web list, with a confirmation; `DELETE /api/v1/assistant/sessions/{id}`, owner
   only). Messages, proposals and ratings go with it; the audit keeps only the action and the session id.
