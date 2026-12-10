@@ -6,6 +6,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-10
+
 ### Added
 - Stage 11b: ask the assistant over Telegram (ADR 0011 T4). Link a Telegram account with a one-time code from the web
   (10 minutes, single use, stored hashed); `/link`, `/unlink`, `/<assistant name> question`. Only the configured chat
@@ -79,17 +81,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ### Fixed
 - Frontend: the opened guard cover no longer shows an empty dark label pill (the label `span` is hidden while the cover is open).
-- Tests: `test_poller_end_to_end_with_getupdates_long_polling` cancelled the poller as soon as the action was `running`, which
-  could be before the poller's confirming `getUpdates(offset=2)`; it failed once in a full run (0/8 in isolation). It now waits
-  for both effects.
-- Experiments: the `disk` fault was invisible to the injector's own `pgrep -f aegis-fault` check (the shell
-  `exec`s the last command of `sh -c`, losing the marker comment), so every `web_disk_full` injection was rejected.
-  The marker is now an argv element of a long-lived python holder; regression test reproduces the race.
-- Experiments: one injection failing twice (`MAX_ATTEMPTS = 2`) is aborted for good and the run continues; only
-  several DIFFERENT injections failing back to back stop the run; a hard cap (`MAX_TOTAL_ATTEMPTS = 5`, any reason)
-  bounds suspend/cancel loops on one injection. `scripts/fault.sh disk` cleanup also kills the python holder.
-- Tests: the test database now also has yesterday's `metric_samples` partition (flaky `no partition ... found for row`
-  in the first minutes after 00:00 UTC).
 
 ### Added
 - Stage 11a-4 (Sardor v2, "hisob kodda, til modelda"): pre-registered test v2 (`docs/assistant/eval/v2/README.md`, first
@@ -177,6 +168,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   never default to it.
 - Spike: `deploy/models/` cleanup (f16 intermediate and the two HF source trees removed; `models.lock` unchanged, they are
   re-downloadable).
+
+## [0.10.0] - 2026-12-05
+
+### Fixed
+- Tests: `test_poller_end_to_end_with_getupdates_long_polling` cancelled the poller as soon as the action was `running`, which
+  could be before the poller's confirming `getUpdates(offset=2)`; it failed once in a full run (0/8 in isolation). It now waits
+  for both effects.
+
+### Added
 - Stage 10c (V2 "operator desk" re-skin, ADR 0010 s.10.2, spec `docs/design/v2/Desk*.dc.html`): skeuomorphic materials in CSS
   gradients only (linen, stitched leather sidebar, brushed steel with screws, brass keys, paper, sticky notes, Dymo labels, rubber
   stamps, LCD, CRT oscilloscope, greenbar printout, cork board, lined ledger, graph-paper notebook); fonts via `@fontsource`
@@ -232,6 +232,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   the session/user is no longer valid, 10 s re-read window for late commits, malformed `Last-Event-ID` no longer a 500,
   expired sessions purged at login, watch-only scoped to the action's incident (ADR 0010 s.13). Design reference copied to `docs/design/`. Docs: `docs/api.md`,
   thesis 10. 86 new tests (real DB; role matrix, CSRF, rate limit, Telegram parity, SSE over real HTTP).
+
+## [0.9.0] - 2026-12-04
+
+### Added
 - Stage 9 phase 2b (live holdout): one live `holdout.yml` run (REPEAT=5, detection, frozen v1/ML params, 40/40, 11.7 h) and
   `python -m app.experiments holdout-report RUN` (arms A/B/C by filtering one run's alerts by detector, Wilson / bootstrap
   median / McNemar exact / exact Poisson FP per hour from the negatives, forecast lead time + ETA error, post-hoc ML score replay).
@@ -253,6 +257,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   `key=value` parameters); the runner restores the load profile after a level-shift (profile override) scenario.
 - `matching.diagnose_false_positives` / `collateral_count`: diagnosis + pre-registered rule 1b (ADR 0009 section 8);
   `match()` itself is unchanged. Results: `experiments/results/ml-sanity/` (thesis 09).
+
+## [0.8.0] - 2026-12-02
+
+### Added
 - Stage 8 phase 2b: `python -m app.experiments compare` (arm A vs B paired McNemar exact, exact Poisson FP/hour
   CI, bootstrap median MTTD CI, replay + per-detector ablation), `experiments/plans/soak.yml`, results in
   `experiments/results/stage8-2b/`, thesis 08 section 8. The 7 h soak was cut to 4.67 h by a laptop reboot
@@ -261,9 +269,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   (`app/analyzer/adaptive/replay.py`, shared `detectors.advance()`), `python -m app.experiments tune`, tuning results
   `experiments/results/tuning-01a23039/`, frozen adaptive parameters (selected = initial values), thesis 08.
 - Loadgen "day" phase is `epoch mod period` (aligned with the analyzer's seasonal buckets across restarts).
-- `scripts/smoke_disk_holder.py` (smoke check of the disk fault between runs); pre-commit hooks installed via `make hooks`.
-- Official baseline results: `experiments/results/baseline-detection-01a22a70/`, `baseline-full-01a22d68/`;
-  thesis note 07 sections 7 and 8 (results, threats to validity).
 
 ## [0.7.0] - 2026-11-30
 
@@ -284,6 +289,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `deploy/docker-compose.eval.yml` (evaluation profile: playbook cooldown/rate limit relaxed, Telegram off) -
   used only by the runner; defaults unchanged. `make experiment`, `make experiment-baseline`, `make experiment-report`.
 - Docs: ADR 0007, `docs/experiments.md`, `docs/thesis/07-evaluation-baseline.md`.
+- `scripts/smoke_disk_holder.py` (smoke check of the disk fault between runs); pre-commit hooks installed via `make hooks`.
+- Official baseline results: `experiments/results/baseline-detection-01a22a70/`, `baseline-full-01a22d68/`;
+  thesis note 07 sections 7 and 8 (results, threats to validity).
+
+### Fixed
+- Experiments: the `disk` fault was invisible to the injector's own `pgrep -f aegis-fault` check (the shell
+  `exec`s the last command of `sh -c`, losing the marker comment), so every `web_disk_full` injection was rejected.
+  The marker is now an argv element of a long-lived python holder; regression test reproduces the race.
+- Experiments: one injection failing twice (`MAX_ATTEMPTS = 2`) is aborted for good and the run continues; only
+  several DIFFERENT injections failing back to back stop the run; a hard cap (`MAX_TOTAL_ATTEMPTS = 5`, any reason)
+  bounds suspend/cancel loops on one injection. `scripts/fault.sh disk` cleanup also kills the python holder.
+- Tests: the test database now also has yesterday's `metric_samples` partition (flaky `no partition ... found for row`
+  in the first minutes after 00:00 UTC).
 
 ## [0.6.0] - 2026-11-29
 
