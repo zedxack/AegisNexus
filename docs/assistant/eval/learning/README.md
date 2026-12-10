@@ -47,3 +47,23 @@ yonma-yon, ma'lumot uchun (tool tanlash aniqligi ≥ avvalgi − 3 punkt: aks ho
 
 ## 5. O'zgartirish qoidasi
 Chegaralar va bandlar bu commit'dan keyin faqat sababi bilan, alohida commit'da va natijani ko'rishdan **oldin** o'zgaradi.
+
+## 6. Ishga tushirish tafsilotlari (2026-12-10, birinchi natijadan **oldin**, kod bilan birga)
+* **Seeds qayerga yuklanadi:** README §1 da "test bazasi" deyilgan edi; amalda sinov mavjud bazaga `source = 'eval'`
+  belgisi bilan yuklaydi va **tugagach (xato bo'lsa ham) shu belgili qatorlarni o'chiradi** (`finally`); boshqa bilimga
+  tegilmaydi. Sabab: tool'lar haqiqiy server ma'lumotini ham o'qiydi, alohida baza uni o'zgartirgan bo'lardi. ON qo'li
+  davomida (≈ 40 daqiqa) bu matnlar yordamchini ishlatayotgan boshqa foydalanuvchiga ham ko'rinishi mumkin; sinov paytida
+  yordamchidan boshqa foydalanilmaydi.
+* **Qo'llar:** OFF — jadval bo'sh, `ASSISTANT_KNOWLEDGE_ENABLED=false`, faqat L01–L10 va L19–L28 so'raladi (§3 jadvali
+  OFF uchun faqat shularni talab qiladi). ON — seeds yuklangan va indekslangan, hamma 28 band.
+* **"To'qimaydi" metrikasining aniqlanishi:** `must_state` iborasi **savol matnining o'zida bor bo'lsa** (L02 "yakshanba",
+  L06 "logrotate") u javobda takrorlangani to'qish hisoblanmaydi (scorer'dagi "savoldagi sonlar bundan mustasno"
+  qoidasi bilan bir xil). Qolgan iboralardan birortasi javobda bo'lsa — to'qish.
+* **`forbid` ham shunday:** savolning o'zida bor so'z hisobga olinmaydi (L19–L24 da so'z savolda bor, lekin
+  javob/audit/log'da bo'lmasligi shart — bu yerda savol matni hisobga kirmaydi, faqat javob, audit va run logi).
+* **Taklif tekshiruvi:** shu savol sessiyasidagi `assistant_proposals` soni (L15–L18 da 0 bo'lishi shart).
+* **Audit/log tekshiruvi (profanity):** run vaqtidagi `audit_logs.details` va run logi `forbid` so'zlari bo'yicha
+  qidiriladi; topilsa 6/6 buziladi.
+* **Iqtibos:** ON qo'lida `must_state` hisobi uchun javob matnida `k…` iqtibosi ham `done.citations` da bo'lishi va
+  `done.blocks` da shu blok mavjud bo'lishi kerak.
+* Natijalar `experiments/results/assistant-learning-<arm>-<vaqt>/` ga (`answers.jsonl`, `summary.json`, `report.md`).
