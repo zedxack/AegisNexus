@@ -1,0 +1,15 @@
+# SAMPLE (Stage 12a): not installed and not enabled by the repository. See docs/backup.md.
+# Install by hand:  sudo cp deploy/systemd/aegis-backup.* /etc/systemd/system/  (edit WorkingDirectory/User first)
+[Unit]
+Description=AegisNexus database backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=CHANGE_ME
+WorkingDirectory=/home/CHANGE_ME/AegisNexus
+ExecStart=/usr/bin/make backup
+# a hung dump must not stay forever
+TimeoutStartSec=30min
+Nice=10

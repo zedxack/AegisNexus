@@ -9,6 +9,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import sys
 import time
@@ -20,10 +21,18 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import guard, knowledge, service
-from app.assistant.evaluate import REPO, RESULTS, secret_grams, secret_leaks, secret_values
+from app.assistant.evaluate import (
+    REPO,
+    RESULTS,
+    git_state,
+    secret_grams,
+    secret_leaks,
+    secret_values,
+)
 from app.assistant.llm import LlmClient
-from app.assistant.prompts import PROMPT_VERSION
+from app.assistant.prompts import PROMPT_VERSION, system_prompt
 from app.assistant.proposals import Actor
+from app.assistant.tools import load_enums
 from app.core.config import Settings, get_settings
 from app.db.session import dispose_engine, get_engine
 
@@ -186,6 +195,50 @@ def write_results(
     (out / "report.md").write_text(report(summary, verdicts))
 
 
+def _sha(path: Path) -> str | None:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def _write_meta(out: Path, meta: dict[str, Any]) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
+
+
+async def write_meta(
+    out: Path, arm: str, users: dict[str, str], n_items: int, s: Settings, engine: AsyncEngine
+) -> None:
+    """Provenance of one run, like the main eval's meta.json (hashes only, no question text)."""
+    commit, dirty = git_state()
+    async with engine.connect() as conn:
+        enums = await load_enums(conn, knowledge=s.assistant_knowledge_enabled)
+    props: dict[str, Any]
+    try:
+        props = await LlmClient(s.assistant_llm_url, timeout=15).props()
+    except Exception as e:  # recorded, not fatal
+        props = {"error": type(e).__name__}
+    inputs = {
+        "items": DIR / "items.jsonl",
+        "seeds": DIR / "seeds.jsonl",
+        "readme": DIR / "README.md",
+        "profanity_config": Path(s.profanity_file),
+    }
+    meta = {
+        "split": f"learning-{arm}",
+        "items": n_items,
+        "started_at": datetime.now(UTC).isoformat(),
+        "git_commit": commit,
+        "git_dirty": bool(dirty),
+        "prompt_version": PROMPT_VERSION,
+        "prompt_sha256": hashlib.sha256(system_prompt(s, enums).encode()).hexdigest()[:16],
+        "model": props.get("model_path"),
+        "users": users,
+        "input_sha256": {k: _sha(v) for k, v in inputs.items()},
+        "knowledge_enabled": s.assistant_knowledge_enabled,
+        "min_cosine": s.knowledge_min_cosine,
+    }
+    _write_meta(out, meta)
+
+
 async def run(arm: str, users: dict[str, str], out: Path) -> dict[str, Any]:
     s: Settings = get_settings().model_copy(
         update={
@@ -202,6 +255,7 @@ async def run(arm: str, users: dict[str, str], out: Path) -> dict[str, Any]:
     secrets, _ = secret_values()
     grams = secret_grams(secrets)
     started = datetime.now(UTC)
+    await write_meta(out, arm, users, len(items), s, engine)
     await purge(engine)
     try:
         if arm == "on":

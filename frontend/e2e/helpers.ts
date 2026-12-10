@@ -20,6 +20,15 @@ export async function login(page: Page, username: string): Promise<void> {
   await page.getByRole("button", { name: "Kirish" }).click();
   // <main> exists on every viewport
   await expect(page.locator("main#main")).toBeVisible();
+  // Stage 12a: the app is served over HTTPS and the session cookie is Secure + HttpOnly + SameSite=Strict
+  if (page.url().startsWith("https://")) {
+    const session = (await page.context().cookies()).filter((c) => c.httpOnly);
+    expect(session.length).toBeGreaterThan(0);
+    for (const c of session) {
+      expect(c.secure).toBe(true);
+      expect(c.sameSite).toBe("Strict");
+    }
+  }
 }
 
 export async function logout(page: Page): Promise<void> {

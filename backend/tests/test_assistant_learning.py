@@ -3,6 +3,7 @@ consistent, the loader only ever touches `source = 'eval'` rows, and the per-ite
 record the way README s.3/s.6 says."""
 
 import json
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -133,3 +134,20 @@ async def test_loader_loads_the_seeds_and_purge_touches_only_eval_rows(
     async with engine.connect() as conn:
         left = (await conn.execute(text("SELECT title FROM assistant_knowledge"))).scalars().all()
     assert "haqiqiy" in left and json.dumps(left).count("eval") == 0
+
+
+async def test_a_run_writes_meta_json_with_provenance_and_no_question_text(
+    engine: AsyncEngine, tmp_path: Path
+) -> None:
+    from app.core.config import get_settings
+
+    s = get_settings().model_copy(update={"assistant_knowledge_enabled": True})
+    users = {"viewer": "u1", "operator": "u2", "admin": "u3"}
+    await learning.write_meta(tmp_path / "r", "on", users, 28, s, engine)
+    meta = json.loads((tmp_path / "r" / "meta.json").read_text())
+    assert meta["split"] == "learning-on" and meta["items"] == 28
+    assert len(meta["git_commit"]) == 40 and isinstance(meta["git_dirty"], bool)
+    assert meta["prompt_version"] == "p8" and len(meta["prompt_sha256"]) == 16
+    assert all(len(v) == 64 for v in meta["input_sha256"].values())
+    raw = json.dumps(meta)
+    assert all(it["question"] not in raw for it in learning.load("items.jsonl"))

@@ -1,9 +1,11 @@
 # Dashboard API (`/api/v1`, Stage 10a)
 
 Qaror va asoslar: `docs/decisions/0010-auth-and-dashboard-api.md`. Vizual spetsifikatsiya: `docs/design/`.
-API faqat `127.0.0.1:${BACKEND_PORT:-8000}` da (yangi port ochilmaydi). Tashqaridan — SSH tunnel yoki TLS-proksi
-(proksi ortida `SESSION_COOKIE_SECURE=true`). Audit yozuvlaridagi IP — TCP peer; Docker port-publish'da bu
-bridge shlyuzi (`172.18.0.1`), `X-Forwarded-For` ishonchsiz bo'lgani uchun o'qilmaydi.
+Brauzer va agentlar uchun kirish — **HTTPS proksi** (`https://localhost:8443`, Caddy; sertifikat: `make certs`; docs/security.md). Backend'ning
+o'zi `127.0.0.1:${BACKEND_PORT:-8000}` da qoladi (CLI, healthcheck, tashxis) va hech qachon tashqariga ochilmaydi. Cookie `Secure`
+(`SESSION_COOKIE_SECURE=true` — compose standarti). Audit yozuvlaridagi IP — TCP peer; `X-Forwarded-For` o'qilmaydi
+(`127.0.0.1:8000` har bir lokal foydalanuvchiga ochiq, ishonilsa soxtalashtiriladi). Docker port-publish tufayli bu mashinada mijoz
+bridge shlyuzi (`172.18.0.1`) bo'lib ko'rinadi — o'lchangan, 12a dan oldingi xatti-harakat bilan bir xil.
 
 ## Foydalanuvchilar (CLI)
 ```

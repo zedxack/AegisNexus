@@ -10,6 +10,9 @@ x-node: &node
   # 32 MB scratch mount: the target of `scripts/fault.sh <node> disk` (agent reports it as /data).
   tmpfs:
     - /data:size=32m
+  # The local CA certificate (public part only): the agent verifies the proxy against it.
+  volumes:
+    - ../deploy/certs/ca.pem:/etc/aegis-agent/ca.pem:ro
 
 services:
   web-01:

@@ -6,6 +6,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+### Added
+- Stage 12a (hardening, `docs/security.md`): HTTPS reverse proxy (Caddy pinned by digest) with a local CA (`make certs`,
+  `scripts/gen-certs.sh`); HTTP redirects to HTTPS; CSP/HSTS (HTTPS only)/X-Frame-Options/Referrer-Policy/Permissions-Policy on
+  every response; the session cookie is `Secure` by default in compose. Testbed agents report over HTTPS and verify the
+  certificate against the CA (verification is never off); e2e runs over HTTPS and asserts the cookie flags.
+- `make backup` (`pg_dump -Fc` + roles, dated, mode 600, retention `BACKUP_KEEP_DAYS`), `make restore-test` (restores into a throwaway
+  database, compares with the live one, prints the RTO), systemd timer sample (not enabled), `docs/backup.md`.
+- Healthchecks for the analyzer and the responder (`python -m app.lockprobe`: the singleton advisory lock must be held).
+- The learning evaluation runner writes `meta.json` (commit, dirty flag, prompt version/sha, model, input hashes);
+  `experiments/results/assistant-learning-11c-provenance.md` records what is known about the two 11c runs.
+- `experiments/plans/hardening-smoke.yml`: one fault identical to `web_cpu_100` of the baseline (regression smoke).
+
+### Changed
+- Containers of our own image (backend, analyzer, responder, migrate) and the assistant model servers run as a non-root user,
+  with a read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, and memory/CPU/pids limits; the database starts as
+  uid 999 under the same restrictions. Exceptions (testbed nodes) and their reasons: `docs/security.md`.
+- Backend image applies the distribution's security updates at build time (trivy: fixable HIGH 9 -> 0).
+- `.env` is mode 600. Default `DASHBOARD_URL` is `https://localhost:8443`.
+
 ## [0.11.0] - 2026-12-10
 
 ### Added

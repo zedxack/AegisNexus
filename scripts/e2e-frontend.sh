@@ -140,7 +140,16 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 [[ -n $PW_VERSION ]] || { echo "frontend/node_modules missing: run 'make frontend-install'" >&2; exit 1; }
-grep -q '<div id="root">' <<<"$(curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/ 2>/dev/null)" || { echo "backend does not serve the dashboard: run 'make up'" >&2; exit 1; }
+# Stage 12a: the dashboard is reached over HTTPS through the proxy. The certificate chain is verified HERE
+# (curl --cacert against the local CA); only then is the browser told to accept the same certificate.
+E2E_BASE_URL=${E2E_BASE_URL:-https://localhost:8443}
+CA=deploy/certs/ca.pem
+[[ -f $CA ]] || { echo "no $CA: run 'make certs' and 'make up'" >&2; exit 1; }
+grep -q '<div id="root">' <<<"$(curl -fsS --cacert "$CA" --retry 10 --retry-all-errors --retry-delay 1 "$E2E_BASE_URL/" 2>/dev/null)" || { echo "the dashboard is not served over verified HTTPS at $E2E_BASE_URL: run 'make certs && make up'" >&2; exit 1; }
+hsts=$(curl -sSI --cacert "$CA" "$E2E_BASE_URL/" | grep -ci '^strict-transport-security:' || true)
+[[ $hsts == 1 ]] || { echo "HSTS header missing on HTTPS" >&2; exit 1; }
+plain=$(curl -sSI "http://localhost:${PROXY_HTTP_PORT:-8080}/" | tr -d '\r' | awk 'tolower($1)=="location:" {print $2}')
+[[ $plain == https://* ]] || { echo "plain HTTP is not redirected to HTTPS (got '$plain')" >&2; exit 1; }
 [[ $(docker inspect -f '{{.State.Running}}' aegisnexus-testbed-web-01-1 2>/dev/null) == true ]] || { echo "testbed not running: make testbed-up" >&2; exit 1; }
 
 if [[ $ASSISTANT == 1 ]]; then
@@ -168,7 +177,7 @@ run_pw() { # $1 = Playwright project
   fi
   local rc=0
   docker run --rm --network host --ipc host -u "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 \
-    -e E2E_OPERATOR -e E2E_VIEWER -e E2E_ADMIN -e E2E_PASSWORD -e E2E_ASSISTANT="$ASSISTANT" "${shots[@]}" \
+    -e E2E_OPERATOR -e E2E_VIEWER -e E2E_ADMIN -e E2E_PASSWORD -e E2E_ASSISTANT="$ASSISTANT" -e E2E_BASE_URL="$E2E_BASE_URL" -e E2E_IGNORE_TLS=1 "${shots[@]}" \
     -v "$PWD/frontend:/work" -w /work "$PW_IMAGE" npx playwright test --project="$1" || rc=$?
   if ((rc != 0)); then
     # Playwright wipes frontend/test-results/ on its next start: keep this failure's evidence

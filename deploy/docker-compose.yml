@@ -1,9 +1,30 @@
 name: aegisnexus
 
+# Stage 12a hardening, shared by every container of our own image: read-only root filesystem (only
+# /tmp is writable, in memory), no capabilities, no privilege gain, a process limit. The user is
+# set by the image (uid 10001). Exceptions and their reasons: docs/security.md.
+x-hardened: &hardened
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+
 services:
   db:
     image: postgres:18
     restart: unless-stopped
+    # Starts as the postgres user (uid 999 owns PGDATA) instead of root-then-gosu; the root
+    # filesystem is read-only, the socket directory and /tmp are in memory.
+    user: "999:999"
+    read_only: true
+    tmpfs: [/tmp, "/var/run/postgresql:uid=999,gid=999,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
@@ -23,6 +44,10 @@ services:
   migrate:
     build: { context: .., dockerfile: backend/Dockerfile }
     image: aegisnexus-backend
+    <<: *hardened
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1
     command: ["alembic", "upgrade", "head"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -38,6 +63,10 @@ services:
 
   backend:
     image: aegisnexus-backend
+    <<: *hardened
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -54,7 +83,11 @@ services:
       EXPERIMENTS_RESULTS_DIR: /var/lib/aegis/experiments
       AUTOREMEDIATION_ENABLED: ${AUTOREMEDIATION_ENABLED:-true}
       # true when the dashboard is served over HTTPS (reverse proxy); false on plain localhost.
-      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # Stage 12a: the dashboard is served through the HTTPS proxy, so the cookie is Secure by default
+      # (browsers still accept it on http://localhost for direct access).
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      # X-Forwarded-* is NOT trusted (uvicorn default: only 127.0.0.1): the published port 8000 is
+      # reachable by every local user, so a trusting setting would let them forge the audit/limit IP.
       # Assistant (ADR 0011): off by default; the model containers run only with
       # `make assistant-up` (profile "assistant"). Tools use the read-only aegis_assistant role.
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
@@ -81,11 +114,56 @@ services:
       retries: 5
       start_period: 10s
 
+  # TLS reverse proxy (Stage 12a, Caddy pinned by digest): the one way in for browsers and agents.
+  # Certificates: `make certs` (a local CA, scripts/gen-certs.sh). Listens on localhost by default;
+  # for the LAN set PROXY_BIND=0.0.0.0 in .env (and regenerate the certificate with CERT_HOSTS).
+  # Runs as the operator's uid so that the private key can stay mode 600 (Makefile exports PROXY_UID).
+  proxy:
+    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    <<: *hardened
+    user: "${PROXY_UID:-1000}:${PROXY_GID:-1000}"
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    restart: unless-stopped
+    environment:
+      XDG_DATA_HOME: /tmp
+      XDG_CONFIG_HOME: /tmp
+      PROXY_PUBLIC_HOST: ${PROXY_PUBLIC_HOST:-localhost}
+      PROXY_PUBLIC_PORT: ${PROXY_HTTPS_PORT:-8443}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs/server.pem:/certs/server.pem:ro
+      - ./certs/server.key:/certs/server.key:ro
+    ports:
+      - "${PROXY_BIND:-127.0.0.1}:${PROXY_HTTPS_PORT:-8443}:8443"
+      - "${PROXY_BIND:-127.0.0.1}:${PROXY_HTTP_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   # Same image as the backend, different command. One instance only (advisory lock).
   analyzer:
     image: aegisnexus-backend
+    <<: *hardened
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 1
     command: ["python", "-m", "app.analyzer"]
     restart: unless-stopped
+    # healthy while the singleton advisory lock is held (app/lockprobe.py)
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.lockprobe", "analyzer"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -115,8 +193,18 @@ services:
   # Reads deploy/playbooks (validated at start; invalid file => the container exits with 2).
   responder:
     image: aegisnexus-backend
+    <<: *hardened
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1
     command: ["python", "-m", "app.responder"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.lockprobe", "responder"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -139,7 +227,7 @@ services:
       # Signs the feedback buttons only; empty => answers have no buttons.
       ASSISTANT_TELEGRAM_KEY: ${ASSISTANT_TELEGRAM_KEY:-}
       PROFANITY_FILE: /etc/aegis/rules/profanity.yml
-      DASHBOARD_URL: ${DASHBOARD_URL-http://localhost:8000}
+      DASHBOARD_URL: ${DASHBOARD_URL-https://localhost:8443}
     volumes:
       - ./playbooks:/etc/aegis/playbooks:ro
       - ./rules:/etc/aegis/rules:ro
@@ -159,10 +247,9 @@ services:
               "-c", "4096", "-t", "4", "--parallel", "1", "--load-mode", "none", "--jinja", "--no-webui",
               "--cache-ram", "1024"]
     restart: unless-stopped
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    <<: *hardened
+    user: "10001:10001"
+    environment: { HOME: /tmp }
     mem_limit: 6g
     memswap_limit: 6g
     cpus: 4
@@ -184,10 +271,9 @@ services:
               "--port", "8080", "--embedding", "--pooling", "mean", "-c", "512", "-b", "512",
               "-ub", "512", "-t", "2", "--load-mode", "none", "--no-webui"]
     restart: unless-stopped
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    <<: *hardened
+    user: "10001:10001"
+    environment: { HOME: /tmp }
     mem_limit: 1536m
     memswap_limit: 1536m
     cpus: 2

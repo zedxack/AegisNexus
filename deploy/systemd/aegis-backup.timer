@@ -1,0 +1,13 @@
+# SAMPLE (Stage 12a): not installed and not enabled by the repository. See docs/backup.md.
+# Enable by hand:  sudo systemctl enable --now aegis-backup.timer
+[Unit]
+Description=Daily AegisNexus database backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10min
+# a missed run (machine off at 03:30) is made up at the next boot
+Persistent=true
+
+[Install]
+WantedBy=timers.target

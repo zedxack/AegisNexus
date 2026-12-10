@@ -1,6 +1,9 @@
 COMPOSE = docker compose --env-file .env -f deploy/docker-compose.yml
 UV = uv run --directory backend
 UV_AGENT = uv run --directory agent
+# the proxy container runs as the operator's uid (private key stays mode 600), see deploy/docker-compose.yml
+export PROXY_UID := $(shell id -u)
+export PROXY_GID := $(shell id -g)
 TESTBED = docker compose -p aegisnexus-testbed --env-file testbed/.env -f deploy/docker-compose.testbed.yml
 
 # Frontend (Stage 10b): Node runs in a container (the host has no Node; the runtime image has none).
@@ -9,9 +12,9 @@ NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cac
 
 .PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval
 .PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e e2e-assistant
-.PHONY: assistant-up assistant-down assistant-logs test-assistant
+.PHONY: assistant-up assistant-down assistant-logs test-assistant backup restore-test certs
 
-up: deploy/.env
+up: deploy/.env deploy/certs/server.pem
 	$(COMPOSE) up -d --build
 
 down:
@@ -176,3 +179,16 @@ test-assistant:
 	ASSISTANT_LLM_URL=http://$$($(ASSISTANT_IP) aegisnexus-assistant-llm-1):8080 \
 	ASSISTANT_EMBED_URL=http://$$($(ASSISTANT_IP) aegisnexus-assistant-embed-1):8080 \
 	$(UV) pytest -v -m assistant_model -rs
+
+# Stage 12a: database backup (docs/backup.md). Files in BACKUP_DIR (default backups/), mode 600.
+backup:
+	scripts/backup.sh
+
+# Restores the newest dump into a throwaway database, compares it with the live one, prints the RTO.
+restore-test:
+	scripts/restore-test.sh
+
+# Stage 12a: local CA + server certificate for the HTTPS proxy (docs/security.md). `make certs RENEW=1`
+# issues a new server certificate; extra names: CERT_HOSTS="aegis.lan,192.168.1.20".
+certs deploy/certs/server.pem:
+	scripts/gen-certs.sh $(if $(RENEW),--renew,)
