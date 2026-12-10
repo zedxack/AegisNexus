@@ -3,8 +3,8 @@
 Qaror va asoslar: `docs/decisions/0010-auth-and-dashboard-api.md`. Vizual spetsifikatsiya: `docs/design/`.
 Brauzer va agentlar uchun kirish — **HTTPS proksi** (`https://localhost:8443`, Caddy; sertifikat: `make certs`; docs/security.md). Backend'ning
 o'zi `127.0.0.1:${BACKEND_PORT:-8000}` da qoladi (CLI, healthcheck, tashxis) va hech qachon tashqariga ochilmaydi. Cookie `Secure`
-(`SESSION_COOKIE_SECURE=true` — compose standarti). Audit yozuvlaridagi IP — proksi yuborgan `X-Forwarded-For`
-(faqat `FORWARDED_ALLOW_IPS`, ya'ni Docker tarmoqlaridan kelganda ishoniladi); Docker port-publish tufayli bu mashinada mijoz
+(`SESSION_COOKIE_SECURE=true` — compose standarti). Audit yozuvlaridagi IP — TCP peer; `X-Forwarded-For` o'qilmaydi
+(`127.0.0.1:8000` har bir lokal foydalanuvchiga ochiq, ishonilsa soxtalashtiriladi). Docker port-publish tufayli bu mashinada mijoz
 bridge shlyuzi (`172.18.0.1`) bo'lib ko'rinadi — o'lchangan, 12a dan oldingi xatti-harakat bilan bir xil.
 
 ## Foydalanuvchilar (CLI)

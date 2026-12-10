@@ -30,11 +30,11 @@ Tadqiqot qaroriga tegmagan narsalar: Python 3.12, `postgres:18` rasmi, llama.cpp
 |---|---|
 | Dump hajmi (`-Fc`) | 16.35 MB (hardening'dan oldin), 16.49 MB (keyin) |
 | Dump vaqti | 5 s (oldin), 11 s (keyin; model konteynerlari ishga tushayotgan, load average 8) |
-| Tiklash vaqti (RTO) | **10.2 s** (oldin, yuk past) → **21.1–23.5 s** (keyin, 3 o'lchov; load average 8) |
+| Tiklash vaqti (RTO) | **10.2 s** (oldin, yuk past) → **21.1–23.5 s** (keyin, 3 o'lchov; load average 8) → **14.2 s** (keyin, yuk past, 4-o'lchov) |
 | Tekshiruv | jadval 24 = 24, alembic `0013` = `0013`, oxirgi metrika vaqti dump'dan 38 s ga orqada (agent 15 s oralig'i), tiklangan qatorlar ≤ jonli |
 | Fayl rejimi | `backups/` 700, fayllar 600 |
-RTO ning ikki baravar o'sishi sababi **ajratilmagan**: keyingi o'lchovlar model konteynerlari ishga tushayotgan paytga (load average 8) to'g'ri
-keldi, db esa endi 2 CPU / 2 GiB bilan cheklangan. Ikkalasi ham mumkin; faqat aniq sababni isbotlamaymiz.
+RTO yuk past paytda 10.2 → 14.2 s (+39%), yuk yuqori paytda 21–24 s: farqning bir qismi yuk bilan, qolgani db'ning 2 CPU / 2 GiB chegarasi
+va read-only rootfs bilan bog'liq bo'lishi mumkin; sabablar alohida o'lchanmadi (har holatda n = 1–3).
 
 ### 3.2 Rasm zaifliklari (trivy, HIGH+CRITICAL)
 | Rasm | HIGH | CRITICAL | Tuzatilishi mumkin | Izoh |
@@ -73,6 +73,9 @@ Taqqoslash: `baseline-full-01a22d68` (Stage 7, n = 5).
 * Recall 4/4, alertlar muvofiq, FP 0.
 
 ## 4. Muammolar va cheklovlar (halol)
+* `hardening-smoke` natijalari git `(dirty)` holatida olindi (hujjat/skript o'zgarishlari commit qilinmagan edi; backend/agent kodi o'zgarmagan, commit `133408b`).
+* `docs/security.md` dagi "o'lchangan" qiymatlar (`ss`, `docker inspect`, `.env` rejimi) repodan tekshirilmaydi: ular shu mashinaning o'lchovi, qayta tekshirish buyruqlari §6 da.
+* Reviewer: X-Forwarded-For ishonchi (G17) olib tashlandi; `backup.sh`/`restore-test.sh` `.env` ni source qilmaydi, `restored > live` endi xato emas (eslatma), `bc` kerak emas.
 * E2E ni birinchi ishga tushirishda 4/5 test o'tdi; 5-chisi yordamchi `.env` da yoqilgani uchun yiqildi (spec "o'chiq" holatni kutadi, HTTPS bilan
   bog'liq emas); ikkinchi urinishda `kill_mem_hog` soatiga 2 marta chegarasiga tushdi (muhit, HTTPS emas). Natija §3.4.
 * G10 (**DB superuser bilan ulanish**) — ochiq, eng muhim qolgan bo'shliq; alohida bosqichni talab qiladi.

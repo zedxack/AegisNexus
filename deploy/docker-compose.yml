@@ -86,8 +86,8 @@ services:
       # Stage 12a: the dashboard is served through the HTTPS proxy, so the cookie is Secure by default
       # (browsers still accept it on http://localhost for direct access).
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
-      # uvicorn honours X-Forwarded-* only from these peers: the proxy is on the compose network.
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
+      # X-Forwarded-* is NOT trusted (uvicorn default: only 127.0.0.1): the published port 8000 is
+      # reachable by every local user, so a trusting setting would let them forge the audit/limit IP.
       # Assistant (ADR 0011): off by default; the model containers run only with
       # `make assistant-up` (profile "assistant"). Tools use the read-only aegis_assistant role.
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}

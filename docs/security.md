@@ -66,7 +66,8 @@ agent   ──https──▶ proxy (proxy:8443, CA bilan tekshiriladi) ─┘
   Secure cookie'ni qabul qiladi, shuning uchun to'g'ridan-to'g'ri `127.0.0.1:8000` ham ishlaydi.
 * Agent: `tls_ca_path` bilan tekshiradi; **tekshiruv o'chirilmagan**. Sinov: web-01 ichidan tizim ishonch ombori bilan → `CERTIFICATE_VERIFY_FAILED`,
   mahalliy CA bilan → `HTTP 200`.
-* `X-Forwarded-*` faqat `172.16.0.0/12` (Docker tarmoqlari) dan ishoniladi (`FORWARDED_ALLOW_IPS`).
+* `X-Forwarded-*` **ishonilmaydi** (uvicorn standarti): `127.0.0.1:8000` har bir lokal foydalanuvchiga ochiq, ishonchli bo'lsa audit/limit IP'sini soxtalashtirish mumkin edi
+  (reviewer topilmasi). Audit IP — TCP peer (proksi orqali: Docker NAT sabab bridge shlyuzi, o'lchangan `172.18.0.1`).
 
 ## 4. Tahdidlar bo'yicha holat
 | Tahdid | Nazorat | Holat |
@@ -98,7 +99,8 @@ agent   ──https──▶ proxy (proxy:8443, CA bilan tekshiriladi) ─┘
 | G14 | e2e da brauzer `ignoreHTTPSErrors` bilan ishlaydi (Playwright rasmida CA import vositasi yo'q) | past | qabul qilingan: skript avval `curl --cacert` bilan zanjirni va HSTS/redirect ni tekshiradi |
 | G15 | CA kaliti va zaxiralar shu mashinaning o'zida; server sertifikati qo'lda yangilanadi (397 kun) | o'rta | qabul qilingan; docs/backup.md, `make certs RENEW=1` |
 | G16 | `docker` guruhidagi foydalanuvchi = host root | — | doiradan tashqari |
-| G17 | `FORWARDED_ALLOW_IPS=172.16.0.0/12`: ichki tarmoqdagi buzilgan konteyner audit IP'sini soxtalashtirishi mumkin | past | qabul qilingan |
+| G17 | to'g'ridan-to'g'ri `127.0.0.1:8000` (oddiy HTTP) CLI/healthcheck uchun ochiq qoladi: lokal foydalanuvchi proksini chetlab o'tishi mumkin (HSTS/CSP'siz, lekin backend'ning o'z sarlavhalari va autentifikatsiyasi bilan) | past | qabul qilingan; XFF ishonchi o'chirilgan |
+| G18 | backend rasmi `apt upgrade` bilan quriladi, asos rasm digest bilan qadalmagan: qurilish takrorlanmaydi, G9 raqamlari bitta sanaga tegishli | past | qabul qilingan |
 
 ## 6. Qayta tekshirish buyruqlari
 ```

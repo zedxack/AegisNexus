@@ -6,10 +6,11 @@
 # shellcheck disable=SC2016,SC1091,SC2012
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; [ -f .env ] && . ./.env; set +a
-DIR="${BACKUP_DIR:-backups}"
-KEEP="${BACKUP_KEEP_DAYS:-14}"
-case "$KEEP" in ''|*[!0-9]*) echo "BACKUP_KEEP_DAYS must be a whole number" >&2; exit 2;; esac
+# .env is compose dotenv syntax, not shell: read only the two keys we need, never `source` it.
+envval() { [ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- | sed -e 's/^["\x27]//' -e 's/["\x27]$//' || true; }
+DIR="${BACKUP_DIR:-$(envval BACKUP_DIR)}"; DIR="${DIR:-backups}"
+KEEP="${BACKUP_KEEP_DAYS:-$(envval BACKUP_KEEP_DAYS)}"; KEEP="${KEEP:-14}"
+case "$KEEP" in ''|*[!0-9]*|0) echo "BACKUP_KEEP_DAYS must be a whole number >= 1" >&2; exit 2;; esac
 COMPOSE=(docker compose --env-file .env -f deploy/docker-compose.yml)
 
 umask 077
