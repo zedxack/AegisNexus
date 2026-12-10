@@ -1,0 +1,85 @@
+# 12 — Mustahkamlash (Stage 12a): HTTPS, root'siz konteynerlar, zaxira
+
+> Holat: **12a bajarildi.** Boshqa 12-bosqich qismlari (yakuniy eksperimentlar, himoya demosi) bu hujjatga kirmaydi.
+> Barcha raqamlar shu mashinada (i5-6200U, 14 GB, GPU yo'q) 2026-12-10/11 da olingan; xom natijalar `experiments/results/hardening-smoke-full-*`,
+> buyruqlar `docs/security.md` §6 da.
+
+## 1. Maqsad va usul
+Tizim LAN'ga chiqishga tayyor bo'lishi uchun: (1) haqiqiy holatni o'lchash (`docker inspect`, `ss -tlnp`, `trivy`), (2) bo'shliqlarni tuzatish,
+(3) hech narsa buzilmaganini ko'rsatish (testlar, e2e, MTTD/MTTR smoke). Audit natijasi — `docs/security.md` (tahdid modeli, komponentlar holati, 17 ta
+topilma, har biri uchun holat).
+
+## 2. Nima o'zgardi
+| Yo'nalish | Oldin (o'lchangan) | Keyin |
+|---|---|---|
+| Konteyner foydalanuvchisi | backend, analyzer, responder, migrate, assistant-*: **root**; db root→gosu | uid 10001 (db: 999 dan boshlanadi) |
+| rootfs / imkoniyatlar | yozish mumkin; cap_drop yo'q (assistant-* dan tashqari) | read-only (+ `/tmp` xotirada), `cap_drop: ALL`, `no-new-privileges` |
+| Resurs chegarasi | backend, analyzer, responder, db: yo'q | xotira, CPU, pids hammasida (§ jadval security.md) |
+| Healthcheck | analyzer, responder: yo'q | `python -m app.lockprobe` (singleton advisory lock ushlab turilganmi) |
+| Transport | brauzer va agent: oddiy HTTP | Caddy (digest bilan qadalgan) + mahalliy CA; agent sertifikatni **tekshiradi** |
+| Sarlavhalar/cookie | CSP faqat statik fayllarda; cookie Secure emas | HSTS (faqat HTTPS), CSP, X-Frame, Referrer-Policy, Permissions-Policy, COOP — barcha javoblarda; cookie Secure+HttpOnly+SameSite=Strict |
+| `.env` | rejim 664 | 600 |
+| Zaxira | yo'q | `make backup`, `make restore-test`, systemd namuna (yoqilmagan) |
+| backend rasmi | 56 HIGH (9 tasi tuzatiladigan) | 47 HIGH (tuzatiladigani 0) |
+
+Tadqiqot qaroriga tegmagan narsalar: Python 3.12, `postgres:18` rasmi, llama.cpp digesti (baholash bazasi), testbed node tarkibi.
+
+## 3. O'lchovlar
+### 3.1 Zaxira va tiklash (`make backup`, `make restore-test`; baza 343 MB, 24 jadval + partitsiyalar)
+| O'lchov | Qiymat |
+|---|---|
+| Dump hajmi (`-Fc`) | 16.35 MB (hardening'dan oldin), 16.49 MB (keyin) |
+| Dump vaqti | 5 s (oldin), 11 s (keyin; model konteynerlari ishga tushayotgan, load average 8) |
+| Tiklash vaqti (RTO) | **10.2 s** (oldin, yuk past) → **21.1–23.5 s** (keyin, 3 o'lchov; load average 8) |
+| Tekshiruv | jadval 24 = 24, alembic `0013` = `0013`, oxirgi metrika vaqti dump'dan 38 s ga orqada (agent 15 s oralig'i), tiklangan qatorlar ≤ jonli |
+| Fayl rejimi | `backups/` 700, fayllar 600 |
+RTO ning ikki baravar o'sishi sababi **ajratilmagan**: keyingi o'lchovlar model konteynerlari ishga tushayotgan paytga (load average 8) to'g'ri
+keldi, db esa endi 2 CPU / 2 GiB bilan cheklangan. Ikkalasi ham mumkin; faqat aniq sababni isbotlamaymiz.
+
+### 3.2 Rasm zaifliklari (trivy, HIGH+CRITICAL)
+| Rasm | HIGH | CRITICAL | Tuzatilishi mumkin | Izoh |
+|---|---|---|---|---|
+| backend (oldin) | 56 | 0 | 9 | openssl, glibc, zstd |
+| **backend (keyin, `apt upgrade`)** | 47 | 0 | **0** | Debian'da tuzatma yo'q |
+| testbed web | 0 | 0 | 0 | |
+| postgres:18 | 102 | 2 | 38 | rasm o'zgartirilmaydi (qat'iy qaror); libxml2 (tuzatma yo'q), Go stdlib `gosu` (endi ishga tushmaydi) |
+| caddy (digest) | 9 | 0 | 8 | Caddy o'z Go TLS'ini ishlatadi; libssl/busybox faqat healthcheck uchun |
+| llama.cpp (digest) | 10 | 0 | 10 | yangilash baholash bazasini o'zgartiradi — qilinmadi |
+
+### 3.3 Testlar
+backend `763 passed, 7 skipped` (oldin 760: +3 yangi), agent `95 passed`, frontend `83 passed`; `ruff`, `mypy` (backend, agent) toza.
+(hardened stack ustida, `make test`).
+
+### 3.4 E2E (HTTPS orqali)
+Haqiqiy stack, haqiqiy nosozliklar, `https://localhost:8443` (Caddy), cookie `Secure`+`HttpOnly`+`SameSite=Strict` har kirishda tekshiriladi.
+Skript avval zanjirni `curl --cacert`, HSTS sarlavhasi va HTTP→HTTPS yo'naltirishni tekshiradi, keyin brauzerni ishga tushiradi.
+* **desktop 6/6 o'tdi** (3-urinish), **phone 2/2 o'tdi** (4-urinish, `PHASES=phone`).
+* 1-urinish: 4 o'tdi, 5-test yiqildi (yordamchi yoqilgan, spec "o'chiq"ni kutadi: muhit). 2-urinish: `kill_mem_hog` soatiga 2 marta chegarasi.
+  3-urinishda phone `kill_cpu_hog` chegarasiga tushdi (smoke eksperimentlari ishlatgan), chegara tugagach qaytarildi. Bular HTTPS bilan bog'liq emas.
+
+### 3.5 MTTD/MTTR smoke (regressiya tekshiruvi)
+Reja `hardening-smoke` — baseline'dagi `web_cpu_100` bilan **bir xil** bitta nosozlik (full rejim, 360 s, simulyatsiya qilingan operator 60 s).
+Taqqoslash: `baseline-full-01a22d68` (Stage 7, n = 5).
+
+| Ishga tushirish | n | MTTD o'rtacha (s) | MTTR o'rtacha (s) |
+|---|---|---|---|
+| baseline-full (Stage 7) | 5 | 95.8 (min–maks 90.4–102.0) | 243.2 (225.7–252.4; bootstrap 95% [234.0; 250.0]) |
+| hardening-smoke #1 | 1 | 76.8 | 257.9 |
+| hardening-smoke #2 | 3 | 74.6 (72.4–76.9) | 235.5 (227.7–240.5) |
+
+* **MTTR o'zgarmadi** (235.5 baseline ishonch oralig'i ichida; #1 dagi 257.9 baseline maksimumidan 5.5 s yuqori, n=1; #2 da takrorlanmadi).
+* **MTTD 20 s past** (74.6 va 76.8 vs 90–102). Bu 12a'ga bog'lanmaydi: baseline Stage 7 da olingan, ungacha analyzer/qoidalar o'zgargan;
+  aniq sababi ajratilmagan. Eng muhimi — kechikish **ortmadi**. Bu **kichik namuna** (n=4), statistik xulosa emas.
+* Recall 4/4, alertlar muvofiq, FP 0.
+
+## 4. Muammolar va cheklovlar (halol)
+* E2E ni birinchi ishga tushirishda 4/5 test o'tdi; 5-chisi yordamchi `.env` da yoqilgani uchun yiqildi (spec "o'chiq" holatni kutadi, HTTPS bilan
+  bog'liq emas); ikkinchi urinishda `kill_mem_hog` soatiga 2 marta chegarasiga tushdi (muhit, HTTPS emas). Natija §3.4.
+* G10 (**DB superuser bilan ulanish**) — ochiq, eng muhim qolgan bo'shliq; alohida bosqichni talab qiladi.
+* Testbed node'lari root: ular *o'lchanayotgan tizim*, qattiqlashtirish MTTD/MTTR'ni o'zgartirishi mumkin.
+* Zaxira shu diskda; sertifikat qo'lda yangilanadi; CA kaliti shu mashinada.
+* HTTPS sinovi brauzer uchun `ignoreHTTPSErrors` bilan (zanjir `curl --cacert` bilan tekshiriladi).
+
+## 5. Xulosa
+Ilova konteynerlari endi root'siz, read-only, imkoniyatsiz va cheklangan; trafik TLS bilan, agentlar sertifikatni tekshirib ulanadi; ma'lumot
+bazasi zaxiralanadi va tiklash vaqti o'lchangan. Aniqlash/tiklash vaqti ortmadi. Eng katta ochiq xavf — ilovaning DB superuser huquqi (G10).

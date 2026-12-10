@@ -1,0 +1,11 @@
+# Stage 12a regression smoke: ONE fault, parameters identical to `web_cpu_100` of baseline.yml, so its MTTD/MTTR
+# can be compared with the committed baseline-full results. NOT a measurement plan (n = 1).
+name: hardening-smoke
+description: "Stage 12a smoke: web_cpu_100 exactly as in baseline (full mode)"
+profile: normal
+settle_seconds: 60
+tolerance_seconds: 60
+operator_approval_seconds: 60
+isolation: {scope: node, timeout_seconds: 1800, wait_incident_closed: true}
+scenarios:
+  - {key: web_cpu_100, node: web-01, kind: cpu, duration_seconds: 360, expected_rules: [cpu_high]}

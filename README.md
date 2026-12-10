@@ -22,7 +22,7 @@ playbook asosida avtomatik javob choralarini ko'radi.
 cp .env.example .env        # va POSTGRES_PASSWORD ni o'zgartiring
 make up                     # postgres + backend (deploy/.env -> ../.env symlink yaratiladi)
 curl -s localhost:8000/api/v1/health
-# dashboard: http://localhost:8000/ (foydalanuvchi: `... exec backend python -m app.cli users add ...`)
+# dashboard: https://localhost:8443/ (avval `make certs`, brauzerga deploy/certs/ca.pem ni ishonchli qiling; foydalanuvchi: `... exec backend python -m app.cli users add ...`)
 make test                   # haqiqiy compose bazasiga qarshi testlar
 make lint                   # ruff tekshiruvi
 make down
