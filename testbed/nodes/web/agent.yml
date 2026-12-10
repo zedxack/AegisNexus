@@ -1,5 +1,7 @@
-# Testbed uses plain http inside the docker network (no TLS); see agent/README.md for https.
-backend_url: http://backend:8000
+# Stage 12a: the agent talks HTTPS to the proxy and verifies the certificate against the local CA
+# (deploy/certs/ca.pem, mounted by deploy/docker-compose.testbed.yml). Verification is never switched off.
+backend_url: https://proxy:8443
+tls_ca_path: /etc/aegis-agent/ca.pem
 hostname: web-01
 interval_seconds: 15
 # Small tmpfs used by scripts/fault.sh disk (never fill the real disk).

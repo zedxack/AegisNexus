@@ -10,7 +10,10 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: [["list"]],
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:8000",
+    baseURL: process.env.E2E_BASE_URL ?? "https://localhost:8443",
+    // The browser image has no tool to import the local CA. scripts/e2e-frontend.sh has already verified
+    // the certificate chain with curl --cacert (and set this flag only then); see docs/security.md.
+    ignoreHTTPSErrors: process.env.E2E_IGNORE_TLS === "1",
     trace: "retain-on-failure",
     locale: "uz-UZ",
     timezoneId: "Asia/Tashkent",

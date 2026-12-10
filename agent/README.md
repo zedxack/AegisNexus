@@ -9,7 +9,7 @@ manziliga `Authorization: Bearer <token>` bilan yuboradi.
 `agent.yml`:
 
 ```yaml
-backend_url: https://aegis.example.org   # testbedda: http://backend:8000
+backend_url: https://aegis.example.org   # testbedda: https://proxy:8443 + tls_ca_path (mahalliy CA)
 hostname: web-01                          # ixtiyoriy; sukut: socket.gethostname() (yoki AGENT_HOSTNAME)
 interval_seconds: 15
 tls_ca_path: /etc/aegis-agent/ca.pem      # ixtiyoriy: o'z CA'ingiz bilan imzolangan https uchun
@@ -70,8 +70,8 @@ ko'rsatadi, konteyner kvotasini emas.
 ## TLS
 
 `backend_url` `https://...` bo'lsa, httpx tizim sertifikatlarini tekshiradi; o'z CA'ingiz
-bo'lsa `tls_ca_path` bering. **Testbed** Docker tarmog'i ichida oddiy `http` ishlatadi
-(TLS sozlanmagan, sinovdan o'tmagan) — bu faqat izolyatsiyalangan test tarmog'i uchun.
+bo'lsa `tls_ca_path` bering; tekshiruv hech qachon o'chirilmaydi. **Testbed** (12a bosqichidan) `https://proxy:8443` ga
+ulanadi va sertifikatni mahalliy CA (`deploy/certs/ca.pem`) bilan tekshiradi; sertifikatni `make certs` yaratadi.
 
 ## systemd (haqiqiy serverlar uchun) — SINOVDAN O'TMAGAN
 
