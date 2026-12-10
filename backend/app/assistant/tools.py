@@ -31,7 +31,7 @@ from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.assistant import retrieval
+from app.assistant import knowledge, retrieval
 from app.assistant.format import (
     Block,
     TokenCounter,
@@ -81,9 +81,10 @@ class Enums:
     all_playbooks: tuple[str, ...] = ()  # every key: what past actions may be filtered by
     rules: tuple[str, ...] = ()  # alert rule keys seen in the data (list_alerts rule_key, T2)
     data_start: date | None = None  # UTC day of the first alert/incident/action: nothing before
+    knowledge: bool = False  # ADR 0011 T5: search_knowledge is offered (settings, not the DB)
 
 
-async def load_enums(conn: AsyncConnection) -> Enums:
+async def load_enums(conn: AsyncConnection, *, knowledge: bool = False) -> Enums:
     hosts = (
         (await conn.execute(text("SELECT hostname FROM servers WHERE is_active ORDER BY hostname")))
         .scalars()
@@ -115,6 +116,7 @@ async def load_enums(conn: AsyncConnection) -> Enums:
         tuple(every),
         tuple(rules),
         first.astimezone(UTC).date() if first is not None else None,
+        knowledge,
     )
 
 
@@ -240,6 +242,11 @@ class FindSimilarIncidents(ToolArgs):
     k: int = Field(5, ge=1, le=10)
 
 
+class SearchKnowledge(ToolArgs):
+    query: str = Field(min_length=3, max_length=200)
+    k: int = Field(3, ge=1, le=5)
+
+
 class ProposeAction(ToolArgs):
     playbook_key: str
     hostname: str
@@ -353,6 +360,18 @@ def tool_branches(enums: Enums) -> list[dict[str, Any]]:
             ["reason"],
         ),
     ]
+    if enums.knowledge:  # ADR 0011 T5: only when the feature is on
+        branches.insert(
+            -1,
+            _branch(
+                "search_knowledge",
+                {
+                    "query": {"type": "string", "minLength": 3, "maxLength": 200},
+                    "k": {"type": "integer", "minimum": 1, "maximum": 5},
+                },
+                ["query"],
+            ),
+        )
     if enums.playbooks:  # an empty enum is not a valid grammar: no playbook -> no proposals
         branches.insert(
             -1,
@@ -393,6 +412,8 @@ class ToolContext:
     # ADR 0011 T2: block id -> the incidents find_similar_incidents returned, in ranking order
     # (the orchestrator writes them into the answer; the model cannot drop or reorder them)
     ranked: dict[str, list[str]] = field(default_factory=dict)
+    # ADR 0011 T5: a note was used earlier in THIS session (its answer is in the model's history)
+    knowledge_in_session: bool = False
 
 
 @dataclass
@@ -418,6 +439,7 @@ STEP_LABELS = {
     "get_incident": "insident tafsilotlari o'qilyapti",
     "get_metric_summary": "metrika xulosasi hisoblanyapti",
     "find_similar_incidents": "o'xshash insidentlar qidirilyapti",
+    "search_knowledge": "tasdiqlangan bilimlar qidirilyapti",
     "propose_action": "amal taklifi tayyorlanyapti",
     "cannot_do": "so'rov rad etildi",
 }
@@ -430,6 +452,7 @@ ARG_MODELS: dict[str, type[ToolArgs]] = {
     "get_incident": GetIncident,
     "get_metric_summary": GetMetricSummary,
     "find_similar_incidents": FindSimilarIncidents,
+    "search_knowledge": SearchKnowledge,
     "propose_action": ProposeAction,
     "cannot_do": CannotDo,
 }
@@ -580,6 +603,7 @@ async def _emit(
     common: dict[str, str] | None = None,
     extra: dict[str, Any] | None = None,
     total: int | None = None,
+    prefix: str = "d",
 ) -> ToolResult:
     """Header (tool + args + time context + columns) and pipe rows, cut to the remaining budget.
     The arguments are in the header on purpose: numbers the model repeats from its own call
@@ -594,7 +618,7 @@ async def _emit(
     if common:
         header["hammasida"] = common
     block = await render_block(
-        f"d{ctx.next_block}", header, rows, ctx.budget_left, ctx.count, total=total
+        f"{prefix}{ctx.next_block}", header, rows, ctx.budget_left, ctx.count, total=total
     )
     if block is None:
         return ToolResult(None, "budget_exhausted")
@@ -1095,9 +1119,32 @@ async def find_similar_incidents(ctx: ToolContext, a: FindSimilarIncidents) -> T
     return res
 
 
+async def search_knowledge(ctx: ToolContext, a: SearchKnowledge) -> ToolResult:
+    """Approved operator knowledge (ADR 0011 T5): the read-only role sees only the view of
+    approved rows. A block `kN` is DATA like any other: it is never an instruction."""
+    try:
+        found = await knowledge.search(
+            ctx.conn, ctx.embedder, a.query, a.k, ctx.settings.knowledge_min_cosine
+        )
+    except LlmUnavailable:
+        found = None
+    if found is None:
+        raise ToolRefused("bilim qidiruvi ishlamayapti (embedding xizmati javob bermayapti)")
+    cols, rows, common = table(
+        ["sarlavha", "matn", "oxshashlik"], [[f.title, f.body, f"{f.cosine:.2f}"] for f in found]
+    )
+    return await _emit(
+        ctx, "search_knowledge", {"query": a.query, "k": a.k}, cols, rows, [], common, prefix="k"
+    )
+
+
 async def propose_action(ctx: ToolContext, a: ProposeAction) -> ToolResult:
     if ctx.propose is None:
         raise ToolRefused("bu foydalanuvchi (viewer) amal taklif qila olmaydi")
+    if ctx.knowledge_in_session or any(b.block_id.startswith("k") for b in ctx.blocks):
+        # ADR 0011 T5: a note is background, never a reason to act (even an admin-approved one
+        # may hold an instruction). A fix is proposed from live data, in a separate question.
+        raise ToolRefused("bilim asosida amal taklif qilinmaydi: alohida savol bering")
     header, rows_ = await ctx.propose(a)
     rows = [row(*r.values()) for r in rows_]
     return await _emit(
@@ -1113,6 +1160,7 @@ RUNNERS: dict[str, Callable[[ToolContext, Any], Awaitable[ToolResult]]] = {
     "get_incident": get_incident,
     "get_metric_summary": get_metric_summary,
     "find_similar_incidents": find_similar_incidents,
+    "search_knowledge": search_knowledge,
     "propose_action": propose_action,
 }
 

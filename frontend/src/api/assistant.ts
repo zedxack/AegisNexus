@@ -7,7 +7,7 @@ export interface AssistantStatus {
   name: string; enabled: boolean; state: "off" | "ready" | "paused" | "not_ready"; model_up: boolean; busy: boolean;
 }
 export interface SessionRow { id: string; channel: string; created_at: string; last_activity_at: string; title: string | null; questions: number }
-export interface Flag { flag: string; values?: unknown[]; value?: unknown; ids?: string[]; hosts?: string[] }
+export interface Flag { flag: string; values?: unknown[]; value?: unknown; ids?: string[]; hosts?: string[]; blocks?: string[] }
 export interface Hypothesis { cause_class: string; confidence: string; evidence: { block: string; fact: string }[] }
 export interface StepRow { n: number; tool: string; args: Record<string, unknown>; outcome: string; block_id: string | null; rows: string | null; text: string | null }
 export interface Metrics { total_s?: number; hypotheses?: Hypothesis[] | null; missing_data?: string[] | null; insufficient_data?: boolean }
@@ -68,7 +68,8 @@ export function useDeleteSession() {
 export function useFeedback() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { message_id: string; rating: "up" | "down"; correction?: string }) => postJson("/assistant/feedback", body),
+    mutationFn: (body: { message_id: string; rating: "up" | "down"; correction?: string }) =>
+      postJson<{ id: string; rating: "up" | "down"; knowledge: "created" | "updated" | "too_long" | "limit" | "skipped" | null }>("/assistant/feedback", body),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["assistant", "session"] }); },
   });
 }

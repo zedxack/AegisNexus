@@ -475,7 +475,13 @@ async def test_feedback_only_from_the_owner(engine: AsyncEngine, seeded: None) -
         assert await press(owner) == "saved"
         assert await w.one("SELECT rating FROM assistant_feedback") == "down"
         answers = [p for m, p in w.stub.calls if m == "answerCallbackQuery"]
-        assert answers[-1]["text"] == "Bahoingiz saqlandi." and answers[0]["show_alert"] is True
+        assert answers[-1]["text"] == "Bahoingiz saqlandi. Tuzatishni veb'da yozing."
+        assert answers[0]["show_alert"] is True
+        # ADR 0011 T5: a correction is written on the web: the chat gets the link, no text is taken
+        link = w.sent()[-1]["text"]
+        assert "Tuzatishni veb'da yozing" in link and "/assistant?s=" in link
+        assert await w.one("SELECT correction FROM assistant_feedback") is None
+        assert await w.one("SELECT count(*) FROM assistant_knowledge") == 0
 
 
 async def test_poller_routes_messages_feedback_and_approvals(engine: AsyncEngine) -> None:

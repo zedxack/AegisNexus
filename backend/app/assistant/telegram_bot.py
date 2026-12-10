@@ -383,6 +383,7 @@ class AssistantBot:
         sender = (cb.get("from") or {}).get("id")
         parsed = parse_feedback(self.key, str(cb.get("data", ""))) if self.key else None
         outcome, reply = "saved", "Bahoingiz saqlandi."
+        correct_at = ""  # ADR 0011 T5: a correction is written on the web, never over Telegram
         if chat_id != self.settings.telegram_chat_id or not isinstance(sender, int):
             outcome, reply = "foreign_chat", "Ruxsat yo'q."
         elif parsed is None:
@@ -402,6 +403,14 @@ class AssistantBot:
                 )  # fmt: skip
                 if not saved:
                     outcome, reply = "not_yours", "Ruxsat yo'q."
+                elif parsed[0] == "down":
+                    sid = await conn.scalar(
+                        text("SELECT session_id FROM assistant_messages WHERE id = :m"),
+                        {"m": parsed[1]},
+                    )
+                    base = self.settings.dashboard_url.rstrip("/")
+                    reply = "Bahoingiz saqlandi. Tuzatishni veb'da yozing."
+                    correct_at = f"{base}/assistant?s={sid}" if base else ""
             refused = outcome in ("foreign_chat", "bad_signature", "not_yours")
             if refused and isinstance(sender, int):
                 if not await telegram_link.too_many(
@@ -414,4 +423,10 @@ class AssistantBot:
                     )  # fmt: skip
         with contextlib.suppress(TelegramError):
             await self.tg.answer_callback(str(cb.get("id", "")), reply, alert=outcome != "saved")
+        if correct_at:
+            with contextlib.suppress(TelegramError):
+                await self.tg.send_message(
+                    f"Tuzatishni veb'da yozing (Telegram orqali qabul qilinmaydi): {correct_at}",
+                    chat_id=chat_id,
+                )
         return outcome

@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from app.api.v1.stream import sse_message
-from app.assistant import proposals, service
+from app.assistant import knowledge, proposals, service
 from app.assistant.proposals import Actor, ProposalError
 from app.assistant.service import AssistantError
 from app.auth.deps import Engine, Operator, Viewer, client_ip, utcnow
@@ -219,9 +219,18 @@ async def feedback(
             conn, utcnow(), _actor(who, request), body.message_id, body.rating, body.correction,
             "api",
         )  # fmt: skip
-    if fid is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such answer")
-    return {"id": str(fid), "rating": body.rating}
+        if fid is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such answer")
+        # ADR 0011 T5: a "wrong" rating with a correction becomes a DRAFT for an admin to review
+        draft = None
+        if body.rating == "down" and body.correction:
+            try:
+                draft = await knowledge.draft_from_correction(
+                    conn, utcnow(), _actor(who, request), body.message_id, body.correction
+                )
+            except knowledge.KnowledgeError:
+                draft = "limit"  # too many open drafts: the rating itself is still saved
+    return {"id": str(fid), "rating": body.rating, "knowledge": draft}
 
 
 @router.post("/proposals/{proposal_id}/{verb}")

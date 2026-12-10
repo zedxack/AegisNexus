@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-split="${1:?usage: run.sh dev|test|dev2|test2 [OUT]}"
+split="${1:?usage: run.sh dev|test|dev2|test2|learning-off|learning-on [OUT]}"
 out="${2:-}"
 if [ -n "$out" ]; then  # a resume: absolute (the harness runs in backend/), and it must exist
   out=$(realpath -m -- "$out")
@@ -73,8 +73,13 @@ log "temporary users: ${users[*]}"
 log "incident embeddings index (find_similar_incidents)"
 "${uvb[@]}" python -m app.assistant index
 
-args=(eval run --split "$split" --users "$spec")
-[ -n "$out" ] && args+=(--out "$out")
+case "$split" in
+  learning-off|learning-on)  # Stage 11c: docs/assistant/eval/learning (one run per arm, no resume)
+    args=(eval-learning --arm "${split#learning-}" --users "$spec") ;;
+  *)
+    args=(eval run --split "$split" --users "$spec")
+    [ -n "$out" ] && args+=(--out "$out") ;;
+esac
 log "harness: ${args[*]}"
 "${uvb[@]}" python -m app.assistant "${args[@]}"
 log "done"

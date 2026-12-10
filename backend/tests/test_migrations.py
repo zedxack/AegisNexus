@@ -23,6 +23,7 @@ EXPECTED_TABLES = {
     "assistant_sessions",
     "telegram_links",
     "telegram_link_codes",
+    "assistant_knowledge",
     "assistant_messages",
     "assistant_proposals",
     "assistant_feedback",

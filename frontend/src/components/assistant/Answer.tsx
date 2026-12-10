@@ -91,6 +91,8 @@ function FeedbackRow({ messageId, saved }: { messageId: string; saved: Feedback 
   const [wrong, setWrong] = useState(false);
   const [text, setText] = useState(saved?.correction ?? "");
   const rating = mut.isSuccess ? mut.variables.rating : saved?.rating;
+  const k = mut.isSuccess ? mut.data.knowledge : null;
+  const draftNote = k === "created" ? s.assistant.draftCreated : k === "updated" ? s.assistant.draftUpdated : k === "too_long" ? s.assistant.draftTooLong : k === "limit" ? s.assistant.draftLimit : "";
   const submit = (e: FormEvent): void => {
     e.preventDefault();
     mut.mutate({ message_id: messageId, rating: "down", ...(text.trim() ? { correction: text.trim() } : {}) }, { onSuccess: () => setWrong(false) });
@@ -100,13 +102,14 @@ function FeedbackRow({ messageId, saved }: { messageId: string; saved: Feedback 
       <div className="row">
         <button type="button" className="btn ghost" aria-pressed={rating === "up"} disabled={mut.isPending} onClick={() => { setWrong(false); mut.mutate({ message_id: messageId, rating: "up" }); }}><Icon.check />{s.assistant.useful}</button>
         <button type="button" className="btn ghost" aria-pressed={rating === "down"} aria-expanded={wrong} disabled={mut.isPending} onClick={() => setWrong((v) => !v)}><Icon.cross />{s.assistant.wrong}</button>
-        <span className="tiny dim" role="status">{rating ? s.assistant.rated : ""}</span>
+        <span className="tiny dim" role="status">{rating ? s.assistant.rated : ""}{draftNote ? ` ${draftNote}` : ""}</span>
       </div>
       {wrong && (
         <form className="stack" style={{ gap: 8 }} onSubmit={submit}>
           <div className="field">
             <label htmlFor={`fix-${messageId}`}>{s.assistant.correction}</label>
-            <textarea id={`fix-${messageId}`} className="input" rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea id={`fix-${messageId}`} className="input" rows={3} maxLength={800} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`fixh-${messageId}`} />
+            <span id={`fixh-${messageId}`} className="tiny dim">{s.assistant.correctionHint}</span>
           </div>
           <div><button type="submit" className="btn" disabled={mut.isPending}>{s.assistant.send}</button></div>
         </form>

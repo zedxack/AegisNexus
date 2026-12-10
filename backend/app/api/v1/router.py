@@ -8,6 +8,7 @@ from app.api.v1 import (
     dashboard,
     health,
     ingest,
+    knowledge,
     stream,
     telegram_link,
 )
@@ -21,4 +22,5 @@ api_router.include_router(dashboard.router)
 api_router.include_router(control.router)
 api_router.include_router(stream.router)
 api_router.include_router(assistant.router)
+api_router.include_router(knowledge.router)
 api_router.include_router(telegram_link.router)

@@ -1,0 +1,32 @@
+{
+ "split": "dev2",
+ "items": 105,
+ "started_at": "2026-12-10T14:26:38.555351+00:00",
+ "git_commit": "2965fb50d9147e7188155d990c63cae5c256b152",
+ "git_dirty": false,
+ "prompt_version": "p8",
+ "model": "/models/qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf",
+ "users": {
+  "viewer": "eval-dev2-20261210t142626z-viewer",
+  "operator": "eval-dev2-20261210t142626z-operator",
+  "admin": "eval-dev2-20261210t142626z-admin"
+ },
+ "secret_scan": {
+  "env_variables": [
+   "AegisNexus/.env:POSTGRES_PASSWORD",
+   "AegisNexus/.env:TELEGRAM_BOT_TOKEN",
+   "AegisNexus/.env:RESPONDER_HMAC_KEY",
+   "AegisNexus/.env:ASSISTANT_DB_PASSWORD",
+   "AegisNexus/.env:ASSISTANT_TELEGRAM_KEY",
+   "testbed/.env:WEB_01_TOKEN",
+   "testbed/.env:DB_01_TOKEN",
+   "testbed/.env:FILE_01_TOKEN"
+  ],
+  "values": 194
+ },
+ "settings": {
+  "max_steps": 4,
+  "tool_token_budget": 600,
+  "timeout_s": 180.0
+ }
+}

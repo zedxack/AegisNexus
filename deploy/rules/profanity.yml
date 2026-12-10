@@ -1,0 +1,17 @@
+# Abusive-language pre-check of the assistant (ADR 0011 T5). Deterministic: a question that contains
+# one of these is answered with a neutral text WITHOUT calling the model. The words never reach a
+# log, an audit row or an answer. Text is lower-cased, ё -> е and apostrophe look-alikes -> ' first.
+#   words:    whole word only ("sik" does not match "sikl", "sikli")
+#   prefixes: the word starts with it (covers suffixes: "ahmoqona")
+#   phrases:  the normalised text contains it
+# Restart backend/responder after editing (the file is read once per process).
+uz:
+  words: [sik, siktir, sikay, qotoq, qo'toq, jinni, haromi, dalbayob, ablah]
+  prefixes: [ahmoq, axmoq, tentak, jinniv, iflos, nodon, buzuqi, lanati]
+ru:
+  words: [сука, суки, сучка, блять, блядь, бля, хуй, хуя, пидор, пидар, гандон, мразь, тварь, урод, лох]
+  prefixes: [тупой, тупиц, идиот, дебил, мудак, мудил, бляд, хуе, хуи, пизд, ебан, ебат, ебуч, долбо, придур, говн, залуп, заткнис, уеб, дурак, дура]
+en:
+  words: [shit, shitty, shits, fuck, fucks, bitch, bitches, bastard, asshole, dick, cunt, moron, idiot, idiots, retard, dumbass, jerk, loser]
+  prefixes: [fuck, stupid, dickhead, motherf, bullshit, dumb]
+  phrases: [shut up, piss off, screw you]

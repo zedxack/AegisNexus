@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useState } from "react";
 import { ApiError } from "../api/client";
 import { useAssistantStatus, useDeleteSession, useSession, useSessions, type AssistantStatus, type SessionRow } from "../api/assistant";
@@ -85,6 +85,7 @@ function Side({ status }: { status: AssistantStatus }) {
           <div><span>{a.stAccess}</span><span>{a.access}</span></div>
         </div>
       </Card>
+      <Card title={a.knowledgeLink}><Link className="btn ghost" to="/assistant/knowledge">{a.knowledgeOpen}</Link></Card>
       <TelegramLink name={status.name} />
       <Card title={a.canTitle}><ul className="bullets">{a.can.map((x) => <li key={x}>{x}</li>)}</ul></Card>
       <div className="card dashed small mute">{a.limits(status.name)}</div>
