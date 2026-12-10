@@ -10,7 +10,7 @@ TESTBED = docker compose -p aegisnexus-testbed --env-file testbed/.env -f deploy
 NODE_IMAGE = node:24-alpine
 NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v $(CURDIR)/frontend:/app -w /app
 
-.PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval
+.PHONY: up down logs test test-roles lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval
 .PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e e2e-assistant
 .PHONY: assistant-up assistant-down assistant-logs test-assistant backup restore-test certs
 
@@ -27,8 +27,17 @@ logs:
 # test also needs the running backend. Both require `make up` first.
 test:
 	$(UV) pytest -v -rs --cov=app --cov-report=term --cov-report=xml
+	$(MAKE) test-roles
 	$(UV_AGENT) pytest -v --cov=aegis_agent --cov-report=term --cov-report=xml
 	$(MAKE) frontend-test
+
+# Stage 12b (G10): the API test modules again, the application's engine running as aegis_backend
+# (fixtures stay the owner): a missing grant fails here as it would in the deployed backend.
+ROLE_TESTS := tests/test_health.py tests/test_auth_api.py tests/test_dashboard_api.py \
+	tests/test_control_api.py tests/test_stream_api.py tests/test_ingest.py tests/test_commands.py \
+	tests/test_web.py tests/test_assistant_api.py tests/test_assistant_knowledge.py
+test-roles:
+	AEGIS_TEST_APP_ROLE=aegis_backend $(UV) pytest -q -p no:cacheprovider $(ROLE_TESTS)
 
 typecheck:
 	$(UV) mypy
@@ -164,7 +173,7 @@ assistant-up:
 	  fi; \
 	done
 	$(ASSISTANT_COMPOSE) up -d --wait assistant-llm assistant-embed
-	$(COMPOSE) exec -T backend python -m app.cli assistant warmup
+	$(COMPOSE) run --rm -T cli assistant warmup
 
 # `stop` keeps the containers (nothing is deleted); `make assistant-up` starts them again.
 assistant-down:
