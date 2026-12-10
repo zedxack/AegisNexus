@@ -1,6 +1,7 @@
 """Daily partition management for ``metric_samples``.
 
-Scheduling is intentionally not part of this module (a later stage); run it by hand:
+The backend's maintenance loop schedules it (through the owner's SECURITY DEFINER functions,
+migration 0014); by hand:
 
     uv run python -m app.services.partitions ensure [--days-ahead 3]
     uv run python -m app.services.partitions prune  [--retention-days 30]
@@ -85,6 +86,29 @@ async def drop_old_partitions(
     return dropped
 
 
+async def ensure_partitions_as_service(
+    conn: AsyncConnection, days_ahead: int = 3, days_back: int = 0
+) -> list[str]:
+    """The backend's path (Stage 12b, G10): the service role does not own `metric_samples`, so it
+    calls the owner's SECURITY DEFINER function (migration 0014: today from the server clock,
+    days_ahead 0..14, days_back 0..2). Same partition names and bounds as ensure_partitions."""
+    rows = await conn.execute(
+        text("SELECT aegis_ensure_metric_partitions(:a, :b)"), {"a": days_ahead, "b": days_back}
+    )
+    return [r[0] for r in rows]
+
+
+async def drop_old_partitions_as_service(
+    conn: AsyncConnection, retention_days: int = 30
+) -> list[str]:
+    """The backend's path for retention: the owner's function (migration 0014) drops only
+    partitions entirely older than retention_days (>= 7) before today 00:00 UTC."""
+    rows = await conn.execute(
+        text("SELECT aegis_drop_old_metric_partitions(:r)"), {"r": retention_days}
+    )
+    return [r[0] for r in rows]
+
+
 async def _partition_names(conn: AsyncConnection) -> list[str]:
     return [name for name, _ in await _partition_bounds(conn)]
 
@@ -127,10 +151,10 @@ async def _main(argv: list[str] | None = None) -> None:
     try:
         async with get_engine().begin() as conn:
             if args.command == "ensure":
-                names = await ensure_partitions(conn, args.days_ahead)
+                names = await ensure_partitions_as_service(conn, args.days_ahead)
                 print(f"created {len(names)} partition(s): {', '.join(names) or '-'}")
             else:
-                names = await drop_old_partitions(conn, args.retention_days)
+                names = await drop_old_partitions_as_service(conn, args.retention_days)
                 print(f"dropped {len(names)} partition(s): {', '.join(names) or '-'}")
     finally:
         await dispose_engine()

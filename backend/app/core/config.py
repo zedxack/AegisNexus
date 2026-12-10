@@ -164,6 +164,22 @@ class Settings(BaseSettings):
             raise ValueError("ASSISTANT_DB_USER must be a plain lowercase identifier")
         return v
 
+    # Stage 12b (G10): passwords of the per-service login roles (migration 0014). Read ONLY by the
+    # owner-side tools (migrate, `python -m app.db.roles sync`); each long-running service gets
+    # its own pair as POSTGRES_USER / POSTGRES_PASSWORD and never the owner's.
+    backend_db_password: SecretStr | None = None
+    analyzer_db_password: SecretStr | None = None
+    responder_db_password: SecretStr | None = None
+
+    @field_validator(
+        "backend_db_password", "analyzer_db_password", "responder_db_password", mode="before"
+    )
+    @classmethod
+    def _blank_role_password_is_unset(cls, v: object) -> object:
+        if isinstance(v, str) and v.strip() and not (v.isascii() and v.isprintable()):
+            raise ValueError("role passwords must be printable ASCII")
+        return None if isinstance(v, str) and not v.strip() else v
+
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     postgres_user: str
