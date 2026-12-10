@@ -65,6 +65,24 @@ async def gate(engine: AsyncEngine, settings: Settings) -> None:
         )
 
 
+def sha256(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def audit_args(args: dict[str, Any]) -> dict[str, Any]:
+    """Tool arguments for the audit: identifiers as they are, the model's free text (`reason` of a
+    proposal or a refusal) only as a hash."""
+    out = {k: v for k, v in args.items() if k != "reason"}
+    if "reason" in args:
+        out["reason_sha256"] = sha256(str(args["reason"]))
+    return out
+
+
+def audit_flags(flags: list[dict[str, Any]]) -> list[str]:
+    """Which checks fired, not the values they quote (those are pieces of the answer)."""
+    return [str(f.get("flag", "?")) for f in flags]
+
+
 def _user_key(actor: Actor) -> str:
     return f"{actor.actor_type}:{actor.actor_id}"
 
@@ -188,7 +206,9 @@ async def prepare(
                 details={
                     "session_id": str(session_id),
                     "channel": channel,
-                    "question": question[:300],
+                    # the text itself lives only in assistant_messages (the user can delete it)
+                    "question_sha256": sha256(question),
+                    "question_length": len(question),
                 },
             )
     except BaseException:
@@ -442,7 +462,8 @@ async def _persist(p: Prepared, out: Outcome, now: datetime) -> UUID:
                 entity_id=mid,
                 ip=p.actor.ip,
                 details={
-                    k: st[k] for k in ("n", "tool", "args", "outcome", "block_id", "rows", "tokens")
+                    **{k: st[k] for k in ("n", "tool", "outcome", "block_id", "rows", "tokens")},
+                    "args": audit_args(dict(st["args"] or {})),  # type: ignore[arg-type]
                 },
             )
         await audit_event(
@@ -459,7 +480,7 @@ async def _persist(p: Prepared, out: Outcome, now: datetime) -> UUID:
                 "status": out.status,
                 "answer_sha256": hashlib.sha256(out.answer.encode()).hexdigest(),
                 "citations": out.citations,
-                "flags": out.flags,
+                "flags": audit_flags(out.flags),
                 "metrics": out.metrics,
                 "question_id": str(p.question_id),
             },

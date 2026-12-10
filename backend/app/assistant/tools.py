@@ -67,7 +67,7 @@ def assistant_engine(settings: Settings) -> AsyncEngine:
         port=settings.postgres_port,
         database=settings.postgres_db,
     )
-    return create_async_engine(url, poolclass=NullPool)
+    return create_async_engine(url, poolclass=NullPool, hide_parameters=True)
 
 
 # ---------------------------------------------------------------------------- enums from the DB

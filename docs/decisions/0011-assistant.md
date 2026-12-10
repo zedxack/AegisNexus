@@ -275,5 +275,8 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   `ASSISTANT_ENABLED=false` da faqat `/link`, `/unlink` va "o'chiq" javobi; begonalarga javob yo'q.
   `/buyruq@boshqabot` bajarilmaydi (`getMe`; nom noma'lum bo'lsa ham bajarilmaydi). Veb kod bermaydi, agar `responder`
   bot tokeni yo'qligini xabar qilgan bo'lsa (`runtime_settings.telegram_assistant`; token backend'ga o'tmaydi).
+* **Maxfiylik (Stage 11b):** suhbat matni faqat `assistant_messages` da turadi va egasi uni o'chira oladi
+  (`DELETE /assistant/sessions/{id}`); `audit_logs` da savol/javob matni yo'q — savol uchun SHA-256 va uzunlik, modelning
+  erkin `reason` matni uchun SHA-256, belgilar uchun faqat nomi. Mavjud yozuvlar 0012 migratsiyasi bilan almashtirildi.
 * **O'zgarmaydi:** xavfsizlik modeli (tool'lar `aegis_assistant` roli), yangi grant yo'q, prompt (p7), L3 tasdiq faqat
   `decide()`, `ASSISTANT_ENABLED=false` standart.

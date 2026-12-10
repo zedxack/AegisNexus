@@ -22,6 +22,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - Delete your own assistant conversation (web list, with a confirmation; `DELETE /api/v1/assistant/sessions/{id}`, owner
   only). Messages, proposals and ratings go with it; the audit keeps only the action and the session id.
 
+### Changed (privacy)
+- `audit_logs` no longer holds question or answer text. New rows carry `question_sha256` and `question_length` (was the
+  first 300 characters), a hash instead of the model's free-text `reason`, and only the names of post-check flags.
+  Migration 0012 rewrites the existing rows (the append-only trigger is off for that one statement block; irreversible).
+  Database errors no longer repeat bound values (`hide_parameters`).
+
 ### Changed
 - The responder joins the internal assistant network and answers assistant messages from its existing poller.
 
