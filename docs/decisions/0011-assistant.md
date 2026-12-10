@@ -320,3 +320,10 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   qabul qilinmaydi: kanal tasdiqlash yo'liga aylanmasin).
 * **O'zgarmaydi:** `aegis_assistant` roli yozmaydi; yangi tasdiq yo'li yo'q; bilim hech qachon `actions` yaratmaydi; auditda
   matn yo'q; test v1/v2 ga tegilmaydi.
+* **Reviewer topilmalaridan keyingi tuzatmalar (2026-12-10, o'lchovdan oldin):** tasdiqlash ko'rilgan matn xeshini
+  (`text_sha256`) bilan bog'lanadi, o'zgargan bo'lsa `409`; yangi tuzatish tasdiqlangan matnni hech qachon qayta yozmaydi
+  (yangi qoralama); sessiyada avval bilim ishlatilgan bo'lsa ham `propose_action` rad etiladi (tarix orqali "yuvish" yo'q);
+  funksiya o'chiq bo'lsa grammatika ham p7 bilan bir xil (`^d…` naqsh); noto'g'ri `profanity.yml` — tekshiruv o'chadi, xato emas.
+* **Ma'lum cheklovlar:** qo'pol so'z filtri xushmuomalalik filtri, xavfsizlik chegarasi emas (nol kenglikdagi belgi, gomoglif
+  bilan aylanib o'tish mumkin); savol matni foydalanuvchining o'z suhbatida (`assistant_messages`) saqlanadi, log/audit/javobda emas;
+  "Noto'g'ri" tuzatishidagi qo'pol matn qoralamaga tushadi (admin ko'radi, tasdiqlamaydi).

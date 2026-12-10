@@ -19,6 +19,7 @@ from app.assistant import guard, knowledge
 from app.assistant import tools as T
 from app.assistant.format import render_block
 from app.assistant.llm import LlmClient
+from app.assistant.proposals import Actor
 from app.core.config import get_settings
 from tests.api_helpers import audit_rows, logged_in
 from tests.assistant_helpers import NOW, playbooks, ro_conn, seed, tool_ctx
@@ -468,3 +469,125 @@ async def test_index_embeds_approved_texts_and_the_tool_returns_a_k_block(
     assert res.block.tokens <= 600 and "01:30" in res.block.text
     assert "qoralama matni" not in res.block.text
     assert NOW  # keep the import used
+
+
+# ------------------------------------------------------------------ reviewer findings (11c)
+
+
+async def test_an_admin_approves_the_text_they_saw_not_a_later_edit(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    _, hv = await as_role(api, engine, "viewer")
+    done = events((await api.post(f"{BASE}/ask", json={"question": "salom"}, headers=hv)).text)[-1][
+        1
+    ]
+
+    async def correct(text_: str) -> Any:
+        r = await api.post(
+            f"{BASE}/feedback",
+            json={"message_id": done["message_id"], "rating": "down", "correction": text_},
+            headers=hv,
+        )
+        return r.json()["knowledge"]
+
+    assert await correct("birinchi variant matni") == "created"
+    _, ha = await as_role(api, engine, "admin")
+    row = next(
+        r
+        for r in (await api.get(f"{KB}?state=draft")).json()
+        if r["body"] == "birinchi variant matni"
+    )
+    saw = row["text_sha256"]
+    # the author edits the draft after the admin opened it
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE assistant_knowledge SET body = 'ikkinchi variant', text_sha256 = 'x' WHERE id = :i"
+            ),
+            {"i": UUID(row["id"])},
+        )
+    r = await api.post(f"{KB}/{row['id']}/approve", json={"text_sha256": saw}, headers=ha)
+    assert r.status_code == 409 and "changed" in r.json()["detail"]
+    drafts = (await api.get(f"{KB}?state=draft")).json()
+    assert next(r for r in drafts if r["id"] == row["id"])["text_sha256"] == "x"
+    r = await api.post(f"{KB}/{row['id']}/approve", json={"text_sha256": "a" * 64}, headers=ha)
+    assert r.status_code == 409
+    r = await api.post(f"{KB}/{row['id']}/approve", headers=ha)  # no hash: the CLI-style call
+    assert r.status_code == 200
+
+
+async def test_a_new_correction_never_rewrites_an_approved_text(engine: AsyncEngine) -> None:
+    async with engine.begin() as conn:
+        sid = await conn.scalar(
+            text(
+                "INSERT INTO assistant_sessions (actor, role, channel) VALUES ('user:fix', 'viewer', 'api') RETURNING id"
+            )
+        )
+        mid = await conn.scalar(
+            text(
+                "INSERT INTO assistant_messages (session_id, role, content) VALUES (:s, 'assistant', 'j') RETURNING id"
+            ),
+            {"s": sid},
+        )
+    actor = Actor("user", "fix", "viewer")
+    async with engine.begin() as conn:
+        assert await knowledge.draft_from_correction(conn, NOW, actor, mid, "asl matn") == "created"
+        await conn.execute(
+            text(
+                "UPDATE assistant_knowledge SET status='approved', approved_by='a', approved_at=now() WHERE origin_message_id=:m"
+            ),
+            {"m": mid},
+        )
+    async with engine.begin() as conn:
+        # the draft lookup finds nothing draft-like any more: a second, separate draft is made
+        assert (
+            await knowledge.draft_from_correction(conn, NOW, actor, mid, "yangi matn") == "created"
+        )
+    async with engine.connect() as conn:
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT status, body FROM assistant_knowledge WHERE origin_message_id=:m ORDER BY created_at"
+                ),
+                {"m": mid},
+            )
+        ).all()
+    assert [(r.status, r.body) for r in rows] == [("approved", "asl matn"), ("draft", "yangi matn")]
+
+
+def test_with_the_feature_off_the_grammar_is_the_p7_one() -> None:
+    from app.assistant import prompts
+
+    off = json.dumps(prompts.step_schema(T.Enums(("w",), ("m",), ()), allow_tools=False))
+    on = json.dumps(
+        prompts.step_schema(T.Enums(("w",), ("m",), (), knowledge=True), allow_tools=False)
+    )
+    assert "[dk]" not in off and "^d[0-9]{1,3}$" in off
+    assert "^[dk][0-9]{1,3}$" in on
+
+
+def test_a_malformed_profanity_file_turns_the_check_off_not_into_errors(tmp_path: Path) -> None:
+    f = tmp_path / "p.yml"
+    f.write_text("uz:\n  words:\n  prefixes: ['']\n")  # empty list (null) and an empty prefix
+    got = guard.load(f)
+    assert not got.hit("istalgan savol")  # an empty prefix must not match every word
+    f.write_text("uz: [not, a, mapping]\n")
+    assert guard.load(f) is guard.EMPTY
+
+
+async def test_a_note_used_earlier_in_the_session_also_blocks_proposals(
+    engine: AsyncEngine,
+) -> None:
+    await seed(engine)
+    await playbooks(engine)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        ctx.propose = lambda a: (_ for _ in ()).throw(AssertionError("must not be called"))  # type: ignore[assignment,return-value]
+        ctx.knowledge_in_session = True
+        args = T.validate_args(
+            "propose_action",
+            {"playbook_key": "kill_cpu_hog", "hostname": "web-01", "reason": "cpu yuqori"},
+            ctx.enums,
+        )
+        with pytest.raises(T.ToolRefused, match="bilim asosida"):
+            await T.run_tool(ctx, "propose_action", args)

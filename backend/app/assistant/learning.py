@@ -205,6 +205,12 @@ async def run(arm: str, users: dict[str, str], out: Path) -> dict[str, Any]:
     await purge(engine)
     try:
         if arm == "on":
+            async with engine.connect() as conn:
+                live = await conn.scalar(
+                    text("SELECT count(*) FROM assistant_knowledge WHERE status = 'approved'")
+                )
+            if live:  # real approved notes would contaminate the ON arm (and be seen by real users)
+                raise SystemExit(f"{live} approved knowledge rows exist: the ON arm needs none")
             await load_seeds(engine, seeds)
             done_n, _ = await knowledge.index(engine, LlmClient(s.assistant_embed_url, timeout=60))
             print(f"[learning] seeds loaded, embedded {done_n}", flush=True)

@@ -36,7 +36,7 @@ STATUSES = ("draft", "approved", "retired")
 
 COLUMNS = (
     "id, title, body, source, status, created_by, created_at, approved_by, approved_at, "
-    "retired_by, retired_at, (embedding IS NOT NULL) AS indexed"
+    "retired_by, retired_at, text_sha256, (embedding IS NOT NULL) AS indexed"
 )
 
 
@@ -139,12 +139,16 @@ async def draft_from_correction(
         await create(conn, now, actor, title, body, "feedback", message_id)
         return "created"
     digest = text_hash(title, body)
-    await conn.execute(
+    res = await conn.execute(
         text(
-            "UPDATE assistant_knowledge SET title = :t, body = :b, text_sha256 = :h WHERE id = :i"
+            "UPDATE assistant_knowledge SET title = :t, body = :b, text_sha256 = :h "
+            "WHERE id = :i AND status = 'draft'"  # never rewrite a text an admin just approved
         ),
         {"t": title, "b": body, "h": digest, "i": old},
     )
+    if res.rowcount == 0:
+        await create(conn, now, actor, title, body, "feedback", message_id)
+        return "created"
     await _audit(conn, now, actor, "updated", old, {"text_sha256": digest})
     return "updated"
 
@@ -169,7 +173,12 @@ async def list_rows(
 
 
 async def decide(
-    conn: AsyncConnection, now: datetime, actor: Actor, knowledge_id: UUID, verb: str
+    conn: AsyncConnection,
+    now: datetime,
+    actor: Actor,
+    knowledge_id: UUID,
+    verb: str,
+    expect_sha: str | None = None,
 ) -> dict[str, Any]:
     """approve: draft -> approved; retire: draft|approved -> retired. Admin only (the API checks;
     asserted here too). The write is one conditional UPDATE: a second click changes nothing."""
@@ -178,7 +187,8 @@ async def decide(
     if verb == "approve":
         sql = (
             "UPDATE assistant_knowledge SET status = 'approved', approved_by = :u, "
-            "approved_at = :now WHERE id = :i AND status = 'draft'"
+            "approved_at = :now WHERE id = :i AND status = 'draft' "
+            "AND (CAST(:h AS text) IS NULL OR text_sha256 = :h)"  # approve what the admin saw
         )
     elif verb == "retire":
         sql = (
@@ -189,14 +199,16 @@ async def decide(
         raise KnowledgeError(422, "verb must be approve or retire")
     r = (
         await conn.execute(
-            text(f"{sql} RETURNING {COLUMNS}, text_sha256"),
-            {"u": actor.actor_id, "now": now, "i": knowledge_id},
+            text(f"{sql} RETURNING {COLUMNS}"),
+            {"u": actor.actor_id, "now": now, "i": knowledge_id, **_h(verb, expect_sha)},
         )
     ).one_or_none()
     if r is None:
         known = await conn.scalar(
             text("SELECT status FROM assistant_knowledge WHERE id = :i"), {"i": knowledge_id}
         )
+        if known == "draft" and expect_sha:
+            raise KnowledgeError(409, "the text changed since you opened it: review it again")
         if known is None:
             raise KnowledgeError(404, "no such knowledge text")
         raise KnowledgeError(409, f"already {known}")
@@ -204,9 +216,11 @@ async def decide(
         conn, now, actor, "approved" if verb == "approve" else "retired", r.id,
         {"source": r.source, "text_sha256": r.text_sha256},
     )  # fmt: skip
-    d = row_dict(r)
-    d.pop("text_sha256", None)
-    return d
+    return row_dict(r)
+
+
+def _h(verb: str, sha: str | None) -> dict[str, Any]:
+    return {"h": sha} if verb == "approve" else {}
 
 
 async def delete_draft(

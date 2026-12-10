@@ -326,6 +326,7 @@ async def run(
                     enums=enums,
                     budget_left=s.assistant_tool_token_budget,
                     next_block=_next_block(p.prior_block_ids),
+                    knowledge_in_session=any(i.startswith("k") for i in p.prior_block_ids),
                     embedder=LlmClient(s.assistant_embed_url, timeout=30),
                     propose=propose if p.actor.can_propose else None,
                     observe=observe,  # evaluation harness only

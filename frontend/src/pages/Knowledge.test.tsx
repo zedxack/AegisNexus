@@ -6,7 +6,7 @@ import { Knowledge } from "./Knowledge";
 
 const row = (over: object = {}) => ({
   id: "k1", title: "db-01 xizmat oynasi", body: "Har yakshanba 02:00–04:00 UTC.", source: "manual", status: "draft", created_by: "tester",
-  created_at: "2026-12-09T08:00:00Z", approved_by: null, approved_at: null, retired_by: null, retired_at: null, indexed: false, ...over,
+  created_at: "2026-12-09T08:00:00Z", approved_by: null, approved_at: null, retired_by: null, retired_at: null, indexed: false, text_sha256: "a".repeat(64), ...over,
 });
 const base = (rows: object[]): Routes => ({
   "GET /assistant-status": { name: "Yordamchi-X", enabled: true, state: "ready", model_up: true, busy: false },
@@ -49,7 +49,7 @@ describe("knowledge page", () => {
     expect(await screen.findByText(/Bilim tasdiqlansinmi/)).toBeTruthy();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
     await sure("Tasdiqlash");
-    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/assistant/knowledge/k1/approve")).toBe(true));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === "/assistant/knowledge/k1/approve")?.body).toEqual({ text_sha256: "a".repeat(64) }));
     expect(await screen.findByText(/qidiruv indeksi yoʻq/)).toBeTruthy();
   });
 

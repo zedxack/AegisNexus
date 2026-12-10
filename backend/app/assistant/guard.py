@@ -56,9 +56,9 @@ def _load(path: str, mtime: float) -> Profanity:
     prefixes: list[str] = []
     phrases: list[str] = []
     for lang in data.values():
-        words.update(normalise(str(w)) for w in lang.get("words", []))
-        prefixes += [normalise(str(p)) for p in lang.get("prefixes", [])]
-        phrases += [normalise(str(p)) for p in lang.get("phrases", [])]
+        words.update(normalise(str(w)) for w in lang.get("words") or [] if str(w).strip())
+        prefixes += [normalise(str(p)) for p in lang.get("prefixes") or [] if str(p).strip()]
+        phrases += [normalise(str(p)) for p in lang.get("phrases") or [] if str(p).strip()]
     return Profanity(frozenset(words), tuple(dict.fromkeys(prefixes)), tuple(phrases))
 
 
@@ -70,7 +70,7 @@ def load(path: Path) -> Profanity:
     global _warned
     try:
         return _load(str(path), path.stat().st_mtime)
-    except (OSError, yaml.YAMLError, AttributeError):
+    except Exception:  # unreadable or malformed: never turn into an error for every question
         if not _warned:
             log.error("abusive-language config unreadable: the pre-check is OFF")
             _warned = True

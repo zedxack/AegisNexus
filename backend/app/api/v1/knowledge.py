@@ -86,16 +86,28 @@ async def propose(
         raise _fail(e) from None
 
 
+class DecideBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text_sha256: str | None = Field(None, pattern="^[0-9a-f]{64}$")  # the text the admin saw
+
+
 @router.post("/{knowledge_id}/{verb}")
 async def decide(
     knowledge_id: UUID, verb: Literal["approve", "retire"], request: Request, engine: Engine,
-    who: Admin,
+    who: Admin, body: DecideBody | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """Admin only. Approving embeds the text now when it can (`indexed`)."""
     _on()
     try:
         async with engine.begin() as conn:
-            row = await knowledge.decide(conn, utcnow(), _actor(who, request), knowledge_id, verb)
+            row = await knowledge.decide(
+                conn,
+                utcnow(),
+                _actor(who, request),
+                knowledge_id,
+                verb,
+                body.text_sha256 if body else None,
+            )
     except KnowledgeError as e:
         raise _fail(e) from None
     if verb == "approve":

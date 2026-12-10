@@ -93,7 +93,7 @@ export function Knowledge() {
     const done = { onSettled: () => setPending(null) };
     const fail = (e: unknown): void => setNotice(k.failed(e instanceof ApiError ? e.message : s.none));
     if (p.what === "withdraw") withdraw.mutate(p.row.id, { ...done, onError: fail });
-    else decide.mutate({ id: p.row.id, verb: p.what }, { ...done, onError: fail, onSuccess: (r) => { if (p.what === "approve" && !r.indexed) setNotice(k.notIndexed); } });
+    else decide.mutate({ id: p.row.id, verb: p.what, sha: p.row.text_sha256 }, { ...done, onError: fail, onSuccess: (r) => { if (p.what === "approve" && !r.indexed) setNotice(k.notIndexed); } });
   };
   return (
     <>

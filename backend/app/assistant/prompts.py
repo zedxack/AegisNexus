@@ -99,10 +99,21 @@ def _final(name: str, props: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _with_pattern(schema: Any, old: str, new: str) -> Any:
+    """Deep copy with one id pattern swapped (the k-block ids exist only when knowledge is on)."""
+    if isinstance(schema, dict):
+        return {k: (new if v == old else _with_pattern(v, old, new)) for k, v in schema.items()}
+    if isinstance(schema, list):
+        return [_with_pattern(v, old, new) for v in schema]
+    return schema
+
+
 def step_schema(enums: Enums, *, allow_tools: bool) -> dict[str, Any]:
     """One model step = one tool call OR the final answer. `answer` is the first property of
     the final args, so its text can be streamed while it is generated."""
     finals = [_final("answer", _ANSWER_ARGS), _final("explain", _EXPLAIN_ARGS)]
+    if not enums.knowledge:  # feature off: exactly the p7 grammar (ids d1..d999 only)
+        finals = _with_pattern(finals, "^[dk][0-9]{1,3}$", "^d[0-9]{1,3}$")
     return {"anyOf": [*(tool_branches(enums) if allow_tools else []), *finals]}
 
 

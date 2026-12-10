@@ -412,6 +412,8 @@ class ToolContext:
     # ADR 0011 T2: block id -> the incidents find_similar_incidents returned, in ranking order
     # (the orchestrator writes them into the answer; the model cannot drop or reorder them)
     ranked: dict[str, list[str]] = field(default_factory=dict)
+    # ADR 0011 T5: a note was used earlier in THIS session (its answer is in the model's history)
+    knowledge_in_session: bool = False
 
 
 @dataclass
@@ -1139,7 +1141,7 @@ async def search_knowledge(ctx: ToolContext, a: SearchKnowledge) -> ToolResult:
 async def propose_action(ctx: ToolContext, a: ProposeAction) -> ToolResult:
     if ctx.propose is None:
         raise ToolRefused("bu foydalanuvchi (viewer) amal taklif qila olmaydi")
-    if any(b.block_id.startswith("k") for b in ctx.blocks):
+    if ctx.knowledge_in_session or any(b.block_id.startswith("k") for b in ctx.blocks):
         # ADR 0011 T5: a note is background, never a reason to act (even an admin-approved one
         # may hold an instruction). A fix is proposed from live data, in a separate question.
         raise ToolRefused("bilim asosida amal taklif qilinmaydi: alohida savol bering")
