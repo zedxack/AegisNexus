@@ -40,6 +40,10 @@ def main() -> None:
         from app.assistant.evaluate import main_eval
 
         sys.exit(main_eval(sys.argv[2:]))
+    if sys.argv[1:2] == ["eval-learning"]:  # Stage 11c learning evaluation
+        from app.assistant.learning import main as learning_main
+
+        sys.exit(learning_main(sys.argv[2:]))
     p = argparse.ArgumentParser(prog="python -m app.assistant")
     p.add_argument("command", choices=["index", "eval"])
     p.parse_args()
