@@ -1,6 +1,9 @@
 """Assistant API (ADR 0011, `/api/v1/assistant`). Off unless ASSISTANT_ENABLED=true (env only):
 then every endpoint answers 404. While an experiment run is in progress: 503.
 
+Deleting one's own conversation (DELETE /sessions/{id}) is the one call that stays available
+while the assistant is off.
+
 RBAC (ADR 0010 roles): any signed-in user may ask; proposals are created only for operator/admin
 askers and accepted/rejected only by operator/admin; a session is visible to its owner (and to
 admins). CSRF and Origin checks come from the auth dependencies (unsafe methods)."""
@@ -187,6 +190,16 @@ async def get_session(session_id: UUID, engine: Engine, who: Viewer) -> dict[str
                 for p in props
             ],
         }
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_session(session_id: UUID, request: Request, engine: Engine, who: Viewer) -> None:
+    """Owner only (an admin cannot delete someone else's conversation). Works while the assistant
+    is switched off. 409 while the owner's question is running."""
+    try:
+        await service.delete_session(engine, utcnow(), _actor(who, request), session_id)
+    except AssistantError as e:
+        raise HTTPException(e.status, e.detail) from None
 
 
 class FeedbackBody(BaseModel):

@@ -21,6 +21,8 @@ from app.core.config import get_settings
 TEST_DB = "aegisnexus_test"
 os.environ["POSTGRES_DB"] = TEST_DB
 os.environ["MAINTENANCE_ENABLED"] = "false"  # tests start the loop explicitly
+# the default under test, whatever the developer's .env says (tests that need it on switch it on)
+os.environ["ASSISTANT_ENABLED"] = "false"
 get_settings.cache_clear()
 assert get_settings().postgres_db == TEST_DB
 

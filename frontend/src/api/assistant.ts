@@ -1,7 +1,7 @@
 // /api/v1/assistant (docs/api.md): shapes, reads, decisions and the streamed question.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createSseParser } from "../lib/sse";
-import { getJson, postJson, postStream } from "./client";
+import { deleteJson, getJson, postJson, postStream } from "./client";
 
 export interface AssistantStatus {
   name: string; enabled: boolean; state: "off" | "ready" | "paused" | "not_ready"; model_up: boolean; busy: boolean;
@@ -54,6 +54,14 @@ export function useProposalDecision() {
   return useMutation({
     mutationFn: ({ id, verb }: { id: string; verb: "accept" | "reject" }) => postJson<Accepted>(`/assistant/proposals/${id}/${verb}`),
     onSettled: () => { void qc.invalidateQueries(); },
+  });
+}
+
+export function useDeleteSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteJson(`/assistant/sessions/${encodeURIComponent(id)}`),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["assistant"] }); },
   });
 }
 

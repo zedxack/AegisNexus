@@ -568,6 +568,13 @@ export const s = {
     internet: "kerak emas",
     access: "faqat oʻqish + taklif",
     states: { off: "oʻchiq", ready: "tayyor", paused: "toʻxtatilgan", not_ready: "sozlanmagan" } as Record<string, string>,
+    deleteChat: "Oʻchirish",
+    deleteTitle: "Suhbat oʻchirilsinmi?",
+    deleteText: "Suhbatning barcha savollari, javoblari, takliflari va baholari oʻchiriladi. Buni qaytarib boʻlmaydi.",
+    deleteConfirm: "Oʻchirish",
+    deleteCancel: "Bekor qilish",
+    deleteFailed: "Suhbat oʻchirilmadi.",
+    deleteBusy: "Savol hali javob bermoqda: keyinroq urinib koʻring.",
     telegram: {
       title: "Telegram",
       intro: (name: string) => `${name}ʼga Telegramʼdan savol berish uchun akkauntingizni bogʻlang. Bogʻlash tasdiqlash huquqini bermaydi.`,

@@ -467,6 +467,35 @@ async def _persist(p: Prepared, out: Outcome, now: datetime) -> UUID:
     return UUID(str(mid))
 
 
+async def delete_session(
+    engine: AsyncEngine, now: datetime, actor: Actor, session_id: UUID
+) -> None:
+    """The owner deletes one conversation: its messages, proposals and ratings go with it (they
+    reference the session ON DELETE CASCADE). Refused while the owner has a question running (its
+    answer could not be stored). The audit keeps the action and the session id, no text. Needs
+    no ASSISTANT_ENABLED: nobody should have to switch the assistant on to delete their data."""
+    async with engine.begin() as conn:
+        owner = await conn.scalar(
+            text("SELECT actor FROM assistant_sessions WHERE id = :s FOR UPDATE"), {"s": session_id}
+        )
+        if owner != _user_key(actor):  # also hides other people's sessions from admins
+            raise AssistantError(404, "no such session", "no_session")
+        free = await conn.scalar(
+            text("SELECT pg_try_advisory_xact_lock(:c, hashtext(:k))"),
+            {"c": LOCK_CLASS, "k": _user_key(actor)},
+        )
+        if not free:
+            raise AssistantError(
+                409, "a question is in progress: try again when it is done", "busy"
+            )
+        await conn.execute(text("DELETE FROM assistant_sessions WHERE id = :s"), {"s": session_id})
+        await audit_event(
+            conn, now, actor_id=actor.actor_id, actor_type=actor.actor_type,
+            action="assistant.session_deleted", entity_type="assistant_session",
+            entity_id=session_id, ip=actor.ip,
+        )  # fmt: skip
+
+
 async def save_feedback(
     conn: AsyncConnection,
     now: datetime,

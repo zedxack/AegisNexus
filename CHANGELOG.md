@@ -18,6 +18,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `/api/v1/telegram-link`, migration 0011, a Telegram card on the assistant page, and
   `docs/assistant/telegram-checklist.md` (not yet run against real Telegram).
 
+### Added (cont.)
+- Delete your own assistant conversation (web list, with a confirmation; `DELETE /api/v1/assistant/sessions/{id}`, owner
+  only). Messages, proposals and ratings go with it; the audit keeps only the action and the session id.
+
 ### Changed
 - The responder joins the internal assistant network and answers assistant messages from its existing poller.
 

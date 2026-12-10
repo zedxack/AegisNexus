@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Link } from "react-router";
 import { describe, expect, it } from "vitest";
 import { SummaryCard } from "../components/assistant/SummaryCard";
@@ -160,5 +160,34 @@ describe("telegram linking", () => {
     expect(await screen.findByText(/TELEGRAM_BOT_TOKEN/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Telegramʼni bogʻlash" })).toBeNull();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+});
+
+describe("deleting a conversation", () => {
+  const sessions = [{ id: "s1", channel: "api", created_at: "", last_activity_at: "2026-12-08T06:15:00Z", title: "Nega CPU oshdi?", questions: 1 }];
+  const routes = (): Routes => ({ ...base, "GET /assistant/sessions": sessions, "DELETE /assistant/sessions/s1": () => new Response(null, { status: 204 }) });
+
+  it("asks first, and deletes only after the confirmation", async () => {
+    const { calls, show } = setup("viewer", routes());
+    show(<Assistant />, "/assistant?s=s1");
+    fireEvent.click(await screen.findByRole("button", { name: "Oʻchirish: Nega CPU oshdi?" }));
+    expect(await screen.findByText(/Suhbat oʻchirilsinmi/)).toBeTruthy();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Bekor qilish" }));
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Oʻchirish: Nega CPU oshdi?" }));
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Oʻchirish", hidden: true }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/assistant/sessions/s1")).toBe(true));
+  });
+
+  it("says so when a question is still running", async () => {
+    const { show } = setup("viewer", { ...routes(), "DELETE /assistant/sessions/s1": () => Response.json({ detail: "a question is in progress" }, { status: 409 }) });
+    show(<Assistant />, "/assistant");
+    fireEvent.click(await screen.findByRole("button", { name: "Oʻchirish: Nega CPU oshdi?" }));
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Oʻchirish", hidden: true }));
+    expect(await screen.findByText(/hali javob bermoqda/)).toBeTruthy();
   });
 });
