@@ -15,6 +15,7 @@ from app.models.metric import MetricSample
 from app.models.notification import Notification
 from app.models.playbook import Playbook
 from app.models.server import Server
+from app.models.telegram import TelegramLink, TelegramLinkCode
 from app.models.user import User
 
 __all__ = [
@@ -34,5 +35,7 @@ __all__ = [
     "Notification",
     "Playbook",
     "Server",
+    "TelegramLink",
+    "TelegramLinkCode",
     "User",
 ]

@@ -1,0 +1,26 @@
+# 2026-12-08T10:09:57Z commit c1565e1; Bot API = local stub, no request left the machine
+link: linked
+
+Q: web-01 serverida hozir qanday faol alertlar bor? -> asked
+[editMessageText, 44 s, parse_mode=False, 275 chars]
+Sardor · eksperimental
+
+web-01 serverida hozir faol (firing) alertlar yo'q.
+
+Manbalar: d1 · list_alerts
+✓ Javobdagi sonlar tool natijalarida bor. Ma'nosi tekshirilmaydi — manbani tekshiring.
+To'liq javob: http://localhost:8000/assistant?s=01a25521-b104-7c3a-bd47-b12e50499736
+buttons: ['Foydali', "Noto'g'ri"]
+
+Q: Barcha serverlarning holati qanday? -> asked
+[editMessageText, 104 s, parse_mode=False, 408 chars]
+Sardor · eksperimental
+
+Barcha serverlar (db-01, web-01, file-01) hozir «online» holatda. Ularda yonib turgan alertlar yo'q va ochiq insidentlar ham yo'q.
+
+Manbalar: d1 · get_server_status, d2 · get_server_status, d3 · get_server_status
+✓ Javobdagi sonlar tool natijalarida bor. Ma'nosi tekshirilmaydi — manbani tekshiring.
+To'liq javob: http://localhost:8000/assistant?s=01a25522-5afc-71f7-9ad3-bb9264773e5d
+buttons: ['Foydali', "Noto'g'ri"]
+feedback: saved
+unlink: unlinked

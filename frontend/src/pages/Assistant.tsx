@@ -1,13 +1,16 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router";
-import { useAssistantStatus, useSession, useSessions, type AssistantStatus } from "../api/assistant";
+import { useState } from "react";
+import { ApiError } from "../api/client";
+import { useAssistantStatus, useDeleteSession, useSession, useSessions, type AssistantStatus, type SessionRow } from "../api/assistant";
 import { useAuth } from "../auth/auth";
 import { Answer } from "../components/assistant/Answer";
 import { Composer } from "../components/assistant/Composer";
 import { useAssistant } from "../components/assistant/context";
+import { TelegramLink } from "../components/assistant/TelegramLink";
 import { StateNotice } from "../components/assistant/StateNotice";
 import { PageHead } from "../components/PageHead";
-import { Async, Card, EmptyState, LoadingState, Pill, usePageTitle } from "../components/ui";
+import { Async, Card, ConfirmDialog, EmptyState, LoadingState, Pill, usePageTitle } from "../components/ui";
 import { fromMessage, type AskFailure } from "../lib/assistant";
 import { dateAndTime } from "../lib/format";
 import { s } from "../strings";
@@ -82,6 +85,7 @@ function Side({ status }: { status: AssistantStatus }) {
           <div><span>{a.stAccess}</span><span>{a.access}</span></div>
         </div>
       </Card>
+      <TelegramLink name={status.name} />
       <Card title={a.canTitle}><ul className="bullets">{a.can.map((x) => <li key={x}>{x}</li>)}</ul></Card>
       <div className="card dashed small mute">{a.limits(status.name)}</div>
     </aside>
@@ -98,6 +102,9 @@ export function Assistant() {
   const sessions = useSessions(ready);
   const open = (id: string | null): void => setParams(id ? { s: id } : {}, { replace: true });
   const current = sessions.data?.find((x) => x.id === sessionId);
+  const remove = useDeleteSession();
+  const [deleting, setDeleting] = useState<SessionRow | null>(null);
+  const deleteError = remove.error instanceof ApiError && remove.error.status === 409 ? s.assistant.deleteBusy : remove.isError ? s.assistant.deleteFailed : null;
 
   return (
     <Async q={status} rows={3}>
@@ -119,10 +126,17 @@ export function Assistant() {
                     <button type="button" className="item" aria-current={x.id === sessionId} onClick={() => open(x.id)}>
                       <span>{x.title ?? s.none}</span><span className="tiny dim">{dateAndTime(x.last_activity_at)} · {s.assistant.questions(x.questions)}</span>
                     </button>
+                    <button type="button" className="btn ghost tiny" disabled={busy} aria-label={`${s.assistant.deleteChat}: ${x.title ?? s.none}`} onClick={() => { remove.reset(); setDeleting(x); }}>{s.assistant.deleteChat}</button>
                   </li>
                 ))}
               </ul>
+              {deleteError && <p className="small tone-crit" role="alert">{deleteError}</p>}
             </section>
+            {deleting && (
+              <ConfirmDialog title={s.assistant.deleteTitle} text={`${s.assistant.deleteText} (${deleting.title ?? s.none})`} confirm={s.assistant.deleteConfirm}
+                cancel={s.assistant.deleteCancel} danger busy={remove.isPending} onCancel={() => setDeleting(null)}
+                onConfirm={() => remove.mutate(deleting.id, { onSuccess: () => { if (deleting.id === sessionId) open(null); }, onSettled: () => setDeleting(null) })} />
+            )}
             <Chat status={st} sessionId={sessionId} initial={params.get("q") ?? ""} onSession={open} />
             <Side status={st} />
           </div>

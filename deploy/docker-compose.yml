@@ -128,11 +128,20 @@ services:
       RESPONDER_HMAC_KEY: ${RESPONDER_HMAC_KEY:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      # Assistant over Telegram (ADR 0011 T4): the one process that reads the bot's updates also
+      # answers questions. Same switch, role and name as the backend.
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_NAME: ${ASSISTANT_NAME:-Sardor}
+      ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}
+      # Signs the feedback buttons only; empty => answers have no buttons.
+      ASSISTANT_TELEGRAM_KEY: ${ASSISTANT_TELEGRAM_KEY:-}
+      DASHBOARD_URL: ${DASHBOARD_URL-http://localhost:8000}
     volumes:
       - ./playbooks:/etc/aegis/playbooks:ro
     depends_on:
       migrate:
         condition: service_completed_successfully
+    networks: [default, assistant]
 
   # Assistant model server (ADR 0011): llama-server pinned by digest, Qwen3.5-4B Q4_K_M read-only,
   # on an INTERNAL network (no route out), read-only root, no capabilities, memory capped.
@@ -189,7 +198,8 @@ services:
 
 networks:
   default: {}
-  # No route to the outside world: the model containers can only be reached by the backend.
+  # No route to the outside world: the model containers can only be reached by the backend and
+  # the responder (assistant over Telegram).
   assistant:
     internal: true
 

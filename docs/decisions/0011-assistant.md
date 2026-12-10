@@ -245,3 +245,38 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   ichida). Shablon o'zgarsa test yiqiladi.
 * **O'zgarmaydi:** prompt (p7), yangi grant yo'q, tool natijasi ≤ 600 token (narxi: qisqartirilgan ro'yxatda 1–2 qator
   kam), test v1/v2 bandlari va natijalari.
+
+### T4 — Sardor Telegram orqali (2026-12-08, Stage 11b, foydalanuvchi qarori)
+
+* **Qayerda ishlaydi:** bitta bot tokeni uchun `getUpdates` ni faqat bitta jarayon o'qiy oladi va u allaqachon `responder`
+  (L3 tugmalari). Sardor xabarlari o'sha poller'dan alohida `asyncio` vazifalariga beriladi: 3 daqiqalik savol tasdiq
+  tugmalarini to'smaydi, assistant xatosi poller'ni to'xtatmaydi. Buning uchun `responder` ichki `assistant` tarmog'iga
+  qo'shiladi va `ASSISTANT_*` sozlamalarini oladi. Rad etilgan: alohida bot jarayoni (tasdiq yo'lini ko'chirish kerak
+  bo'lardi); savolni `backend` bajarishi (bot tokeni yana bir konteynerga tarqaladi).
+* **Bog'lash:** veb'da bir martalik kod (10 belgi ≈ 50 bit, 10 daqiqa, bazada faqat SHA-256) → botda `/link KOD`.
+  Yangi kod eskisini bekor qiladi; noto'g'ri urinishlar cheklanadi (5 ta / 10 daqiqa). `/unlink` va veb'dan bekor qilish.
+* **Bog'lanish alohida jadvalda (`telegram_links`), `users.telegram_chat_id` da emas.** O'sha ustun L3 tasdiq huquqini
+  beradi (ADR 0006); savol berish uchun bog'lanish hech kimga tasdiq huquqi **qo'shmasligi** kerak. Tasdiq kodi
+  o'zgarmaydi.
+* **Ruxsat:** faqat `TELEGRAM_CHAT_ID` chati. Boshqa chat va bog'lanmagan foydalanuvchi rad etiladi va auditga yoziladi
+  (xabar matni va kod yozilmaydi; bir yuboruvchidan 10 daqiqada 5 tadan keyin jim tashlanadi). Savol: `/<ism> savol`
+  (buyruq nomi `ASSISTANT_NAME` dan), chat shaxsiy bo'lsa oddiy matn ham. 5 daqiqadan eski xabar bajarilmaydi.
+* **Rol va limitlar veb bilan bir xil:** o'sha foydalanuvchi (`user:<login>`), o'sha orchestrator, o'sha rate limit,
+  bir vaqtda bitta savol, global navbat 1; suhbat veb'da ham ko'rinadi (`channel = telegram`, auditda kanal).
+* **Matn:** `parse_mode` ishlatilmaydi (HTML/Markdown talqin qilinmaydi); model va ma'lumotdan kelgan matndagi havola,
+  `@mention` va `/buyruq` ko'rinishlari bosilmaydigan o'xshash belgilarga almashtiriladi; ≤ 4096 belgi.
+* **Takliflar faqat ma'lumot:** Telegram'dan qabul/rad yo'q. Taklif tugmasi veb'da Sardor sahifasidagi javobda
+  turibdi (insident sahifasida emas), shuning uchun xabar o'sha sahifaga havola beradi, insident bo'lsa unga ham.
+* **Baholash tugmalari:** alohida kalit `ASSISTANT_TELEGRAM_KEY` bilan HMAC (`RESPONDER_HMAC_KEY` emas). Kalit
+  yo'q bo'lsa tugmalar chiqmaydi.
+* **Toshqin va chetlab o'tish:** bir yuboruvchidan daqiqada 10 ta xabar; bir yuboruvchiga bitta, hammaga 4 ta
+  parallel savol (bot javoblari L3 so'rovlari bilan bitta chatga ketadi). Forward, inline-bot va chat nomidan
+  yuborilgan xabarlar bajarilmaydi. Ko'rilgan, lekin ishlatilmagan `/link` kodi yaroqsiz qilinadi.
+  `ASSISTANT_ENABLED=false` da faqat `/link`, `/unlink` va "o'chiq" javobi; begonalarga javob yo'q.
+  `/buyruq@boshqabot` bajarilmaydi (`getMe`; nom noma'lum bo'lsa ham bajarilmaydi). Veb kod bermaydi, agar `responder`
+  bot tokeni yo'qligini xabar qilgan bo'lsa (`runtime_settings.telegram_assistant`; token backend'ga o'tmaydi).
+* **Maxfiylik (Stage 11b):** suhbat matni faqat `assistant_messages` da turadi va egasi uni o'chira oladi
+  (`DELETE /assistant/sessions/{id}`); `audit_logs` da savol/javob matni yo'q — savol uchun SHA-256 va uzunlik, modelning
+  erkin `reason` matni uchun SHA-256, belgilar uchun faqat nomi. Mavjud yozuvlar 0012 migratsiyasi bilan almashtirildi.
+* **O'zgarmaydi:** xavfsizlik modeli (tool'lar `aegis_assistant` roli), yangi grant yo'q, prompt (p7), L3 tasdiq faqat
+  `decide()`, `ASSISTANT_ENABLED=false` standart.

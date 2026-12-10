@@ -41,23 +41,46 @@ QUEUE_POLL_SECONDS = 0.5
 
 
 class AssistantError(Exception):
-    def __init__(self, status: int, detail: str) -> None:
+    def __init__(self, status: int, detail: str, code: str = "") -> None:
         super().__init__(detail)
         self.status = status
         self.detail = detail
+        self.code = code  # for channels that word the refusal themselves (Telegram)
 
 
 async def gate(engine: AsyncEngine, settings: Settings) -> None:
     if not settings.assistant_enabled:
-        raise AssistantError(404, "assistant is disabled (ASSISTANT_ENABLED=false)")
+        raise AssistantError(404, "assistant is disabled (ASSISTANT_ENABLED=false)", "disabled")
     async with engine.connect() as conn:
         running = await conn.scalar(
             text("SELECT EXISTS (SELECT 1 FROM experiment_runs WHERE status = 'running')")
         )
     if running:
-        raise AssistantError(503, "experiment run in progress: the assistant is paused")
+        raise AssistantError(
+            503, "experiment run in progress: the assistant is paused", "experiment"
+        )
     if settings.assistant_db_password is None:
-        raise AssistantError(503, "ASSISTANT_DB_PASSWORD is not set: the assistant cannot read")
+        raise AssistantError(
+            503, "ASSISTANT_DB_PASSWORD is not set: the assistant cannot read", "not_ready"
+        )
+
+
+def sha256(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def audit_args(args: dict[str, Any]) -> dict[str, Any]:
+    """Tool arguments for the audit: identifiers as they are, the model's free text (`reason` of a
+    proposal or a refusal) only as a hash."""
+    out = {k: v for k, v in args.items() if k != "reason"}
+    if "reason" in args:
+        out["reason_sha256"] = sha256(str(args["reason"]))
+    return out
+
+
+def audit_flags(flags: list[dict[str, Any]]) -> list[str]:
+    """Which checks fired, not the values they quote (those are pieces of the answer)."""
+    return [str(f.get("flag", "?")) for f in flags]
 
 
 def _user_key(actor: Actor) -> str:
@@ -78,6 +101,7 @@ class Prepared:
     received: float  # loop time when the question arrived
     prior_block_ids: set[str] = field(default_factory=set)
     lock_engine: AsyncEngine | None = None
+    channel: str = "api"
 
 
 async def prepare(
@@ -106,7 +130,7 @@ async def prepare(
         )
         await lock_conn.commit()
         if not got:
-            raise AssistantError(429, "you already have a question in progress")
+            raise AssistantError(429, "you already have a question in progress", "in_progress")
         async with engine.begin() as conn:
             since = now - timedelta(seconds=settings.assistant_rate_limit_window_seconds)
             used = await conn.scalar(
@@ -122,6 +146,7 @@ async def prepare(
                     429,
                     f"rate limit: {settings.assistant_rate_limit_count} questions per "
                     f"{settings.assistant_rate_limit_window_seconds // 60} minutes",
+                    "rate_limit",
                 )
             if session_id is None:
                 session_id = await conn.scalar(
@@ -181,7 +206,9 @@ async def prepare(
                 details={
                     "session_id": str(session_id),
                     "channel": channel,
-                    "question": question[:300],
+                    # the text itself lives only in assistant_messages (the user can delete it)
+                    "question_sha256": sha256(question),
+                    "question_length": len(question),
                 },
             )
     except BaseException:
@@ -189,8 +216,9 @@ async def prepare(
         raise
     ids = {s["block_id"] for steps in prior for s in steps if s.get("block_id")}
     return Prepared(
-        engine, settings, actor, session_id, qid, question, lock_conn, received, ids, lock_engine
-    )
+        engine, settings, actor, session_id, qid, question, lock_conn, received, ids, lock_engine,
+        channel,
+    )  # fmt: skip
 
 
 async def _release(lock_engine: AsyncEngine, lock_conn: AsyncConnection) -> None:
@@ -434,7 +462,8 @@ async def _persist(p: Prepared, out: Outcome, now: datetime) -> UUID:
                 entity_id=mid,
                 ip=p.actor.ip,
                 details={
-                    k: st[k] for k in ("n", "tool", "args", "outcome", "block_id", "rows", "tokens")
+                    **{k: st[k] for k in ("n", "tool", "outcome", "block_id", "rows", "tokens")},
+                    "args": audit_args(dict(st["args"] or {})),  # type: ignore[arg-type]
                 },
             )
         await audit_event(
@@ -447,15 +476,82 @@ async def _persist(p: Prepared, out: Outcome, now: datetime) -> UUID:
             entity_id=mid,
             ip=p.actor.ip,
             details={
+                "channel": p.channel,
                 "status": out.status,
                 "answer_sha256": hashlib.sha256(out.answer.encode()).hexdigest(),
                 "citations": out.citations,
-                "flags": out.flags,
+                "flags": audit_flags(out.flags),
                 "metrics": out.metrics,
                 "question_id": str(p.question_id),
             },
         )
     return UUID(str(mid))
+
+
+async def delete_session(
+    engine: AsyncEngine, now: datetime, actor: Actor, session_id: UUID
+) -> None:
+    """The owner deletes one conversation: its messages, proposals and ratings go with it (they
+    reference the session ON DELETE CASCADE). Refused while the owner has a question running (its
+    answer could not be stored). The audit keeps the action and the session id, no text. Needs
+    no ASSISTANT_ENABLED: nobody should have to switch the assistant on to delete their data."""
+    async with engine.begin() as conn:
+        owner = await conn.scalar(
+            text("SELECT actor FROM assistant_sessions WHERE id = :s FOR UPDATE"), {"s": session_id}
+        )
+        if owner != _user_key(actor):  # also hides other people's sessions from admins
+            raise AssistantError(404, "no such session", "no_session")
+        free = await conn.scalar(
+            text("SELECT pg_try_advisory_xact_lock(:c, hashtext(:k))"),
+            {"c": LOCK_CLASS, "k": _user_key(actor)},
+        )
+        if not free:
+            raise AssistantError(
+                409, "a question is in progress: try again when it is done", "busy"
+            )
+        await conn.execute(text("DELETE FROM assistant_sessions WHERE id = :s"), {"s": session_id})
+        await audit_event(
+            conn, now, actor_id=actor.actor_id, actor_type=actor.actor_type,
+            action="assistant.session_deleted", entity_type="assistant_session",
+            entity_id=session_id, ip=actor.ip,
+        )  # fmt: skip
+
+
+async def save_feedback(
+    conn: AsyncConnection,
+    now: datetime,
+    actor: Actor,
+    message_id: UUID,
+    rating: str,
+    correction: str | None,
+    channel: str,
+) -> UUID | None:
+    """One rating per user per answer, on the user's OWN answers only (None otherwise)."""
+    owner = await conn.scalar(
+        text(
+            "SELECT s.actor FROM assistant_messages m JOIN assistant_sessions s "
+            "ON s.id = m.session_id WHERE m.id = :m AND m.role = 'assistant'"
+        ),
+        {"m": message_id},
+    )
+    if owner != _user_key(actor):
+        return None
+    fid = await conn.scalar(
+        text(
+            "INSERT INTO assistant_feedback (message_id, actor, rating, correction, "
+            "created_at) VALUES (:m, :a, :r, :c, :now) ON CONFLICT (message_id, actor) "
+            "DO UPDATE SET rating = EXCLUDED.rating, correction = EXCLUDED.correction, "
+            "created_at = EXCLUDED.created_at RETURNING id"
+        ),
+        {"m": message_id, "a": owner, "r": rating, "c": correction, "now": now},
+    )
+    await audit_event(
+        conn, now, actor_id=actor.actor_id, actor_type=actor.actor_type,
+        action="assistant.feedback", entity_type="assistant_message", entity_id=message_id,
+        ip=actor.ip,
+        details={"rating": rating, "has_correction": correction is not None, "channel": channel},
+    )  # fmt: skip
+    return UUID(str(fid))
 
 
 async def warmup(settings: Settings, engine: AsyncEngine) -> dict[str, Any]:

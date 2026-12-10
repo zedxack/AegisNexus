@@ -60,6 +60,11 @@ export async function putJson<T>(path: string, body: unknown): Promise<T> {
   return (await send("PUT", path, body)).json() as Promise<T>;
 }
 
+export async function deleteJson<T>(path: string): Promise<T | undefined> {
+  const res = await send("DELETE", path);
+  return (res.status === 204 ? undefined : await res.json()) as T | undefined;
+}
+
 /** A POST whose response body is read by the caller (the assistant's SSE answer). */
 export function postStream(path: string, body: unknown, signal: AbortSignal): Promise<Response> {
   return send("POST", path, body, signal);

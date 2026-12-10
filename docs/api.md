@@ -74,6 +74,7 @@ Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa 
 | `POST /assistant/ask` `{question, session_id?}` | viewer+ (CSRF) | SSE oqimi (quyida). Yangi sessiya yoki o'zingizniki. |
 | `GET /assistant/sessions` | viewer+ | O'z sessiyalaringiz (admin ham faqat o'zinikini ko'radi), yangisi birinchi, 30 tagacha: `title` = birinchi savol, `questions` soni. |
 | `GET /assistant/sessions/{id}` | egasi yoki admin | Xabarlar (qadamlar va data blok matni `text`, iqtiboslar, belgilar, o'lchovlar, o'z bahoingiz `feedback`) va takliflar. |
+| `DELETE /assistant/sessions/{id}` | faqat egasi (CSRF) | `204`. Suhbatning xabarlari, takliflari va baholari o'chadi (`ON DELETE CASCADE`); boshqa birovniki (admin ham) `404`; egasining savoli yugurib turgan bo'lsa `409`. Yordamchi o'chiq bo'lsa ham ishlaydi. Audit: `assistant.session_deleted` + sessiya id, matnsiz. Bajarilgan amallar (`actions`) va Telegram bog'lanishi (akkaunt darajasida) qoladi. |
 | `GET /assistant-status` | viewer+ | `{name, enabled, state: off\|ready\|paused\|not_ready, model_up, busy}`. `/assistant/*` dan tashqarida: yordamchi o'chiq bo'lsa ham javob beradi (dashboard nomni va holatni shundan oladi). |
 | `POST /assistant/feedback` `{message_id, rating: up\|down, correction?}` | viewer+ (CSRF) | Faqat o'z javobingizga; qayta yuborish yangilaydi. |
 | `POST /assistant/proposals/{id}/accept` | operator+ (CSRF) | Responder'ning o'sha yo'li: mos yonib turgan alert + `_skip_reason` + `_create_action`; L3 → `pending_approval`, tasdiq faqat `/actions/{id}/approve` (ya'ni `decide()`). Javob: `outcome` (`created` / `already_exists` / skip sababi), `action_id`, `action_status`, `risk_level` (amal bo'lsa — amalning o'z darajasi; `already_exists` da responder oldinroq yaratgan **mavjud** amal), `note` (`pending_approval` bo'lsa: tasdiq faqat `decide()` yo'li — Telegram, `/actions/{id}/approve` yoki CLI; taklifni qabul qilish tasdiq emas). |
@@ -126,3 +127,20 @@ uchun `aegis_assistant` roli), `ASSISTANT_LLM_URL` / `ASSISTANT_EMBED_URL` (comp
 `ASSISTANT_TIMEOUT_SECONDS` (180), `ASSISTANT_QUEUE_WAIT_SECONDS` (120), `ASSISTANT_RATE_LIMIT_COUNT` (10) /
 `_WINDOW_SECONDS` (600), `ASSISTANT_PROPOSAL_TTL_SECONDS` (1800), `ASSISTANT_TOOL_TOKEN_BUDGET` (600),
 `ASSISTANT_MAX_STEPS` (4).
+
+## Telegram bog'lash (Stage 11b, ADR 0011 T4): `/api/v1/telegram-link`
+
+Har kim faqat **o'z** akkauntini boshqaradi. Yordamchi o'chiq bo'lsa ham ishlaydi.
+
+| Yo'l | Ruxsat | Mazmun |
+|---|---|---|
+| `GET /telegram-link` | viewer+ | `{linked, telegram_username, linked_at, command, available, reason}` (`command` — botdagi savol buyrug'i, `ASSISTANT_NAME` dan; `available=false` — Telegram kanali yo'q: `reason` `not_configured` yoki `unknown`). Holatni `responder` ishga tushganda `runtime_settings` ga yozadi (bot tokeni faqat unda). |
+| `POST /telegram-link/code` | viewer+ (CSRF) | kanal yo'q bo'lsa `409`; aks holda `{code, expires_at}`: bir martalik, 10 daqiqa; faqat shu javobda ko'rinadi (bazada xesh); yangi kod eskisini bekor qiladi. |
+| `DELETE /telegram-link` | viewer+ (CSRF) | Bog'lanish va ochiq kodni o'chiradi: `{linked: false, revoked}`. |
+
+Bot buyruqlari (faqat `TELEGRAM_CHAT_ID` chatida; `responder` jarayoni; `/buyruq@boshqabot` bajarilmaydi, nomsiz yoki o'z botimiz nomi bilan ishlaydi): `/link KOD`, `/unlink`, `/help`,
+`/sardor savol`; shaxsiy chatda oddiy matn ham savol. Baholash tugmalari `ASSISTANT_TELEGRAM_KEY` bilan imzolanadi.
+Takliflarni Telegram'dan qabul qilib bo'lmaydi; L3 tasdiq o'zgarmagan.
+
+Sozlamalar (`responder`): `ASSISTANT_ENABLED`, `ASSISTANT_NAME`, `ASSISTANT_DB_PASSWORD`, `ASSISTANT_TELEGRAM_KEY`,
+`DASHBOARD_URL` (xabarlardagi havola; bo'sh — havolasiz).

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Link } from "react-router";
 import { describe, expect, it } from "vitest";
 import { SummaryCard } from "../components/assistant/SummaryCard";
@@ -7,7 +7,8 @@ import { setup, type Routes } from "../test-utils";
 import { Assistant } from "./Assistant";
 
 const status = (over: object = {}) => ({ name: "Yordamchi-X", enabled: true, state: "ready", model_up: true, busy: false, ...over });
-const base: Routes = { "GET /assistant-status": status(), "GET /assistant/sessions": [], "GET /playbooks": [] };
+const unlinked = { linked: false, telegram_username: null, linked_at: null, command: "sardor", available: true, reason: null };
+const base: Routes = { "GET /assistant-status": status(), "GET /assistant/sessions": [], "GET /playbooks": [], "GET /telegram-link": unlinked };
 const input = () => screen.getByRole("textbox", { name: "Yordamchi-Xga savol" });
 const sse = (events: [string, object][]) => () =>
   new Response(events.map(([e, d], i) => `id: ${i + 1}\nevent: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join(""), { headers: { "Content-Type": "text/event-stream" } });
@@ -118,5 +119,75 @@ describe("review regressions", () => {
     await screen.findByText("CPU 92 %.");
     expect(screen.getByText(/Nega CPU oshdi\?/)).toBeTruthy();
     expect(screen.queryByText(/Keyingi savol/)).toBeNull();
+  });
+});
+
+describe("telegram linking", () => {
+  const status = { name: "Sardor", enabled: false, state: "off", model_up: false, busy: false };
+
+  it("shows a one-time code as the exact bot message, also while the assistant is off", async () => {
+    const { calls, show } = setup("viewer", {
+      "GET /assistant-status": status,
+      "GET /telegram-link": unlinked,
+      "POST /telegram-link/code": { code: "ABCDE23456", expires_at: new Date(Date.now() + 600_000).toISOString() },
+    });
+    show(<Assistant />, "/assistant");
+    expect(screen.queryByText(/ABCDE23456/)).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Telegramʼni bogʻlash" }));
+    expect(await screen.findByText("/link ABCDE23456")).toBeTruthy();
+    expect(calls.filter((c) => c.method === "POST" && c.path === "/telegram-link/code")).toHaveLength(1);
+  });
+
+  it("a linked account can be revoked", async () => {
+    const { calls, show } = setup("operator", {
+      "GET /assistant-status": status,
+      "GET /telegram-link": { ...unlinked, linked: true, telegram_username: "ali", linked_at: "2026-12-08T07:00:00Z" },
+      "DELETE /telegram-link": { linked: false, revoked: true },
+    });
+    show(<Assistant />, "/assistant");
+    expect(await screen.findByText(/@ali/)).toBeTruthy();
+    expect(screen.getByText(/\/sardor savolingiz/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bogʻlanishni bekor qilish" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/telegram-link")).toBe(true));
+  });
+
+  it("offers no button, and says why, when Telegram is not set up", async () => {
+    const { calls, show } = setup("viewer", {
+      "GET /assistant-status": status,
+      "GET /telegram-link": { ...unlinked, available: false, reason: "not_configured" },
+    });
+    show(<Assistant />, "/assistant");
+    expect(await screen.findByText(/TELEGRAM_BOT_TOKEN/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Telegramʼni bogʻlash" })).toBeNull();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+});
+
+describe("deleting a conversation", () => {
+  const sessions = [{ id: "s1", channel: "api", created_at: "", last_activity_at: "2026-12-08T06:15:00Z", title: "Nega CPU oshdi?", questions: 1 }];
+  const routes = (): Routes => ({ ...base, "GET /assistant/sessions": sessions, "DELETE /assistant/sessions/s1": () => new Response(null, { status: 204 }) });
+
+  it("asks first, and deletes only after the confirmation", async () => {
+    const { calls, show } = setup("viewer", routes());
+    show(<Assistant />, "/assistant?s=s1");
+    fireEvent.click(await screen.findByRole("button", { name: "Oʻchirish: Nega CPU oshdi?" }));
+    expect(await screen.findByText(/Suhbat oʻchirilsinmi/)).toBeTruthy();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Bekor qilish" }));
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Oʻchirish: Nega CPU oshdi?" }));
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Oʻchirish", hidden: true }));
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/assistant/sessions/s1")).toBe(true));
+  });
+
+  it("says so when a question is still running", async () => {
+    const { show } = setup("viewer", { ...routes(), "DELETE /assistant/sessions/s1": () => Response.json({ detail: "a question is in progress" }, { status: 409 }) });
+    show(<Assistant />, "/assistant");
+    fireEvent.click(await screen.findByRole("button", { name: "Oʻchirish: Nega CPU oshdi?" }));
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Oʻchirish", hidden: true }));
+    expect(await screen.findByText(/hali javob bermoqda/)).toBeTruthy();
   });
 });

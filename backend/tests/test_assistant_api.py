@@ -7,6 +7,7 @@ import contextlib
 import json
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -395,3 +396,114 @@ async def test_session_list_is_own_only_and_feedback_is_returned(
     answer = (await api.get(f"{BASE}/sessions/{done['session_id']}")).json()["messages"][-1]
     assert answer["steps"][0]["text"] == "a|cpu_high"
     assert answer["feedback"] is None
+
+
+# ------------------------------------------------------------------- deleting a conversation
+
+
+async def _conversation(
+    api: httpx.AsyncClient, engine: AsyncEngine, h: dict[str, str]
+) -> dict[str, Any]:
+    """A real asked question (model off: the real error answer), a rating and a proposal."""
+    done = events((await api.post(f"{BASE}/ask", json={"question": "sir-savol"}, headers=h)).text)
+    done = done[-1][1]
+    await api.post(
+        f"{BASE}/feedback", json={"message_id": done["message_id"], "rating": "up"}, headers=h
+    )
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO assistant_proposals (session_id, message_id, requested_by, "
+                "playbook_key, hostname, server_id, reason, expires_at) SELECT :s, :m, 'x', "
+                "'kill_cpu_hog', 'web-01', id, 'r', now() + interval '1 hour' FROM servers LIMIT 1"
+            ),
+            {"s": done["session_id"], "m": done["message_id"]},
+        )
+    return done
+
+
+async def _rows(engine: AsyncEngine, session_id: str) -> dict[str, int]:
+    out = {}
+    async with engine.connect() as conn:
+        for name, sql in {
+            "sessions": "SELECT count(*) FROM assistant_sessions WHERE id = :s",
+            "messages": "SELECT count(*) FROM assistant_messages WHERE session_id = :s",
+            "proposals": "SELECT count(*) FROM assistant_proposals WHERE session_id = :s",
+            "feedback": "SELECT count(*) FROM assistant_feedback f JOIN assistant_messages m "
+            "ON m.id = f.message_id WHERE m.session_id = :s",
+        }.items():
+            out[name] = int(await conn.scalar(text(sql), {"s": UUID(session_id)}) or 0)
+    return out
+
+
+async def test_owner_deletes_a_conversation_with_everything_in_it(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None, seeded: None
+) -> None:
+    user, h = await logged_in(engine, api, "operator")
+    keep = await _conversation(api, engine, h)
+    gone = await _conversation(api, engine, h)
+    sid = gone["session_id"]
+    assert await _rows(engine, sid) == {"sessions": 1, "messages": 2, "proposals": 1, "feedback": 1}
+
+    assert (await api.delete(f"{BASE}/sessions/{sid}")).status_code == 403  # no CSRF token
+    r = await api.delete(f"{BASE}/sessions/{sid}", headers=h)
+    assert r.status_code == 204 and r.content == b""
+    assert await _rows(engine, sid) == {"sessions": 0, "messages": 0, "proposals": 0, "feedback": 0}
+    assert (await _rows(engine, keep["session_id"]))["messages"] == 2  # the other one is untouched
+    assert (await api.get(f"{BASE}/sessions/{sid}")).status_code == 404
+    assert (await api.delete(f"{BASE}/sessions/{sid}", headers=h)).status_code == 404
+
+    # the audit says what happened and to which session, and holds no text
+    (row,) = await audit_rows(engine, "assistant.session_deleted", actor_id=user)
+    assert row.entity_id == sid and row.details == {} and row.entity_type == "assistant_session"
+
+
+async def test_only_the_owner_may_delete_not_even_an_admin(
+    api: httpx.AsyncClient, engine: AsyncEngine, enabled: None
+) -> None:
+    _, h = await logged_in(engine, api, "viewer")
+    sid = (await _conversation_no_proposal(api, h))["session_id"]
+    for role in ("operator", "admin"):
+        _, other = await logged_in(engine, api, role)
+        assert (await api.delete(f"{BASE}/sessions/{sid}", headers=other)).status_code == 404
+    assert (await _rows(engine, sid))["sessions"] == 1
+    assert await audit_rows(engine, "assistant.session_deleted", entity_id=sid) == []
+    api.cookies.clear()
+    assert (await api.delete(f"{BASE}/sessions/{sid}")).status_code == 401
+
+
+async def _conversation_no_proposal(api: httpx.AsyncClient, h: dict[str, str]) -> dict[str, Any]:
+    r = await api.post(f"{BASE}/ask", json={"question": "q"}, headers=h)
+    return events(r.text)[-1][1]
+
+
+async def test_deleting_works_while_the_assistant_is_off_and_waits_for_a_running_question(
+    api: httpx.AsyncClient, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ASSISTANT_ENABLED", "true")
+    monkeypatch.setenv("ASSISTANT_LLM_URL", CLOSED_PORT)
+    get_settings.cache_clear()
+    user, h = await logged_in(engine, api, "viewer")
+    sid = (await _conversation_no_proposal(api, h))["session_id"]
+
+    # a question of this user is running (its advisory lock is held): the delete is refused
+    async with engine.connect() as holder:
+        await holder.execute(
+            text("SELECT pg_advisory_lock(:c, hashtext(:k))"),
+            {"c": LOCK_CLASS, "k": f"user:{user}"},
+        )
+        try:
+            r = await api.delete(f"{BASE}/sessions/{sid}", headers=h)
+            assert r.status_code == 409 and "in progress" in r.json()["detail"]
+            assert (await _rows(engine, sid))["sessions"] == 1
+        finally:
+            await holder.execute(
+                text("SELECT pg_advisory_unlock(:c, hashtext(:k))"),
+                {"c": LOCK_CLASS, "k": f"user:{user}"},
+            )
+    monkeypatch.undo()
+    get_settings.cache_clear()
+    assert get_settings().assistant_enabled is False  # the default: every other call is a 404
+    assert (await api.get(f"{BASE}/sessions/{sid}")).status_code == 404
+    assert (await api.delete(f"{BASE}/sessions/{sid}", headers=h)).status_code == 204
+    assert (await _rows(engine, sid))["sessions"] == 0

@@ -228,6 +228,8 @@ dialog h2 { font-size: 16px; font-weight: 600; }
 /* ---------------- assistant */
 .assistant { display: grid; gap: 14px; grid-template-columns: 260px minmax(0, 1fr) 300px; align-items: start; }
 .sessions ul { list-style: none; padding: 0; display: grid; gap: 2px; max-height: 60vh; overflow-y: auto; }
+.sessions li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px; }
+.sessions li > .btn { padding: 4px 8px; }
 .sessions button.item { width: 100%; text-align: left; background: none; border: 0; border-radius: var(--radius-ctl); padding: 8px 10px; cursor: pointer; display: grid; gap: 2px; }
 .sessions button.item[aria-current="true"] { background: var(--panel-2); }
 .sessions .item span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
