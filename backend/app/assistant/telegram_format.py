@@ -31,6 +31,9 @@ FLAGS = {
     "invalid_step": "Model noto'g'ri formatdagi qadam qaytardi.",
     "invalid_final": "Model javobi sxemaga mos kelmadi.",
     "internal_error": "Ichki xato.",
+    "abusive": "Savolda qo'pol so'z bor: model chaqirilmadi.",
+    "knowledge_used": "Javob operatorlar tasdiqlagan bilimga ({}) asoslangan "
+    "(jonli ma'lumotga emas).",
 }
 NUMBER_FLAGS = {
     "unverified_number",
@@ -93,7 +96,7 @@ def clip(text: str, room: int) -> str:
 
 def flag_line(flag: dict[str, Any]) -> str:
     template = FLAGS.get(flag.get("flag", ""), str(flag.get("flag", "?")))
-    values = flag.get("values") or flag.get("ids") or flag.get("hosts")
+    values = flag.get("values") or flag.get("ids") or flag.get("hosts") or flag.get("blocks")
     if values is None and "value" in flag:
         values = [flag["value"]]
     return template.replace("{}", defang(", ".join(str(v) for v in values or [])))

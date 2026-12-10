@@ -11,6 +11,7 @@ from app.models.audit_log import AuditLog
 from app.models.command import Command
 from app.models.experiment import ExperimentRun, FaultInjection
 from app.models.incident import Incident
+from app.models.knowledge import AssistantKnowledge
 from app.models.metric import MetricSample
 from app.models.notification import Notification
 from app.models.playbook import Playbook
@@ -35,6 +36,7 @@ __all__ = [
     "Notification",
     "Playbook",
     "Server",
+    "AssistantKnowledge",
     "TelegramLink",
     "TelegramLinkCode",
     "User",

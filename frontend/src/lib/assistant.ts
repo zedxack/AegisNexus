@@ -86,7 +86,7 @@ function flagText(f: Flag): string {
   const entry = t[f.flag];
   if (entry === undefined) return f.flag;
   if (typeof entry === "string") return entry;
-  const list = f.values ?? f.ids ?? f.hosts ?? (f.value !== undefined ? [f.value] : []);
+  const list = f.values ?? f.ids ?? f.hosts ?? f.blocks ?? (f.value !== undefined ? [f.value] : []);
   return entry(list.map(String).join(", "));
 }
 

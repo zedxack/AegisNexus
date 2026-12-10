@@ -114,6 +114,13 @@ class Settings(BaseSettings):
     assistant_db_user: str = "aegis_assistant"
     assistant_db_password: SecretStr | None = None
     assistant_max_steps: int = 4
+    # ADR 0011 T5: approved operator knowledge (search_knowledge tool); false = the tool is absent
+    assistant_knowledge_enabled: bool = True
+    # calibrated on 6 relevant / 10 unrelated queries, none a learning item (thesis 11 s.12):
+    # relevant 0.43-0.68, unrelated up to 0.51: cosine only drops the clearly unrelated, the model
+    # (and the "answers directly" rule) decides the rest
+    knowledge_min_cosine: float = 0.40
+    profanity_file: Path = _ENV_FILE.parent / "deploy" / "rules" / "profanity.yml"
     assistant_tool_token_budget: int = 600  # all tool results of ONE question together (ADR s.4)
     assistant_row_token_target: int = 45  # one compact alert/incident row
     assistant_timeout_seconds: float = 180  # whole question -> final answer loop

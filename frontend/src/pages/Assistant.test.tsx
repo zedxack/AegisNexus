@@ -88,9 +88,33 @@ describe("assistant states", () => {
     const { calls, show } = setup("viewer", { ...base, "GET /assistant/sessions/s1": session(), "POST /assistant/feedback": { id: "f1", rating: "down" } });
     show(<Assistant />, "/assistant?s=s1");
     fireEvent.click(await screen.findByRole("button", { name: "Notoʻgʻri" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Toʻgʻrisi qanday? (ixtiyoriy)" }), { target: { value: "aslida 57 %" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /Toʻgʻrisi qanday/ }), { target: { value: "aslida 57 %" } });
     fireEvent.click(screen.getByRole("button", { name: "Yuborish" }));
     await waitFor(() => expect(calls.find((c) => c.path === "/assistant/feedback")?.body).toEqual({ message_id: "m1", rating: "down", correction: "aslida 57 %" }));
+  });
+
+  it.each([
+    ["created", /bilim qoralamasi boʻldi/],
+    ["too_long", /800 belgidan uzun/],
+    ["limit", /juda koʻp/],
+  ])("tells what became of the correction (%s) and that a draft is not used until approved", async (knowledge, note) => {
+    const { show } = setup("viewer", { ...base, "GET /assistant/sessions/s1": session(), "POST /assistant/feedback": { id: "f1", rating: "down", knowledge } });
+    show(<Assistant />, "/assistant?s=s1");
+    fireEvent.click(await screen.findByRole("button", { name: "Notoʻgʻri" }));
+    expect(screen.getByText(/admin tasdiqlamaguncha/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: /Toʻgʻrisi qanday/ }), { target: { value: "aslida 57 %" } });
+    fireEvent.click(screen.getByRole("button", { name: "Yuborish" }));
+    expect(await screen.findByText(note)).toBeTruthy();
+  });
+});
+
+describe("flags of the knowledge feature", () => {
+  const flagged = (flags: object[]) => ({ ...session(), messages: session().messages.map((m) => (m.id === "m1" ? { ...m, flags } : m)) });
+  it("says which note an answer rests on, and that an abusive question got no model call", async () => {
+    const { show } = setup("viewer", { ...base, "GET /assistant/sessions/s1": flagged([{ flag: "knowledge_used", blocks: ["k2"] }, { flag: "abusive" }]) });
+    show(<Assistant />, "/assistant?s=s1");
+    expect(await screen.findByText(/tasdiqlagan bilimga asoslangan \(k2\)/)).toBeTruthy();
+    expect(screen.getByText(/qoʻpol soʻz bor: model chaqirilmadi/)).toBeTruthy();
   });
 });
 

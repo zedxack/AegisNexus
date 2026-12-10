@@ -76,7 +76,7 @@ class Evidence(BaseModel):
     """One piece of evidence = a data block of THIS question + the fact taken from it."""
 
     model_config = ConfigDict(extra="forbid")
-    block: str = Field(pattern=r"^d[0-9]{1,3}$")
+    block: str = Field(pattern=r"^[dk][0-9]{1,3}$")
     fact: str = Field(min_length=1, max_length=200)
 
 
@@ -702,6 +702,14 @@ class Orchestrator:
                 )
                 out.answer = f"{out.answer}\n(Eslatma: {notes}.)"
                 out.flags.append({"flag": "truncated", "blocks": [b.block_id for b in cut]})
+            used = [b.block_id for b in self.ctx.blocks if b.block_id.startswith("k")]
+            used = [b for b in used if b in out.citations]
+            if used:  # ADR 0011 T5: say where the answer comes from, by code
+                out.answer = (
+                    f"{out.answer}\n(Eslatma: bu javob operatorlar tasdiqlagan bilimga "
+                    f"({', '.join(used)}) asoslangan, jonli ma'lumotga emas.)"
+                )
+                out.flags.append({"flag": "knowledge_used", "blocks": used})
             if self.filter_notes:  # 11a-3 A1: the answer says which filter was used
                 out.answer = f"{out.answer}\n(Eslatma: {'; '.join(self.filter_notes)}.)"
                 out.flags.append({"flag": "unasked_filter_retry"})

@@ -24,7 +24,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.assistant import proposals
+from app.assistant import guard, proposals
 from app.assistant.format import Block
 from app.assistant.llm import LlmClient
 from app.assistant.orchestrator import Event, Orchestrator, Outcome
@@ -292,7 +292,10 @@ async def run(
     mid: UUID | None = None
     try:
         yield Event("status", {"state": "queued", "label": "navbatda"})
-        if not await _wait_queue(p.lock_conn, loop.time() + s.assistant_queue_wait_seconds):
+        if guard.load(s.profanity_file).hit(p.question):
+            # ADR 0011 T5: no model, no tool, no queue; the words appear nowhere (flag name only)
+            out = Outcome("refused", guard.NEUTRAL, flags=[{"flag": guard.FLAG}])
+        elif not await _wait_queue(p.lock_conn, loop.time() + s.assistant_queue_wait_seconds):
             out = Outcome(
                 "error",
                 "Hozir model band: keyinroq qayta so'rang.",
@@ -302,7 +305,7 @@ async def run(
             queue_wait = loop.time() - p.received
             yield Event("status", {"state": "started", "label": "savol tahlil qilinyapti"})
             async with ro_engine.connect() as ro:
-                enums = await load_enums(ro)
+                enums = await load_enums(ro, knowledge=s.assistant_knowledge_enabled)
                 await ro.rollback()  # never keep a read transaction open while the model thinks
                 ctx: ToolContext
 
@@ -562,7 +565,7 @@ async def warmup(settings: Settings, engine: AsyncEngine) -> dict[str, Any]:
     ro_engine = assistant_engine(settings)
     try:
         async with ro_engine.connect() as ro:
-            enums = await load_enums(ro)
+            enums = await load_enums(ro, knowledge=settings.assistant_knowledge_enabled)
     finally:
         await ro_engine.dispose()
     sys_prompt = system_prompt(settings, enums)
