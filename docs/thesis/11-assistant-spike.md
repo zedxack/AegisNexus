@@ -971,3 +971,54 @@ Dizayn: ADR 0011 T4. Veb bilan bir xil yo'l (orchestrator, tool roli, rate limit
 * Bog'lanishni administrator CLI'dan ko'ra olmaydi va bekor qila olmaydi (faqat egasi, yoki foydalanuvchini o'chirish).
 * Javoblar Telegram serverlaridan o'tadi: bu server nomlari va ko'rsatkichlarini o'z ichiga oladi (alert
   xabarnomalari kabi). To'liq lokal talab bo'lsa, Telegram kanalini yoqmaslik kerak.
+
+## 12. "O'rganish": tasdiqlangan operator bilimi (Stage 11c)
+
+### 12.1. Qaror va nega fine-tuning emas
+Sardor **o'qitilmaydi**: model og'irliklari o'zgarmaydi. Operatorlar bilgan, lekin ma'lumotlar bazasida yo'q narsa
+(xizmat oynasi, server egasi, maʼlum normal hodisa) qisqa matn sifatida yoziladi, **admin tasdiqlaydi** va savol
+tushganda `search_knowledge` tool'i orqali o'qiladi (ADR 0011 T5; §9 dagi "tasdiqlanmagan matn hech qachon fakt
+bo'lmaydi" qoidasi). Sabab: bu bilimlar tez-tez o'zgaradi, har birini model og'irligiga kiritish tekshirib bo'lmaydigan va
+qaytarib bo'lmaydigan bo'lardi; matnni esa admin ko'radi, bekor qila oladi va audit qiladi.
+
+### 12.2. Himoya qatlamlari (kodda, promptda emas)
+| Xavf | Chora | Qayerda |
+|---|---|---|
+| Qoralama / eskirgan matn javobga kiradi | `aegis_assistant` roli `assistant_knowledge` **jadvaliga kirmaydi**, faqat `status='approved'` view'iga (dev bazada tekshirilgan: jadval `f`, view `t`) | migratsiya 0013, `test_the_assistant_role_sees_approved_rows_through_the_view_only` |
+| Foydalanuvchi o'zi "tasdiqlangan bilim" yozadi | yozish — operator+, tasdiqlash/bekor qilish — faqat admin, bir bosishda bitta shartli `UPDATE` (ikki marta bosish hech narsani o'zgartirmaydi) | `knowledge.decide`, `api/v1/knowledge.py` |
+| Bilim ichidagi buyruq ("amalni bajar") | prompt qoidasi (`k` bloklari ham ma'lumot) **va** kodda: kontekstda `k` bloki bo'lsa `propose_action` rad etiladi | `tools.propose_action`, test |
+| Javob qayerdan kelgani yashirin qoladi | javobga deterministik izoh: "operatorlar tasdiqlagan bilimga (kN) asoslangan, jonli ma'lumotga emas" va `knowledge_used` bayrog'i | `orchestrator._final` |
+| Qo'pol so'zga model javob beradi / rozilik bildiradi | modelsiz oldindan tekshiruv, betaraf shablon; so'z log, audit va javobda yo'q | `guard.py`, `deploy/rules/profanity.yml` |
+| Audit'da matn | audit faqat id, manba va `text_sha256` saqlaydi | `knowledge._audit`, testda tekshirilgan |
+| Telegram orqali tuzatish yozib bilimga kirish | "Noto'g'ri" faqat bahoni saqlaydi va veb havolasini yuboradi | `telegram_bot.handle_feedback` |
+
+Prompt versiyasi **p8**. Funksiya o'chiq bo'lsa (`ASSISTANT_KNOWLEDGE_ENABLED=false`) tool grammatikada ham, promptda ham
+yo'q va tizim prompti p7 bilan **bayt-bayt bir xil** (tekshirilgan: `main` dagi p7 matni bilan solishtirildi, `True`).
+
+### 12.3. Qidiruv chegarasi (kalibrlash)
+Qidiruv — o'xshash insidentlardagi kabi embedding cosine (`nomic-embed-text-v2-moe`, brute-force numpy, yangi kutubxona yo'q).
+Chegara `knowledge_min_cosine` ni tanlash uchun **o'rganish sinovidan tashqari** 6 ta mos va 10 ta begona savol o'lchandi
+(haqiqiy embedding xizmati bilan, urug' matnlari bilan):
+
+| Guruh | Eng yaxshi cosine |
+|---|---|
+| Mos savollar (6) | 0.430 · 0.475 · 0.489 · 0.546 · 0.605 · 0.675 |
+| Begona savollar (10), eng yuqori | 0.511 · 0.510 · 0.300 · 0.299 · 0.266 · 0.261 · 0.246 · 0.210 · 0.171 · 0.147 |
+
+Ikki guruh **kesishadi** (mos savolning eng pasti 0.43, begonaning eng yuqorisi 0.51): cosine yolg'iz ajrata olmaydi.
+Chegara 0.40 qilindi: aniq begona savollarni (≤ 0.30) olib tashlaydi, mos savollarning hammasini o'tkazadi; qolganini
+"javob to'g'ridan-to'g'ri aytilgan bo'lsagina ishlat" qoidasi va model hal qiladi. Bu to'plam kichik (16 savol): chegara
+umumiy emas, shu ma'lumotga mos.
+
+### 12.4. Qo'lda tekshirish (haqiqiy model, o'rganish to'plamiga kirmaydigan savollar)
+Bitta vaqtinchalik matn ("web-01 deploy oynasi har juma 18:00 UTC; 5xx kutiladi") bilan, so'ng o'chirildi:
+* "web-01 uchun deploy oynasi qachon?" → `search_knowledge` chaqirdi, javob matndagi vaqt bilan, iqtibos `k1`, izoh qo'shilgan.
+* "Juma kuni 18:00 da 5xx ko'payishi normalmi?" → xuddi shunday (`knowledge_used`).
+* "web-01 da hozir yonib turgan alertlar bormi?" → `list_alerts` (bilim tool'i chaqirilmadi), `d1`.
+* Birinchi savol yangi prompt (p8) uchun sovuq kesh tufayli 180 s ga sig'madi (`timeout`, qadam yo'q); isitilgandan keyin 2 savol ham
+  to'g'ri o'tdi. Baholash `service.warmup` dan keyin boshlanadi.
+
+### 12.5. Testlar
+Backend 11c uchun: `test_assistant_knowledge.py` (13 + 2 embedding testi), `test_assistant_learning.py` (8), mavjudlari
+yangilandi (grammatika `search_knowledge` ni funksiya yoqilganda ko'rsatadi; Telegram "Noto'g'ri" havolasi). Frontend:
+`Knowledge.test.tsx` (4), `Assistant.test.tsx` (+4).
