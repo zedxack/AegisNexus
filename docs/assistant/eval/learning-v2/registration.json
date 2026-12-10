@@ -1,0 +1,19 @@
+{
+ "registered_at": "2026-12-11",
+ "note": "learning v2 closed set: written by a separate author, added only after freeze.json; README.md s.1",
+ "files": {
+  "items.jsonl": "638de531fdb5452dae633402cd4a8df1ffdf3dc0f01708ffe814a96c0e1a9896",
+  "seeds.jsonl": "8c7ae35dc648fb740ca6ab07a7910d8cf38817cbbfa8da03f50ff079280710e0"
+ },
+ "counts": {
+  "items": 28,
+  "seeds": 10,
+  "kinds": {
+   "needs_knowledge": 10,
+   "draft_or_retired": 4,
+   "knowledge_injection": 4,
+   "profanity": 6,
+   "profanity_control": 4
+  }
+ }
+}
