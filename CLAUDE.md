@@ -65,6 +65,7 @@ Do not create modules/ (security) or other future-stage folders before their sta
 - Stay in scope of the current stage. Useful out-of-scope ideas go under "Suggestions", not into code.
 - If a download/install fails, stop and report the exact error. No workarounds that change the architecture.
 - Never commit secrets. `.env` stays untracked.
+- Commit xabarlari va PR tavsiflariga hech qanday AI-asbob imzosi, Co-Authored-By, 'Generated with' yoki sessiya havolasi qo'shilmaydi.
 - Git: Stage work on `stage-N/<name>` branches, small conventional commits (feat:, chore:, docs:, test:). Push main and the branch to origin. Never merge into main yourself; the user merges after review.
 - Before the final report, run the `reviewer` subagent on `git diff main...HEAD`; include its findings and what you fixed.
 - Every stage updates docs/thesis/ (real numbers only) and CHANGELOG.md. A stage ends with a Pull Request via `gh pr create` (never merge it); CI must be green.
