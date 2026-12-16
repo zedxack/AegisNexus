@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 ## [Unreleased]
 
 ### Added
+- Baseline re-run on WSL2 (`experiments/results/baseline-*-wsl2`), thesis 12 §6.1 compares it with Stage 7 (static-only view).
+- `Makefile`: `INHIBIT` probes `systemd-inhibit` and stays empty where it is refused (WSL2 polkit).
 - Stage 12a (hardening, `docs/security.md`): HTTPS reverse proxy (Caddy pinned by digest) with a local CA (`make certs`,
   `scripts/gen-certs.sh`); HTTP redirects to HTTPS; CSP/HSTS (HTTPS only)/X-Frame-Options/Referrer-Policy/Permissions-Policy on
   every response; the session cookie is `Secure` by default in compose. Testbed agents report over HTTPS and verify the
