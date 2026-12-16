@@ -88,6 +88,7 @@ services:
       ASSISTANT_NAME: ${ASSISTANT_NAME:-Sardor}
       ASSISTANT_KNOWLEDGE_ENABLED: ${ASSISTANT_KNOWLEDGE_ENABLED:-true}
       PROFANITY_FILE: /etc/aegis/rules/profanity.yml
+      ASSISTANT_INTENT_FILE: /etc/aegis/rules/assistant_intent.yml
     volumes:
       - ./rules:/etc/aegis/rules:ro
       - ./playbooks:/etc/aegis/playbooks:ro
@@ -131,6 +132,7 @@ services:
       ASSISTANT_KNOWLEDGE_ENABLED: ${ASSISTANT_KNOWLEDGE_ENABLED:-true}
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}
       PROFANITY_FILE: /etc/aegis/rules/profanity.yml
+      ASSISTANT_INTENT_FILE: /etc/aegis/rules/assistant_intent.yml
     volumes:
       - ./rules:/etc/aegis/rules:ro
       - ../experiments/results:/var/lib/aegis/experiments:ro
@@ -265,6 +267,7 @@ services:
       # Signs the feedback buttons only; empty => answers have no buttons.
       ASSISTANT_TELEGRAM_KEY: ${ASSISTANT_TELEGRAM_KEY:-}
       PROFANITY_FILE: /etc/aegis/rules/profanity.yml
+      ASSISTANT_INTENT_FILE: /etc/aegis/rules/assistant_intent.yml
       DASHBOARD_URL: ${DASHBOARD_URL-https://localhost:8443}
     volumes:
       - ./playbooks:/etc/aegis/playbooks:ro

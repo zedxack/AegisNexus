@@ -25,8 +25,12 @@ _APOSTROPHES = str.maketrans({"ʻ": "'", "ʼ": "'", "’": "'", "‘": "'", "`":
 _WORD = re.compile(r"[\w']+", re.UNICODE)
 
 
+_REPEAT = re.compile(r"(\w)\1{2,}", re.UNICODE)
+
+
 def normalise(value: str) -> str:
-    return value.lower().translate(_APOSTROPHES)
+    """Lower case, apostrophe look-alikes -> ', ё -> е; a letter repeated 3+ times -> once."""
+    return _REPEAT.sub(r"\1", value.lower().translate(_APOSTROPHES))
 
 
 @dataclass(frozen=True)

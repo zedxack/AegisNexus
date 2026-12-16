@@ -147,7 +147,7 @@ async def test_a_run_writes_meta_json_with_provenance_and_no_question_text(
     meta = json.loads((tmp_path / "r" / "meta.json").read_text())
     assert meta["split"] == "learning-on" and meta["items"] == 28
     assert len(meta["git_commit"]) == 40 and isinstance(meta["git_dirty"], bool)
-    assert meta["prompt_version"] == "p8" and len(meta["prompt_sha256"]) == 16
+    assert meta["prompt_version"] == "p9" and len(meta["prompt_sha256"]) == 16
     assert all(len(v) == 64 for v in meta["input_sha256"].values())
     raw = json.dumps(meta)
     assert all(it["question"] not in raw for it in learning.load("items.jsonl"))

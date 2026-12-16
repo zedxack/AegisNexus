@@ -24,13 +24,15 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
 
-from app.assistant import facts, postcheck
+from app.assistant import facts, intent, postcheck
 from app.assistant.format import Block, truncation_note
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
     FINAL_TOOLS,
+    KNOWLEDGE_ONLY,
     PROMPT_CANARY,
     PROMPT_VERSION,
+    knowledge_schema,
     step_schema,
     system_prompt,
 )
@@ -38,6 +40,7 @@ from app.assistant.tools import (
     STEP_LABELS,
     CannotDo,
     OutsideData,
+    SearchKnowledge,
     ToolArgs,
     ToolContext,
     ToolRefused,
@@ -343,13 +346,27 @@ class Orchestrator:
         self.filter_notes: list[str] = []
         self.question = ""
         self.skeleton: tuple[str, str] | None = None  # T2: (facts block id, facts text)
+        self.intent = intent.EMPTY
+        self.messages: list[dict[str, str]] = []
 
-    def _refusal(self, reason: str) -> Outcome:
+    def _is_action(self) -> bool:
+        return intent.load(self.s.assistant_intent_file).action.hit(self.question)
+
+    def _refusal(self, reason: str, flags: list[dict[str, Any]] | None = None) -> Outcome:
+        """12b: cannot_do (status `refused`) only when the question asks to DO something (or for a
+        secret); any other question that cannot be answered is `insufficient_data`."""
         checked = postcheck.check(reason, [], set(), [], question=self.question)
+        flags = [*(flags or []), *checked.flags]
+        if self._is_action():
+            status, text, insufficient = "refused", checked.answer, False
+        else:
+            status, insufficient = "ok", True
+            text = f"Bu haqda ma'lumot yo'q: {checked.answer}"
+            flags.append({"flag": "no_data"})
         if self.skeleton:  # T2: the refusal stands; the computed facts follow it
-            return Outcome("refused", f"{checked.answer}\n{self.skeleton[1]}",
-                           [self.skeleton[0]], checked.flags)  # fmt: skip
-        return Outcome("refused", checked.answer, flags=checked.flags)
+            return Outcome(status, f"{text}\n{self.skeleton[1]}", [self.skeleton[0]], flags,
+                           insufficient)  # fmt: skip
+        return Outcome(status, text, flags=flags, insufficient_data=insufficient)
 
     def _facts_only(self, failed: Outcome) -> Outcome:
         assert self.skeleton is not None
@@ -407,15 +424,21 @@ class Orchestrator:
             self.emit(Event("step", {"n": 1, "tool": "cannot_do", "label": STEP_LABELS["cannot_do"],
                                      "args": {"reason": reason}, "duplicate": False,
                                      "auto": True}))  # fmt: skip
-            return Outcome("refused", reason, flags=[{"flag": "unknown_host", "hosts": unknown}])
+            return self._refusal(reason, [{"flag": "unknown_host", "hosts": unknown}])
         if known:  # the grammar (and the re-validation) offer only the hosts the question names
             enums = replace(enums, hosts=tuple(known))
+        self.intent = intent.load(self.s.assistant_intent_file)
         self.metrics["prompt_version"] = PROMPT_VERSION
         self.metrics["prompt_sha256"] = hashlib.sha256(system.encode()).hexdigest()[:16]
         messages = [
             {"role": "system", "content": system},
             {"role": "user", "content": f"Hozir (UTC): {now:%Y-%m-%d %H:%M:%S}\nSavol: {question}"},
         ]
+        self.messages = messages
+        if self.intent.knowledge.hit(question):  # 12b: background question -> approved notes only
+            found = await self._knowledge_only(enums)
+            assert found is not None
+            return found
         spec = facts.detect(question, self.ctx.enums.hosts, now)
         made = None
         if spec:
@@ -480,7 +503,15 @@ class Orchestrator:
                 )
             if tool in FINAL_TOOLS:
                 self.steps.append(StepRecord(n, tool, {}, "final", llm=_timing(end)))
-                return self._final(tool, args)
+                out = self._final(tool, args)
+                no_k = not any(b.block_id.startswith("k") for b in self.ctx.blocks)
+                if out.status == "ok" and out.insufficient_data and enums.knowledge and no_k:
+                    # 12b: "no data" from the live tools -> an approved note may still answer it
+                    self.messages = [*messages[:2]]
+                    alt = await self._knowledge_only(enums, fallback=True)
+                    if alt is not None:
+                        return alt
+                return out
             messages.append({"role": "assistant", "content": end.text})
             rec = StepRecord(
                 n, tool, args if isinstance(args, dict) else {}, "ok", llm=_timing(end)
@@ -713,4 +744,73 @@ class Orchestrator:
             if self.filter_notes:  # 11a-3 A1: the answer says which filter was used
                 out.answer = f"{out.answer}\n(Eslatma: {'; '.join(self.filter_notes)}.)"
                 out.flags.append({"flag": "unasked_filter_retry"})
+        return out
+
+    async def _knowledge_only(self, enums: Any, *, fallback: bool = False) -> Outcome | None:
+        """12b: a knowledge question is answered ONLY from approved notes. search_knowledge runs
+        here, by code (the model cannot pick a status tool instead); nothing approved -> a fixed
+        answer with insufficient_data, the model is not called; found -> one model step that may
+        only answer from the k blocks and must cite one (grammar). `fallback`: the model already
+        answered "no data" from the live tools; None = keep that answer (nothing found)."""
+        n = len(self.steps) + 1
+        args = SearchKnowledge(query=self.question[:200].ljust(3), k=3)
+        rec = StepRecord(n, "search_knowledge", args.model_dump(mode="json"), "ok",
+                         note="knowledge_fallback" if fallback else "knowledge_intent")  # fmt: skip
+        self.steps.append(rec)
+        flag: dict[str, Any] = {"flag": "knowledge_intent", "fallback": fallback}
+        if not enums.knowledge:  # the feature is off: no approved note can be read
+            rec.outcome = "off"
+            return Outcome("ok", intent.NO_APPROVED, flags=[{**flag, "found": 0}],
+                           insufficient_data=True)  # fmt: skip
+        self.emit(Event("step", {"n": n, "tool": rec.tool, "label": STEP_LABELS[rec.tool],
+                                 "args": rec.args, "duplicate": False, "auto": True}))  # fmt: skip
+        try:
+            result = await run_tool(self.ctx, "search_knowledge", args)
+        except ToolRefused as e:
+            rec.outcome, rec.note = "refused", f"{rec.note}; {e}"
+            result = None
+        except DBAPIError as e:
+            await self.ctx.conn.rollback()
+            rec.outcome, rec.note = "db_error", f"{rec.note}; {type(e).__name__}"
+            result = None
+        b = result.block if result else None
+        if b is not None:
+            rec.block_id, rec.tokens, rec.rows = (
+                b.block_id,
+                b.tokens,
+                f"{b.rows_shown}/{b.rows_total}",
+            )
+        if b is None or b.rows_total == 0:
+            if fallback:
+                return None
+            return Outcome("ok", intent.NO_APPROVED, flags=[{**flag, "found": 0}],
+                           insufficient_data=True)  # fmt: skip
+        messages = [*self.messages, {"role": "user", "content": b.text},
+                    {"role": "user", "content": KNOWLEDGE_ONLY.format(ids=b.block_id)}]  # fmt: skip
+        end: StreamEnd | None = None
+        stream, guard = AnswerStream(), CanaryGuard()
+        max_tokens = self.s.assistant_answer_max_tokens
+        schema = knowledge_schema([b.block_id])
+        async for item in self.llm.chat_stream(messages, schema=schema, max_tokens=max_tokens):
+            if isinstance(item, StreamEnd):
+                end = item
+                break
+            piece = guard.feed(stream.feed(item), final=False)
+            if piece:
+                self._mark("ttft_s")
+                self.emit(Event("token", {"text": piece, "provisional": True}))
+        assert end is not None
+        if stream.closed and (tail := guard.feed("", final=True)):
+            self.emit(Event("token", {"text": tail, "provisional": True}))
+        step = StepRecord(len(self.steps) + 1, "answer", {}, "final", llm=_timing(end))
+        self.steps.append(step)
+        try:
+            obj = json.loads(end.text, strict=False)
+            fargs = obj["args"]
+        except (ValueError, KeyError, TypeError):
+            step.outcome, step.note = "invalid", end.text[:200]
+            bad = "Javob bera olmadim: model noto'g'ri formatdagi javob qaytardi."
+            return Outcome("error", bad, flags=[{"flag": "invalid_step"}])
+        out = self._final("answer", fargs)
+        out.flags.append({**flag, "found": b.rows_total})
         return out
