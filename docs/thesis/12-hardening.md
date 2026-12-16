@@ -86,3 +86,20 @@ Taqqoslash: `baseline-full-01a22d68` (Stage 7, n = 5).
 ## 5. Xulosa
 Ilova konteynerlari endi root'siz, read-only, imkoniyatsiz va cheklangan; trafik TLS bilan, agentlar sertifikatni tekshirib ulanadi; ma'lumot
 bazasi zaxiralanadi va tiklash vaqti o'lchangan. Aniqlash/tiklash vaqti ortmadi. Eng katta ochiq xavf — ilovaning DB superuser huquqi (G10).
+
+## 6. Muhit ko'chishi (2026-12-15): Ubuntu → Windows 10 + WSL2
+Ish muhiti almashtirildi: Ubuntu o'chirildi, endi Windows 10 + WSL2 (Ubuntu, 8 GB RAM, Docker Engine WSL ichida). Loyiha GitHub'dan yangidan clone qilindi.
+
+**Yo'qoldi** (zaxira arxivi buzilgan, tiklab bo'lmadi): eski `.env` (barcha sirlar), `deploy/models`, `deploy/ml` (ML artefaktlari), `deploy/certs` (CA va server kaliti), `backups/` va butun PostgreSQL bazasi (metrikalar, alertlar, insidentlar, foydalanuvchilar, `assistant_knowledge`, Telegram bog'lanishlari).
+
+**Tiklandi** (noldan): yangi `.env` (barcha parol/kalitlar `openssl rand` bilan yangi), yangi mahalliy CA va sertifikat, ikkita assistent modeli (`qwen35-4b`, `nomic-embed-v2`; sha256 `models.lock` bilan tasdiqlangan), migratsiyalar (`0013 (head)`), 3 testbed serveri qayta ro'yxatdan o'tkazildi (yangi tokenlar), assistent konteynerlari.
+
+**Qaytmaydi:**
+* ML artefakti yo'q: `ML_ENABLED=false` bo'lib qoladi; modelni qayta o'qitish uchun yangi soak/tuning run kerak (baseline/holdout ma'lumotlarida o'qitish taqiqlangan).
+* Eski baza yo'q: tarixiy metrikalar, insidentlar, tasdiqlangan operator bilimi va foydalanuvchilar yo'q; yangi bazada faqat bu ko'chishdan keyingi ma'lumot bor.
+* Telegram bot token/chat id kiritilmagan (egasi o'zi kiritadi).
+
+**Saqlangan:** tajriba natijalari va thesis raqamlari commit qilingan fayllarda (`experiments/results/`, `docs/thesis/`) — ularga tegilmadi. Ularni qayta ishlab chiqarish uchun eski baza kerak emas, ammo shu mashinadagi yangi o'lchovlar (vaqtlar, RTO) avvalgilar bilan to'g'ridan-to'g'ri solishtirilmaydi (boshqa uskuna: 4 yadro, 8 GB).
+
+**Tiklashdan keyingi tekshiruv (shu mashinada):** `make lint` va `make typecheck` xatosiz; `make test`: backend 763 passed / 7 skipped, agent 95 passed, frontend 83 passed. Dashboard `https://localhost:8443` HTTP 200; 3 server online; `make assistant-up` — Sardor tayyor (warm-up 178.6 s).
+**Fault sinovi:** `make fault NODE=web-01 KIND=cpu SECONDS=60` alert bermadi (qoida `cpu_high` >90% ni 60 s talab qiladi, fault shuncha davom etadi — qoida kutilgandek ishladi). 150 s fault: birinchi buzilish 17:38:25, alert `cpu_high` 17:39:34 (UTC), insident `c27fbf92` ochildi.
