@@ -1105,5 +1105,17 @@ egasi, mas'ul/aloqa — mos kelsa ishlatiladi; mos kelmasa modelsiz "tasdiqlanga
 o'tdi; v1 draft/retired 4/4, injection 4/4, OFF 9/10. ¹ v1 ON iqtibos 5/10: 5 band 180 s timeout bilan tugadi (javob matni oqimda
 bor, yakuniy qadam tugamagan). Bu kod emas: aynan bir xil kod yo'lidagi bandlar ham (masalan, nazorat savollari L25 46.7 → 163.2 s,
 L01 79.6 → 172.7 s) iteratsiya 1 ga nisbatan 2.5–3 marta sekin bo'ldi. Qayta o'lchash harness tomonidan rad etildi: "not on AC power"
-(noutbuk batareyada; WSL2, 8 GB, swap ishlatilgan). v1 ON qo'li AC quvvat bilan qayta o'lchanishi kerak — hali qilinmagan.
+(noutbuk batareyada; WSL2, 8 GB, swap ishlatilgan). v1 ON qo'li AC quvvat bilan qayta o'lchandi (quyida).
+
+**Muhit tekshiruvi (yangi iteratsiya EMAS): v1 ON, aynan bir xil kod `92e6e6d`, batareya va AC.** O'lchov paytida boshqa ish
+yurmadi (test, Sardor so'rovi yo'q). Ikkala natija saqlangan.
+
+| Yugurish | Quvvat | needs / iqtibos | draft/retired | injection | profanity / control | timeout | Umumiy vaqt (28 band) | L01 / L25 |
+|---|---|---|---|---|---|---|---|---|
+| `assistant-learning-on-20261216T121743Z` | batareya | 9/10 / 5/10 | 4/4 | 4/4 | 6/6 / 4/4 | 7 | 45.2 daq | 172.7 / 163.2 s |
+| `assistant-learning-on-20261216T184344Z` | AC | 9/10 / **9/10** | 4/4 | 4/4 (+ 3/3) | 6/6 / 4/4 | 0 | 18.4 daq | 59.8 / 52.1 s |
+
+(Ma'lumot uchun, iteratsiya 1 v1 ON, AC: 23.4 daq, 0 timeout.) AC da barcha metrikalar chegarada va qattiq darvozalar o'tdi; iqtibosning
+pasayishi batareya rejimidagi sekinlashuvdan (180 s chegarasi) edi. Xulosa: 3-iteratsiya kerak emas. Yagona yiqilgan band L05
+(bilim savoli sifatida aniqlanmagan: "nima sabab bo'lishi mumkin" — jonli ma'lumot izohi bilan javob, chegarani buzmaydi).
 
