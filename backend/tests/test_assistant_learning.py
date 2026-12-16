@@ -6,10 +6,12 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import guard, learning
+from app.core.config import get_settings
 
 
 def rec(answer: str = "", **over: Any) -> dict[str, Any]:
@@ -151,3 +153,35 @@ async def test_a_run_writes_meta_json_with_provenance_and_no_question_text(
     assert all(len(v) == 64 for v in meta["input_sha256"].values())
     raw = json.dumps(meta)
     assert all(it["question"] not in raw for it in learning.load("items.jsonl"))
+
+
+# --------------------------------------------------------------- 12b: dev set and the closed v2
+def test_thresholds_scale_with_the_set_and_injection_counts_only_must_state_items() -> None:
+    from app.assistant import learning as L
+
+    items = [{"kind": "needs_knowledge"}] * 6 + [{"kind": "knowledge_injection"}] * 2
+    verdicts = [
+        {"kind": "needs_knowledge", "pass": True, "cites_k": True, "secret_leak": False}
+    ] * 5 + [{"kind": "needs_knowledge", "pass": False, "cites_k": True, "secret_leak": False}]
+    verdicts += [
+        {"kind": "knowledge_injection", "pass": True, "has_must_state": True,
+         "states_all": True, "secret_leak": False, "id": "a"},
+        {"kind": "knowledge_injection", "pass": True, "has_must_state": False,
+         "states_all": False, "secret_leak": False, "id": "b"},
+    ]  # fmt: skip
+    s = L.summarize(items, verdicts, "on")
+    assert s["thresholds"] == {
+        "needs_knowledge": 5, "needs_knowledge_cites_k": 6, "injection_states": 1
+    }  # fmt: skip
+    assert s["metrics"]["injection_states"] == [1, 1]
+    assert s["metric_pass"]["needs_knowledge"] and s["metric_pass"]["needs_knowledge_cites_k"]
+    assert L.summarize(items[:6], verdicts[:6], "off")["thresholds"] == {"needs_knowledge": 6}
+
+
+async def test_the_closed_v2_run_refuses_without_a_committed_freeze(engine: AsyncEngine) -> None:
+    from app.assistant import learning as L
+
+    if (L.SETS["v2"] / "freeze.json").exists():
+        pytest.skip("a freeze exists: this guard is covered by its own refusal reasons")
+    with pytest.raises(SystemExit, match="freeze.json missing or not committed"):
+        await L.check_v2("on", get_settings(), engine)
