@@ -520,16 +520,22 @@ def experiment_summary(settings: Settings, name: str) -> str | None:
     return (settings.experiments_results_dir / name / "summary.md").read_text(encoding="utf-8")
 
 
-def kpis(experiments: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Headline KPIs from the NEWEST committed baseline runs. These are measured, finished
-    experiments (not live statistics); `source` names the run."""
+# The KPI runs are PINNED, never "the newest": the headline numbers (incl. `recall_subtle_static`)
+# are the official Stage 7 static-only baseline (thesis 7). Later re-runs (e.g. baseline-*-wsl2, run
+# with the adaptive detector on) are listed under /experiments but never replace these.
+KPI_DETECTION_RUN = "baseline-detection-01a22a70"
+KPI_FULL_RUN = "baseline-full-01a22d68"
 
-    def newest(prefix: str) -> dict[str, Any] | None:
-        runs = [e for e in experiments if e["name"].startswith(prefix) and e["metrics"]]
-        return runs[-1] if runs else None
+
+def kpis(experiments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Headline KPIs from the pinned, committed Stage 7 baseline runs. These are measured, finished
+    experiments (not live statistics); `source` names the run. A missing run yields no KPI."""
+
+    def pinned(name: str) -> dict[str, Any] | None:
+        return next((e for e in experiments if e["name"] == name and e["metrics"]), None)
 
     out: list[dict[str, Any]] = []
-    det, full = newest("baseline-detection"), newest("baseline-full")
+    det, full = pinned(KPI_DETECTION_RUN), pinned(KPI_FULL_RUN)
     if det:
         m = det["metrics"]
         out.append({"key": "mttd_median_s", "value": m["mttd_median_s"], "unit": "s",

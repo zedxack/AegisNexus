@@ -28,7 +28,7 @@ Holatni o'zgartiruvchi har so'rovda: cookie **va** `X-CSRF-Token: <csrf_token>` 
 ## O'qish (viewer+)
 | So'rov | Nima qaytaradi |
 |---|---|
-| `GET /overview` | `fleet` (healthy/warning/critical/offline/…), `active_incidents`, `pending_approvals`, `autoremediation`, `last_data_age_s`, `kpis` (commit qilingan baseline natijalaridan, `source` = run nomi) |
+| `GET /overview` | `fleet` (healthy/warning/critical/offline/…), `active_incidents`, `pending_approvals`, `autoremediation`, `last_data_age_s`, `kpis` (qotirilgan Stage 7 statik baseline: `baseline-detection-01a22a70`, `baseline-full-01a22d68`; "eng oxirgi" emas — keyingi qayta yugurishlar, masalan `*-wsl2`, KPI'ga tushmaydi; `source` = run nomi) |
 | `GET /servers` | har server: `health`, `note` (eng og'ir firing alert), `metrics.{cpu,mem,disk,net}` = `{value, spark[≤30]}` (oxirgi 15 daq) |
 | `GET /servers/{hostname}` | server, oxirgi qiymatlar, firing alertlar, ochiq insident, circuit breaker |
 | `GET /servers/{hostname}/series?metric=&label=&range=15m\|1h\|6h\|24h` | `points[{ts,value,band{expected,sigma,lo,hi}}]` (oraliq = hozirgi baseline, `band.kind="current_baseline"`), `alerts`, `forecast` (faqat `disk.used_percent`: Theil–Sen `eta_seconds`/`eta_at`, `qualifies=false` — tekis/sekin/past/monoton emas), `thresholds[{rule_key,op,threshold,severity}]` (shu seriyani kuzatadigan statik qoidalar, `RULES_FILE` dan, fayl versiyasi (mtime) bo'yicha keshlanadi; fayl yo'q/yaroqsiz bo'lsa `[]` va bitta ogohlantirish logi. Analyzer faylni ishga tushganda o'qiydi: `static.yml` tahrirlangandan keyin analyzer qayta ishga tushirilmaguncha siferblat yangi, lekin hali qo'llanmayotgan chegarani ko'rsatadi) |
