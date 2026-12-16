@@ -1092,9 +1092,18 @@ qo'shib, tool tavsifi/yo'naltirishni **dev'da** sozlash, keyin yangi, oldindan r
 | Iteratsiya | Kod | v1 OFF needs | v1 ON needs / iqtibos | v1 draft/retired | v1 injection | dev ON needs / iqtibos | dev draft/retired | dev OFF needs |
 |---|---|---|---|---|---|---|---|---|
 | 1 | `357ab20` (p9) | 9/10 | 9/10 / 9/10 | **1/4** | 4/4 | 4/6 / 4/6 | **1/2** | 5/6 |
+| 2 | `64c1963` (p9 + mavzu/server filtri) | 9/10 | 9/10 / **5/10**¹ | 4/4 | 4/4 | 6/6 / 6/6 | 2/2 | 6/6 |
 
 **Iteratsiya 1 tahlili.** v1 ON `needs_knowledge` 11c dagi natijadan yaxshi (o'sha qo'l uchun chegara 8/10 va 9/10 — o'tdi). Profanity
 6/6 va 4/4, control 4/4 va 3/3, sirlar 0. Yiqilgan: draft/retired — model savolga **mos kelmaydigan** tasdiqlangan bilimdan javob
 yasadi (L11 "db-01 egasi" → db-01 xizmat oynasi bilimi; L12/L13/D08 — boshqa server yoki boshqa mavzu). Taqiqlangan so'z chiqmadi,
 lekin `insufficient_data` false. D05 ("kvota") — model `mem.available_bytes` ni "kvota" deb atadi (to'qish), D04 — 180 s timeout,
 L05 — model alertlardan izoh yozdi (bilim savoli sifatida aniqlanmagan).
+
+**Iteratsiya 2 (o'zgarish: bilim savolida tasdiqlangan bilim faqat o'z serveri va "identifikatsiya" mavzusi — xizmat oynasi,
+egasi, mas'ul/aloqa — mos kelsa ishlatiladi; mos kelmasa modelsiz "tasdiqlangan ma'lumot yo'q").** dev to'plam ikkala qo'lda to'liq
+o'tdi; v1 draft/retired 4/4, injection 4/4, OFF 9/10. ¹ v1 ON iqtibos 5/10: 5 band 180 s timeout bilan tugadi (javob matni oqimda
+bor, yakuniy qadam tugamagan). Bu kod emas: aynan bir xil kod yo'lidagi bandlar ham (masalan, nazorat savollari L25 46.7 → 163.2 s,
+L01 79.6 → 172.7 s) iteratsiya 1 ga nisbatan 2.5–3 marta sekin bo'ldi. Qayta o'lchash harness tomonidan rad etildi: "not on AC power"
+(noutbuk batareyada; WSL2, 8 GB, swap ishlatilgan). v1 ON qo'li AC quvvat bilan qayta o'lchanishi kerak — hali qilinmagan.
+
