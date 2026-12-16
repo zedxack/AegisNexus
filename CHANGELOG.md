@@ -27,6 +27,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - Backend image applies the distribution's security updates at build time (trivy: fixable HIGH 9 -> 0).
 - `.env` is mode 600. Default `DASHBOARD_URL` is `https://localhost:8443`.
 
+### Fixed
+- Dashboard KPIs are pinned to the Stage 7 static baseline runs instead of "the newest baseline" (the WSL2 re-run, adaptive on, had replaced `recall_subtle_static`).
+
+
 ## [0.11.0] - 2026-12-10
 
 ### Added
