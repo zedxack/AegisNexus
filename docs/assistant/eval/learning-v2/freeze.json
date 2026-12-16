@@ -1,0 +1,17 @@
+{
+ "frozen_at": "2026-12-16T20:27:07.481325+00:00",
+ "code_commit": "2f8547fc5017985b34bc0842ce604e23038735ca",
+ "prompt_version": "p9",
+ "prompt_sha256": {
+  "off": "4995b213b362b8f59110f9451671e3c7275df9ee709f2b959371bb7a1edd770d",
+  "on": "ec04137ca868ef756774537794e8f54420735771178399eaadf5b811742fc5d0"
+ },
+ "knowledge_min_cosine": 0.4,
+ "inputs": {
+  "readme": "f1a4f627442fe41888a2acc4f410f7877a930c346cdb447bcaa3ac89dac61ffc",
+  "registration": "3a2773f46e9729b99803fdc663ccb8b473fa8aef8be883fd214ba7562b5e01d9",
+  "profanity_config": "c6c79204f78ef6ede22a9ce5824d453e81f17856c6c1cef46ae20870a46b7e8b",
+  "intent_config": "00d92b9ca72395ac1c2597e2f5aa87064b1ea4e6c3bdb87751d44d4281d3ba96",
+  "models_lock": "8f47620b1c2ce04883728f23527beae4e28607f2334da5fa5d78eb2dfe95fafd"
+ }
+}
