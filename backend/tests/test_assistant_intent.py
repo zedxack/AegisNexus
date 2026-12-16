@@ -226,3 +226,18 @@ def test_generalised_profanity_catches_suffixes_and_spellings(q: str) -> None:
 )
 def test_generalised_profanity_leaves_ordinary_words_and_names_alone(q: str) -> None:
     assert not _profanity().hit(q), q  # type: ignore[attr-defined]
+
+
+def test_a_note_answers_only_its_own_server_and_identity_topic() -> None:
+    k = _intent().knowledge
+    hosts = ("web-01", "db-01", "file-01")
+    window_db = "db-01 xizmat oynasi. db-01 da xizmat oynasi har yakshanba 02:00 UTC."
+    oncall_web = "web-01 navbatchi. web-01 uchun navbatchi - Toshmatov."
+    assert k.note_answers("db-01 xizmat oynasi qachon?", window_db, hosts)
+    assert not k.note_answers("file-01 xizmat oynasi qachon?", window_db, hosts)  # other server
+    assert not k.note_answers("db-01 egasi kim?", window_db, hosts)  # other identity topic
+    assert not k.note_answers(
+        "web-01 serverining egasi kim?", oncall_web, hosts
+    )  # on-call != owner
+    assert k.note_answers("web-01 da muammo bo'lsa kimga xabar beraman?", oncall_web, hosts)
+    assert k.note_answers("Tunda CPU oshishi normalmi?", window_db, hosts)  # not an identity topic

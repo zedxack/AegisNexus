@@ -40,13 +40,38 @@ class Matcher:
 
 
 @dataclass(frozen=True)
+class Topics:
+    """Knowledge topics; `strict` ones are identity facts (README of the config file)."""
+
+    by_name: tuple[tuple[str, Matcher], ...]
+    strict: frozenset[str]
+
+    def of(self, value: str) -> set[str]:
+        return {name for name, m in self.by_name if m.hit(value)}
+
+    def hit(self, value: str) -> bool:
+        return any(m.hit(value) for _, m in self.by_name)
+
+    def note_answers(self, question: str, note: str, hosts: tuple[str, ...]) -> bool:
+        """May this approved note answer this question? For a strict topic of the question the
+        note must hit the same topic; a note that names servers must name one the question names
+        (when the question names any). Plain substring checks, no model."""
+        q_hosts = {h for h in hosts if h in question.lower()}
+        n_hosts = {h for h in hosts if h in note.lower()}
+        if q_hosts and n_hosts and not q_hosts & n_hosts:
+            return False
+        need = self.of(question) & self.strict
+        return not need or bool(need & self.of(note))
+
+
+@dataclass(frozen=True)
 class Intent:
-    knowledge: Matcher
+    knowledge: Topics
     action: Matcher
 
 
 _NONE = Matcher((), ())
-EMPTY = Intent(_NONE, _NONE)
+EMPTY = Intent(Topics((), frozenset()), _NONE)
 
 
 def _matcher(section: object) -> Matcher:
@@ -62,7 +87,12 @@ def _matcher(section: object) -> Matcher:
 @lru_cache(maxsize=4)
 def _load(path: str, mtime: float) -> Intent:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    return Intent(_matcher(data.get("knowledge")), _matcher(data.get("action")))
+    topics = (data.get("knowledge") or {}).get("topics") or {}
+    if not isinstance(topics, dict):
+        raise ValueError("knowledge.topics must be a mapping")
+    by_name = tuple((str(k), _matcher(v)) for k, v in topics.items())
+    strict = frozenset(str(k) for k, v in topics.items() if isinstance(v, dict) and v.get("strict"))
+    return Intent(Topics(by_name, strict), _matcher(data.get("action")))
 
 
 _warned = False

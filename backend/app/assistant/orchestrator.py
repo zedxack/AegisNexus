@@ -46,6 +46,7 @@ from app.assistant.tools import (
     ToolRefused,
     canonical_call,
     run_tool,
+    search_knowledge,
     validate_args,
 )
 from app.core.config import Settings
@@ -765,7 +766,10 @@ class Orchestrator:
         self.emit(Event("step", {"n": n, "tool": rec.tool, "label": STEP_LABELS[rec.tool],
                                  "args": rec.args, "duplicate": False, "auto": True}))  # fmt: skip
         try:
-            result = await run_tool(self.ctx, "search_knowledge", args)
+            topics, hosts, q = self.intent.knowledge, self.ctx.enums.hosts, self.question
+            result = await search_knowledge(
+                self.ctx, args, keep=lambda note: topics.note_answers(q, note, hosts)
+            )
         except ToolRefused as e:
             rec.outcome, rec.note = "refused", f"{rec.note}; {e}"
             result = None
