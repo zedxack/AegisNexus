@@ -84,7 +84,9 @@ REPEAT ?= 1
 MODE ?= detection
 # Keep the laptop awake while an experiment runs (a suspend invalidates the running injection;
 # the runner also detects it and re-queues, but sleeping wastes hours).
-INHIBIT := $(shell command -v systemd-inhibit >/dev/null 2>&1 && echo systemd-inhibit --what=sleep:idle:handle-lid-switch --who=aegisnexus --why=experiment)
+# Probed, not just looked up: under WSL2 systemd-inhibit exists but polkit refuses it without interactive authentication
+# ("Access denied"), which would abort the run at once. Then INHIBIT is empty: disable Windows sleep by hand.
+INHIBIT := $(shell systemd-inhibit --what=sleep:idle:handle-lid-switch --who=aegisnexus --why=probe true >/dev/null 2>&1 && echo systemd-inhibit --what=sleep:idle:handle-lid-switch --who=aegisnexus --why=experiment)
 EXPERIMENTS = $(INHIBIT) uv run --directory backend python -m app.experiments
 experiment:
 	@mkdir -p experiments/logs

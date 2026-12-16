@@ -103,3 +103,27 @@ Ish muhiti almashtirildi: Ubuntu o'chirildi, endi Windows 10 + WSL2 (Ubuntu, 8 G
 
 **Tiklashdan keyingi tekshiruv (shu mashinada):** `make lint` va `make typecheck` xatosiz; `make test`: backend 763 passed / 7 skipped, agent 95 passed, frontend 83 passed. Dashboard `https://localhost:8443` HTTP 200; 3 server online; `make assistant-up` — Sardor tayyor (warm-up 178.6 s).
 **Fault sinovi:** `make fault NODE=web-01 KIND=cpu SECONDS=60` alert bermadi (qoida `cpu_high` >90% ni 60 s talab qiladi, fault shuncha davom etadi — qoida kutilgandek ishladi). 150 s fault: birinchi buzilish 17:38:25, alert `cpu_high` 17:39:34 (UTC), insident `c27fbf92` ochildi.
+
+### 6.1 Baseline qayta yugurishi: Ubuntu (Stage 7) vs WSL2
+Bir xil reja (`baseline.yml`, sha256 `ed8db27649cb`), bir xil qoidalar (sha256 `11d2a4524f2f`), 5 takror. Natijalar:
+`experiments/results/baseline-detection-01a27ae5-wsl2`, `baseline-full-01a27c5a-wsl2` (eski: `baseline-detection-01a22a70`, `baseline-full-01a22d68`).
+
+**Konfiguratsiya farqi:** Stage 7 da faqat statik qoidalar bor edi; WSL2 run standart sozlamada (`ADAPTIVE_ENABLED=true`, ML o'chiq).
+Shuning uchun umumiy recall 56% → 98% (detection) / 100% (full) — bu adaptiv detektor hissasi, muhit emas. Adolatli solishtirish uchun
+WSL2 run'lari `report --detector static` bilan ham hisoblandi (faqat statik alertlar): recall 56% [41–69], aniq 25/25, nozik 0/20 — Stage 7 bilan bir xil.
+
+| Stsenariy (aniq) | MTTD det. Ubuntu | MTTD det. WSL2 (statik) | MTTD full Ubuntu | MTTD full WSL2 (statik) | MTTR Ubuntu | MTTR WSL2 |
+|---|---|---|---|---|---|---|
+| `web_cpu_100` | 87.0 | 83.2 | 95.8 | 89.4 | 243.2 | 240.3 |
+| `web_mem_high` | 75.7 | 73.4 | 76.8 | 77.0 | 218.3 | 279.2 |
+| `web_disk_full` | 40.7 | 43.0 | 49.2 | 45.5 | 130.5 | 123.9 |
+| `web_stop_service` | 42.7 | 47.0 | 50.9 | 43.9 | 108.1 | 92.2 |
+| `db_stop_service` | 44.4 | 43.8 | 44.4 | 46.6 | 92.5 | 94.9 |
+
+(soniya, o'rtacha, n=5.) Avto-tuzatish: aniq stsenariylarda ikkala muhitda 25/25; amallar 30 bajarilgan / 30 muvaffaqiyatli. WSL2 hisobotidagi
+"25/45 = 56%" maxrajga adaptiv aniqlagan 20 nozik injeksiya ham kiradi (ular uchun avto-tuzatuvchi playbook yo'q). Precision ikkala muhitda 100%, FP/soat 0.
+
+**Muhit farqi:** Ubuntu — i5-6200U, 14 GB, mahalliy Docker; WSL2 — 4 yadro, 8 GB (WSL VM), Docker Engine WSL ichida, assistent konteynerlari
+ham ishlab turgan. Aksariyat farqlar CI oralig'ida; eng katta farq `web_mem_high` MTTR (+61 s, Ubuntu CI [208.5; 226.4] vs WSL2 [268.4; 291.4]) —
+sababi o'rganilmagan (gipoteza: kichikroq RAM/WSL xotira boshqaruvi). Eksperiment `INHIBIT=` bilan yugurdi (WSL2 da `systemd-inhibit` rad etildi;
+Windows uyqusi qo'lda o'chirilgan). Git: `282ff6b7ad` (hujjat o'zgarishlari, kod Stage 12a bilan bir xil).
