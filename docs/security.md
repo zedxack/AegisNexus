@@ -92,7 +92,7 @@ agent   ──https──▶ proxy (proxy:8443, CA bilan tekshiriladi) ─┘
 | G7 | `.env` rejimi 664 (guruh o'qiy oladi) | o'rta | **tuzatildi** → 600 |
 | G8 | zaxira yo'q | yuqori | **tuzatildi** (cheklovlar docs/backup.md) |
 | G9 | backend rasmida tuzatilishi mumkin HIGH CVE (openssl, glibc, zstd: 9 ta) | o'rta | **tuzatildi** (`apt upgrade`: 56 → 47 HIGH, tuzatilgani 0) |
-| G10 | backend, analyzer, responder DB'ga **superuser** `aegis` bilan ulanadi (eng kam huquq yo'q; faqat yordamchi roli cheklangan) | yuqori | **OCHIQ** — alohida bosqich: ilova roli (migratsiya egasi alohida) |
+| G10 | backend, analyzer, responder DB'ga **superuser** `aegis` bilan ulanardi | yuqori | **yopildi** (12b): har servis o'z roli bilan (`aegis_backend/analyzer/responder`, superuser emas), egasi faqat `migrate`/`cli`/host vositalari; §7 |
 | G11 | backend→DB ulanishi shifrlanmagan (`ssl=off`) | past (ichki tarmoq, port tashqariga chiqmaydi) | qabul qilingan |
 | G12 | rasmlardagi tuzatilmagan CVE: backend 47 HIGH (Debian'da tuzatma yo'q), postgres:18 102 HIGH + 2 CRITICAL (libxml2 — tuzatma yo'q; Go stdlib `gosu` — endi ishga tushmaydi, chunki `user:` berilgan), caddy 9 HIGH (libssl/busybox; Caddy o'z Go TLS'ini ishlatadi, busybox faqat healthcheck), llama.cpp 10 HIGH (digest qadalgan: yangilash baholash bazasini o'zgartiradi) | o'rta | qabul qilingan, har bosqichda qayta skan |
 | G13 | testbed node'lari root (`nginx`/`postgres` ni ishga tushirish va `service.restart` uchun), rootfs yozish mumkin, `db-01` da `trust` auth | testbed (sinov obyekti) | istisno: bu *o'lchanayotgan tizim*; konteynerni qattiqlashtirish MTTD/MTTR ni o'zgartirishi mumkin. Izolyatsiyalangan tarmoq, 127.0.0.1 ga port yo'q |
@@ -110,3 +110,18 @@ curl -sSI --cacert deploy/certs/ca.pem https://localhost:8443/ | grep -iE 'stric
 curl -sSI http://localhost:8080/ | grep -i '^location'
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy image --severity HIGH,CRITICAL aegisnexus-backend:latest
 ```
+
+## 7. DB rollari (Stage 12b, G10)
+Migratsiya `0014` har uzoq ishlaydigan servis uchun alohida login roli yaratadi; huquqlar har jarayonning SQL'idan bayonotma-bayonot chiqarilgan
+(`GRANTS` — `backend/alembic/versions/0014_service_roles.py`). Parollar `.env` dagi `BACKEND_/ANALYZER_/RESPONDER_DB_PASSWORD`, `migrate` har `make up` da
+qo'llaydi (`python -m app.db.roles sync`). Egasi `aegis` faqat bir martalik `migrate`, `cli` (`make cli ARGS="..."`) va host vositalari (testlar, eksperimentlar, zaxira).
+
+O'lchangan (WSL2, 2026-12-16): `pg_stat_activity` — backend `aegis_backend`, analyzer `aegis_analyzer`, responder `aegis_responder`;
+uchala rol `rolsuper/createrole/createdb/bypassrls = f`. Jadval huquqlari: backend 20, responder 16, analyzer 6 jadval (ustun darajasida
+cheklangan: analyzer foydalanuvchilar/sessiya/token xeshlarini ko'rmaydi; responder parol va agent-token xeshlarini ko'rmaydi).
+Partitsiya DDL egalikni talab qiladi: backend ikki `SECURITY DEFINER` funksiyani qat'iy chegaralar bilan chaqiradi.
+Har yangi jadval migratsiyada aniq grant oladi (default privileges yo'q): `tests/test_db_roles.py` katalogni `GRANTS` bilan solishtiradi;
+`make test-roles` API test modullarini `aegis_backend` sifatida qayta yurgizadi.
+Tekshiruv (2026-12-16): `make test` backend 815 passed / 7 skipped; `make test-roles` 175 passed / 2 skipped; HTTPS API smoke (vaqtinchalik admin:
+11 ta GET 200, `PUT /autoremediation` 200, logout 204, keyin 401); real CPU fault — analyzer alert/insident, responder L1 amal (bajarildi) va L3 tasdiq
+so'rovi yaratdi; uchala servis logida `permission denied` 0.

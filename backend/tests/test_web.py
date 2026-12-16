@@ -6,6 +6,7 @@ from pathlib import Path
 import httpx
 import pytest_asyncio
 
+from app.db.session import dispose_engine
 from app.main import create_app
 
 
@@ -19,6 +20,7 @@ async def web(tmp_path: Path) -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=create_app(dist))
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+    await dispose_engine()  # like conftest's api/client: never reuse a closed loop's pool
 
 
 async def test_root_and_client_routes_get_index_html_uncached(web: httpx.AsyncClient) -> None:
