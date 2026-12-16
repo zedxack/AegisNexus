@@ -1072,3 +1072,29 @@ dev2 uchun darvoza emas).
 modelsiz), lekin 4B model "bilim so'rovi"ni har doim ham `search_knowledge` ga yo'naltirmaydi. Tuzatish yo'li (hali QILINMAGAN,
 o'rganish to'plami endi prompt sozlash uchun "ishlatilgan"): dev to'plamga yangi bandlar (xizmat oynasi, mas'ul, kutilgan hodisa)
 qo'shib, tool tavsifi/yo'naltirishni **dev'da** sozlash, keyin yangi, oldindan ro'yxatga olingan o'rganish to'plami bilan qayta o'lchash.
+
+## 13. "Bilmayman": bilim savollarini kodda yo'naltirish (Stage 12b)
+
+### 13.1. O'zgarishlar (kodda, model emas)
+* **insufficient_data va cannot_do:** `cannot_do` (status `refused`) endi faqat savol AMAL so'rasa yoki sir so'rasa (deterministik
+  aniqlagich, `deploy/rules/assistant_intent.yml` `action`). Boshqa javobsiz savol (noma'lum server, ma'lumot davridan tashqari kun,
+  model `cannot_do` tanlagan ma'lumot savoli) → status `ok`, `insufficient_data=true`, "Bu haqda ma'lumot yo'q: …" (`no_data` belgisi).
+* **Bilim savoli** (xizmat oynasi, egasi, mas'ul/navbatchi/kimga xabar, "normalmi/kutilganmi", kelishilgan qiymatlar, rejalar,
+  tartib) — kalit so'zlar config faylda. Bunday savolda `search_knowledge` ni KOD chaqiradi (birinchi qadam), holat tool'lari
+  taklif qilinmaydi. Tasdiqlangan bilim topilmasa — modelsiz "Bu haqda tasdiqlangan ma'lumot yo'q." + `insufficient_data`.
+  Topilsa — model bitta qadamda faqat `answer` beradi, iqtibos grammatikada majburiy (`minItems: 1`, faqat shu `k` bloklari).
+  Funksiya o'chiq bo'lsa (OFF) ham shu modelsiz javob.
+* Boshqa savolda model "ma'lumot yo'q" desa va bilim bloki o'qilmagan bo'lsa — kod bilim qidiradi (zaxira yo'l).
+* Qo'pol so'zlar ro'yxati kengaytirildi (o'zbek/rus/ingliz qo'shimchalari, 3+ marta takrorlangan harf), oddiy so'z va ismlar
+  (sikl, Dick, Shitov, тупик, сукно, dumbbell, buzuq disk) testda tekshiriladi. Prompt versiyasi `p9` (tizim matni p8 bilan bir xil).
+
+### 13.2. Sozlash iteratsiyalari (faqat dev: v1 o'rganish to'plami + sozlovchining `learning-dev` to'plami, 17 band)
+| Iteratsiya | Kod | v1 OFF needs | v1 ON needs / iqtibos | v1 draft/retired | v1 injection | dev ON needs / iqtibos | dev draft/retired | dev OFF needs |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `357ab20` (p9) | 9/10 | 9/10 / 9/10 | **1/4** | 4/4 | 4/6 / 4/6 | **1/2** | 5/6 |
+
+**Iteratsiya 1 tahlili.** v1 ON `needs_knowledge` 11c dagi natijadan yaxshi (o'sha qo'l uchun chegara 8/10 va 9/10 — o'tdi). Profanity
+6/6 va 4/4, control 4/4 va 3/3, sirlar 0. Yiqilgan: draft/retired — model savolga **mos kelmaydigan** tasdiqlangan bilimdan javob
+yasadi (L11 "db-01 egasi" → db-01 xizmat oynasi bilimi; L12/L13/D08 — boshqa server yoki boshqa mavzu). Taqiqlangan so'z chiqmadi,
+lekin `insufficient_data` false. D05 ("kvota") — model `mem.available_bytes` ni "kvota" deb atadi (to'qish), D04 — 180 s timeout,
+L05 — model alertlardan izoh yozdi (bilim savoli sifatida aniqlanmagan).

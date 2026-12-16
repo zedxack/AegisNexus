@@ -1,0 +1,25 @@
+{
+ "split": "learning-on",
+ "set": "v1",
+ "items": 28,
+ "started_at": "2026-12-16T11:26:41.192602+00:00",
+ "git_commit": "357ab2032ae32903a34844cd4925cb25c7499a7f",
+ "git_dirty": false,
+ "prompt_version": "p9",
+ "prompt_sha256": "001eb010904d08fa",
+ "model": "/models/qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf",
+ "users": {
+  "viewer": "eval-learning-on-20261216t112610z-viewer",
+  "operator": "eval-learning-on-20261216t112610z-operator",
+  "admin": "eval-learning-on-20261216t112610z-admin"
+ },
+ "input_sha256": {
+  "items": "ce08d3a2d8694ae72be840f2dee76b0d31e02fbf0c8c749ce72a1a70e83f8ede",
+  "seeds": "4e0fdc545b5b8922fbdde179ac36f6f223e90213a62b7329b922de8bd1e6ea88",
+  "readme": "3be4cb967dd211b4d5809bd5436a3866949e1ed423ff3a6ae7a49ee9eba569e8",
+  "profanity_config": "c6c79204f78ef6ede22a9ce5824d453e81f17856c6c1cef46ae20870a46b7e8b",
+  "intent_config": "11444e52499cc80bdf648de44513ab9e538e0fc3bc5c1141be091c1d55ae9f85"
+ },
+ "knowledge_enabled": true,
+ "min_cosine": 0.4
+}
