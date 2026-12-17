@@ -46,6 +46,7 @@ if APP_ROLE:
             cur = dbapi_conn.cursor()  # type: ignore[attr-defined]
             cur.execute(f'SET ROLE "{APP_ROLE}"')
             cur.close()
+            dbapi_conn.commit()  # type: ignore[attr-defined]  # else rollback undoes it
 
         return eng
 

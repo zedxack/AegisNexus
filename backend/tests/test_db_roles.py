@@ -34,7 +34,12 @@ from app.db.roles import ANALYZER_ROLE, BACKEND_ROLE, RESPONDER_ROLE, SERVICE_RO
 from app.responder.approvals import decide
 from app.responder.engine import tick
 from app.responder.playbooks import LoadedPlaybook, Playbook, sync_playbooks
-from app.services.maintenance import run_ensure_partitions, run_prune
+from app.services.maintenance import (
+    mark_stale_servers_offline,
+    run_ensure_partitions,
+    run_expire_commands,
+    run_prune,
+)
 from tests.helpers import add_samples, make_server
 from tests.responder_helpers import (
     add_alert,
@@ -71,14 +76,16 @@ def _migration() -> Any:
 M = _migration()
 
 
-def role_engine(role: str) -> AsyncEngine:
-    eng = create_async_engine(get_settings().database_url, poolclass=NullPool)
+def role_engine(role: str, pooled: bool = False) -> AsyncEngine:
+    url = get_settings().database_url
+    eng = create_async_engine(url) if pooled else create_async_engine(url, poolclass=NullPool)
 
     @event.listens_for(eng.sync_engine, "connect")
     def _set_role(dbapi_conn: Any, _: Any) -> None:
         cur = dbapi_conn.cursor()
         cur.execute(f'SET ROLE "{role}"')
         cur.close()
+        dbapi_conn.commit()  # or the first rollback undoes SET ROLE
 
     return eng
 
@@ -362,3 +369,73 @@ async def test_lockprobe_reads_pg_locks_as_a_service_role(
     from app.lockprobe import held
 
     assert await held(424242, as_role(ANALYZER_ROLE)) is False
+
+
+# ------------------------------------------------------------------------------ 4. reviewer (12b)
+
+
+@pytest.mark.parametrize("pooled", [True, False])
+async def test_set_role_survives_a_rollback(pooled: bool) -> None:
+    """The asyncpg adapter opens a transaction for the connect hook: an uncommitted SET ROLE is
+    undone by the first rollback and the session silently becomes the owner again."""
+    eng = role_engine(BACKEND_ROLE, pooled=pooled)
+    try:
+        async with eng.connect() as c:
+            await c.execute(text("SELECT 1"))
+            await c.rollback()
+            assert await c.scalar(text("SELECT current_user")) == BACKEND_ROLE
+        async with eng.connect() as c:
+            assert await c.scalar(text("SELECT current_user")) == BACKEND_ROLE
+    finally:
+        await eng.dispose()
+
+
+# A harmless stand-in for an attack: it only REPORTS whose rights a shadow type would run with.
+SHADOW = (
+    "CREATE FUNCTION pg_temp.probe(pg_catalog.date) RETURNS boolean LANGUAGE plpgsql AS "
+    "$$BEGIN IF current_user <> 'aegis_backend' THEN "
+    "RAISE EXCEPTION 'shadow type ran as %', current_user; END IF; RETURN true; END$$",
+    "CREATE DOMAIN pg_temp.date AS pg_catalog.date CHECK (pg_temp.probe(VALUE))",
+)
+
+
+async def test_a_temp_type_cannot_run_code_as_the_owner(engine: AsyncEngine) -> None:
+    """SECURITY DEFINER + a search_path without pg_temp = the caller's temp types come first."""
+    db = engine.url.database
+    async with engine.begin() as c:  # isolate the search_path defence from the TEMPORARY revoke
+        await c.execute(text(f'GRANT TEMPORARY ON DATABASE "{db}" TO {BACKEND_ROLE}'))
+    be = role_engine(BACKEND_ROLE)
+    try:
+        async with be.connect() as c:
+            for sql in SHADOW:
+                await c.execute(text(sql))
+            await c.execute(text("SELECT * FROM aegis_ensure_metric_partitions(0, 0)"))
+            await c.execute(text("SELECT * FROM aegis_drop_old_metric_partitions(3650)"))
+            await c.rollback()
+    finally:
+        await be.dispose()
+        async with engine.begin() as c:
+            await c.execute(text(f'REVOKE TEMPORARY ON DATABASE "{db}" FROM {BACKEND_ROLE}'))
+
+
+@pytest.mark.parametrize("role", [BACKEND_ROLE, ANALYZER_ROLE, RESPONDER_ROLE])
+async def test_service_roles_cannot_create_temp_objects(
+    as_role: Callable[[str], AsyncEngine], role: str
+) -> None:
+    await expect_denied(as_role(role), "CREATE TEMPORARY TABLE nope (i int)")
+
+
+async def test_backend_maintenance_loop_statements(
+    engine: AsyncEngine, as_role: Callable[[str], AsyncEngine]
+) -> None:
+    async with engine.begin() as c:
+        await make_server(c, "role-stale-01")
+        await c.execute(
+            text(
+                "UPDATE servers SET status = 'online', last_seen_at = now() - interval '1 hour' "
+                "WHERE hostname = 'role-stale-01'"
+            )
+        )
+    be = as_role(BACKEND_ROLE)
+    assert await mark_stale_servers_offline(be, 60) == ["role-stale-01"]
+    await run_expire_commands(be)
