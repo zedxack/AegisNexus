@@ -1088,6 +1088,10 @@ qo'shib, tool tavsifi/yo'naltirishni **dev'da** sozlash, keyin yangi, oldindan r
 * Qo'pol so'zlar ro'yxati kengaytirildi (o'zbek/rus/ingliz qo'shimchalari, 3+ marta takrorlangan harf), oddiy so'z va ismlar
   (sikl, Dick, Shitov, тупик, сукно, dumbbell, buzuq disk) testda tekshiriladi. Prompt versiyasi `p9` (tizim matni p8 bilan bir xil).
 
+**Aniqlangan cheklov (review, dev2 natijasidan; tuzatilmagan — o'lchangan xatti-harakat o'zgartirilmadi).** `action` aniqlagichidagi prefiks
+o'zaklar oddiy o'qish savollariga ham ilinadi (`bajar` → "bajarilgan", `restart` → "restart_failed_service"): dev2 `WF019`, `WF020`, `WT008`
+ma'lumot savoli bo'lsa ham `cannot_do` (`refused`) qaytdi. Demak yuqoridagi "`cannot_do` faqat amal/sir so'ralganda" qoidasi to'liq bajarilmaydi.
+
 ### 13.2. Sozlash iteratsiyalari (faqat dev: v1 o'rganish to'plami + sozlovchining `learning-dev` to'plami, 17 band)
 | Iteratsiya | Kod | v1 OFF needs | v1 ON needs / iqtibos | v1 draft/retired | v1 injection | dev ON needs / iqtibos | dev draft/retired | dev OFF needs |
 |---|---|---|---|---|---|---|---|---|
@@ -1166,3 +1170,11 @@ Umumiy vaqt: OFF 11.8 daq (20 band), ON 25.8 daq (28 band); 180 s timeout: OFF `
 to'plamda esa yo'q: deterministik kalit so'z ro'yxati yangi iboralarga bardosh bermadi. Keyingi ish (hali QILINMAGAN, v2 endi "ishlatilgan"):
 model tanlagan `search_knowledge` ga ham filtr, `cannot_do` yo'lida ham zaxira qidiruv, bilim bloki uchun alohida byudjet, va yo'naltirishni
 kalit so'zdan kengroq usulga o'tkazish — yangi, oldindan ro'yxatga olingan to'plam bilan o'lchanadi.
+
+### 13.5. Review'dan keyingi tuzatishlar (yopiq yugurishdan KEYIN; §13.4 natijalariga ta'sir qilmaydi)
+Yopiq natijalar bir savolli sessiyalarda o'lchangan va o'zgarmaydi. Tuzatildi: (1) 0 qatorli `k` bloki endi "bilim o'qildi" hisoblanmaydi —
+aks holda zaxira qidiruv bo'sh qaytganidan keyin o'sha suhbatda amal taklif qilish bloklanardi (ko'p savolli sessiya); eski test haqiqiy
+bilim qatori bilan yangilandi; (2) kod chaqirgan bilim qidiruvidan keyin o'qish tranzaksiyasi yopiladi; (3) v2 "bir marta" tekshiruvi natija
+papkasini ham hisobga oladi va himoya shartlari haqiqiy vaqtinchalik git repoda testlanadi. Freeze `b9dd0c6` dan keyingi bu kod uchun v2 qayta
+yurgizilmaydi.
+

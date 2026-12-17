@@ -45,7 +45,8 @@ Konteynerlar (`docker inspect`; "oldin" 12a boshida, "keyin" oxirida):
 Host'da tinglovchi portlar (`ss -tlnp`): faqat `127.0.0.1:{5432, 8000, 8080, 8443}`; `0.0.0.0` da ilova porti yo'q. LAN uchun `PROXY_BIND=0.0.0.0`
 (faqat proksi) — standart emas. Hech bir konteynerda `docker.sock`, `privileged`, `host` tarmog'i yoki PID yo'q.
 
-**Sirlar** (barchasi `.env`, `testbed/.env`; repoga hech qachon): `POSTGRES_PASSWORD`, `ASSISTANT_DB_PASSWORD`, `TELEGRAM_BOT_TOKEN`,
+**Sirlar** (barchasi `.env`, `testbed/.env`; repoga hech qachon): `POSTGRES_PASSWORD`, `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`,
+`RESPONDER_DB_PASSWORD`, `ASSISTANT_DB_PASSWORD`, `TELEGRAM_BOT_TOKEN`,
 `RESPONDER_HMAC_KEY`, `ASSISTANT_TELEGRAM_KEY`, server tokenlari (`testbed/.env`; bazada faqat SHA-256), CA kaliti `deploy/certs/ca/ca.key`
 (`600`, konteynerga ulanmaydi), `deploy/certs/server.key` (`600`). Pre-commit "Detect hardcoded secrets" va CI `security` ishi bor.
 
@@ -117,7 +118,7 @@ Migratsiya `0014` har uzoq ishlaydigan servis uchun alohida login roli yaratadi;
 qo'llaydi (`python -m app.db.roles sync`). Egasi `aegis` faqat bir martalik `migrate`, `cli` (`make cli ARGS="..."`) va host vositalari (testlar, eksperimentlar, zaxira).
 
 O'lchangan (WSL2, 2026-12-16): `pg_stat_activity` — backend `aegis_backend`, analyzer `aegis_analyzer`, responder `aegis_responder`;
-uchala rol `rolsuper/createrole/createdb/bypassrls = f`. Jadval huquqlari: backend 20, responder 16, analyzer 6 jadval (ustun darajasida
+uchala rol `rolsuper/createrole/createdb/bypassrls = f`. Jadval huquqlari (`GRANTS`, faqat ustun darajasidagilar bilan): backend 21, responder 18, analyzer 7 jadval (ustun darajasida
 cheklangan: analyzer foydalanuvchilar/sessiya/token xeshlarini ko'rmaydi; responder parol va agent-token xeshlarini ko'rmaydi).
 Partitsiya DDL egalikni talab qiladi: backend ikki `SECURITY DEFINER` funksiyani qat'iy chegaralar bilan chaqiradi.
 Har yangi jadval migratsiyada aniq grant oladi (default privileges yo'q): `tests/test_db_roles.py` katalogni `GRANTS` bilan solishtiradi;
@@ -125,3 +126,15 @@ Har yangi jadval migratsiyada aniq grant oladi (default privileges yo'q): `tests
 Tekshiruv (2026-12-16): `make test` backend 815 passed / 7 skipped; `make test-roles` 175 passed / 2 skipped; HTTPS API smoke (vaqtinchalik admin:
 11 ta GET 200, `PUT /autoremediation` 200, logout 204, keyin 401); real CPU fault — analyzer alert/insident, responder L1 amal (bajarildi) va L3 tasdiq
 so'rovi yaratdi; uchala servis logida `permission denied` 0.
+
+**Review topilmasi (2026-12-17, tuzatildi — migratsiya `0015`).** 0014 dagi ikki `SECURITY DEFINER` funksiyaning `search_path`'ida
+`pg_temp` yo'q edi: PostgreSQL chaqiruvchining vaqtinchalik sxemasini birinchi qidirardi va `aegis_backend` rolida kod bajarishga erishgan
+hujumchi `date` nomli vaqtinchalik domen orqali egasi (superuser) huquqiga ko'tarila olardi (testda takrorlandi: "shadow type ran as aegis").
+Ya'ni yuqoridagi G10 "yopildi" bahosi 0015 gacha to'liq emas edi. Tuzatish: `search_path = pg_catalog, public, pg_temp` va `PUBLIC` dan
+`TEMPORARY` olib tashlandi. Yana: `make test-roles` dagi `SET ROLE` commit qilinmagani uchun rollback'dan keyin bekor bo'lardi (testlar
+egasi sifatida yurishi mumkin edi); tuzatildi va qayta yurgizildi (175 passed). `pg_restore` yangi bazaga database darajasidagi `REVOKE` ni
+ko'chirmaydi — u yerda faqat funksiya sozlamasi himoya qiladi.
+
+**Qolgan ishonch chegarasi (halol).** Rollar eng kam huquqni beradi, lekin `aegis_backend` `actions`, `commands` va `users.password_hash`
+ga yoza oladi (dashboard shularni bajaradi): "tasdiq faqat `decide()` orqali" qoidasi DB grantlari bilan emas, KOD bilan ta'minlanadi.
+
