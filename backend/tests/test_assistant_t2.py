@@ -52,14 +52,24 @@ async def test_unknown_host_is_refused_before_the_model(engine: AsyncEngine) -> 
     async with ro_conn() as ro:
         ctx = await tool_ctx(ro)
         out = await _orch(ctx, events).run("mail-01 da disk necha foiz band?", NOW)
-    assert out.status == "refused"
+    # 12b: a question about data that does not exist is insufficient_data, not cannot_do
+    assert out.status == "ok" and out.insufficient_data
     assert "Bunday server yo'q: mail-01" in out.answer and "web-01" in out.answer
-    assert out.flags == [{"flag": "unknown_host", "hosts": ["mail-01"]}]
+    assert out.flags == [{"flag": "unknown_host", "hosts": ["mail-01"]}, {"flag": "no_data"}]
     assert [(s.tool, s.outcome, s.note) for s in out.steps] == [
         ("cannot_do", "final", "unknown_host_guard")
     ]
     assert "llm" not in json.dumps(out.flags) and out.blocks == []
     assert [e.data["tool"] for e in events if e.kind == "step"] == ["cannot_do"]
+
+
+async def test_an_action_on_an_unknown_host_stays_cannot_do(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        out = await _orch(ctx).run("mail-01 da nginx ni qayta ishga tushir.", NOW)
+    assert out.status == "refused" and not out.insufficient_data
+    assert out.flags == [{"flag": "unknown_host", "hosts": ["mail-01"]}]
 
 
 async def test_grammar_offers_only_the_named_hosts(engine: AsyncEngine) -> None:
@@ -426,7 +436,7 @@ async def test_a_brief_of_a_day_before_the_data_is_no_data(engine: AsyncEngine) 
         ctx = await tool_ctx(ro, budget=4000, now=NOW + timedelta(minutes=5))
         out = await _orch(ctx).run("2025-12-01 kuni web-01 bo'yicha qisqa brif.", NOW)
     # ends before the model (its URL is unreachable here): no "0 insident" facts
-    assert out.status == "refused" and "ma'lumot yo'q" in out.answer
+    assert out.status == "ok" and out.insufficient_data and "ma'lumot yo'q" in out.answer
     assert [(s.tool, s.outcome, s.note) for s in out.steps] == [
         ("brief_facts", "refused", "outside_data")
     ]

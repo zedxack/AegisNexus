@@ -10,7 +10,7 @@ TESTBED = docker compose -p aegisnexus-testbed --env-file testbed/.env -f deploy
 NODE_IMAGE = node:24-alpine
 NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v $(CURDIR)/frontend:/app -w /app
 
-.PHONY: up down logs test lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval
+.PHONY: up down logs test test-roles cli lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval assistant-eval-learning-v2
 .PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e e2e-assistant
 .PHONY: assistant-up assistant-down assistant-logs test-assistant backup restore-test certs
 
@@ -27,8 +27,22 @@ logs:
 # test also needs the running backend. Both require `make up` first.
 test:
 	$(UV) pytest -v -rs --cov=app --cov-report=term --cov-report=xml
+	$(MAKE) test-roles
 	$(UV_AGENT) pytest -v --cov=aegis_agent --cov-report=term --cov-report=xml
 	$(MAKE) frontend-test
+
+# Operator CLI (Stage 12b): one-shot container with the owner's credentials, e.g. make cli ARGS="servers list"
+ARGS ?=
+cli:
+	$(COMPOSE) run --rm cli $(ARGS)
+
+# Stage 12b (G10): the API test modules again, the application's engine running as aegis_backend
+# (fixtures stay the owner): a missing grant fails here as it would in the deployed backend.
+ROLE_TESTS := tests/test_health.py tests/test_auth_api.py tests/test_dashboard_api.py \
+	tests/test_control_api.py tests/test_stream_api.py tests/test_ingest.py tests/test_commands.py \
+	tests/test_web.py tests/test_assistant_api.py tests/test_assistant_knowledge.py
+test-roles:
+	AEGIS_TEST_APP_ROLE=aegis_backend $(UV) pytest -q -p no:cacheprovider $(ROLE_TESTS)
 
 typecheck:
 	$(UV) mypy
@@ -110,6 +124,13 @@ assistant-eval:
 	nohup setsid $(EVAL_INHIBIT) bash experiments/assistant-eval/run.sh $(SPLIT) $(OUT) > $$PWD/$$log 2>&1 & \
 	echo "started in background; follow with: tail -f $$log"
 
+# Stage 12b: the closed learning v2 set (docs/assistant/eval/learning-v2/README.md s.5): once per arm,
+# only after the freeze; the harness refuses otherwise. Tuning runs: make assistant-eval SPLIT=learning-dev-on
+ARM ?=
+assistant-eval-learning-v2:
+	@[ "$(ARM)" = off ] || [ "$(ARM)" = on ] || { echo "ARM=off|on" >&2; exit 2; }
+	$(MAKE) assistant-eval SPLIT=learning-v2-$(ARM)
+
 RUN ?=
 experiment-report:
 	$(EXPERIMENTS) report $(RUN)
@@ -164,7 +185,7 @@ assistant-up:
 	  fi; \
 	done
 	$(ASSISTANT_COMPOSE) up -d --wait assistant-llm assistant-embed
-	$(COMPOSE) exec -T backend python -m app.cli assistant warmup
+	$(COMPOSE) run --rm -T cli assistant warmup
 
 # `stop` keeps the containers (nothing is deleted); `make assistant-up` starts them again.
 assistant-down:

@@ -72,7 +72,7 @@ forget_user() {
   gone=$(printf "DELETE FROM users WHERE username = '%s' AND NOT EXISTS (SELECT 1 FROM actions WHERE approved_by = users.id) RETURNING 1;\n" "$u" | db_sql | head -1)
   if [[ $gone == 1 ]]; then
     log "user $u removed"
-  elif "${COMPOSE[@]}" exec -T backend python -m app.cli users disable --username "$u" >/dev/null 2>&1; then
+  elif "${COMPOSE[@]}" run --rm -T cli users disable --username "$u" >/dev/null 2>&1; then
     log "user $u disabled (approved an action; kept for the audit trail)"
   fi
 }
@@ -100,7 +100,7 @@ drain() {
   log "draining the run with Telegram still off (max ${DRAIN_TIMEOUT}s)"
   while :; do
     for id in $(run_sql "SELECT id FROM actions WHERE server_id = $SRV AND requested_at >= '$started_db' AND status = 'pending_approval' AND phase = 'approval';"); do
-      "${COMPOSE[@]}" exec -T backend python -m app.cli actions reject "$id" >/dev/null 2>&1 \
+      "${COMPOSE[@]}" run --rm -T cli actions reject "$id" >/dev/null 2>&1 \
         && log "left-over pending action $id rejected (e2e cleanup)"
     done
     busy=$(run_sql "SELECT (SELECT count(*) FROM actions WHERE server_id = $SRV AND requested_at >= '$started_db' AND status IN ('pending_approval', 'approved', 'running'))
@@ -156,12 +156,12 @@ if [[ $ASSISTANT == 1 ]]; then
   [[ $(docker inspect -f '{{.State.Running}}' aegisnexus-assistant-llm-1 2>/dev/null) == true ]] || { echo "model not running: make assistant-up" >&2; exit 1; }
   log "backend with ASSISTANT_ENABLED=true for this run"
   ASSISTANT_ENABLED=true "${COMPOSE[@]}" up -d --wait backend >/dev/null 2>&1
-  "${COMPOSE[@]}" exec -T backend python -m app.cli assistant warmup >/dev/null
+  "${COMPOSE[@]}" run --rm -T cli assistant warmup >/dev/null
 fi
 
 log "users $E2E_OPERATOR (operator), $E2E_VIEWER (viewer), $E2E_ADMIN (admin)"
 for pair in "$E2E_OPERATOR:operator" "$E2E_VIEWER:viewer" "$E2E_ADMIN:admin"; do
-  printf '%s\n' "$E2E_PASSWORD" | "${COMPOSE[@]}" exec -T backend python -m app.cli users add \
+  printf '%s\n' "$E2E_PASSWORD" | "${COMPOSE[@]}" run --rm -T cli users add \
     --username "${pair%%:*}" --role "${pair##*:}" --password-stdin >/dev/null
 done
 

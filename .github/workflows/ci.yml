@@ -58,6 +58,9 @@ jobs:
           sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci-$(openssl rand -hex 8)/" .env
           sed -i "s/^RESPONDER_HMAC_KEY=.*/RESPONDER_HMAC_KEY=ci-$(openssl rand -hex 16)/" .env
           sed -i "s/^ASSISTANT_DB_PASSWORD=.*/ASSISTANT_DB_PASSWORD=ci-$(openssl rand -hex 16)/" .env
+          for v in BACKEND ANALYZER RESPONDER; do
+            sed -i "s/^${v}_DB_PASSWORD=.*/${v}_DB_PASSWORD=ci-$(openssl rand -hex 16)/" .env
+          done
       - name: Start the compose stack (same as local `make up`)
         run: make up
       - name: Wait for backend health

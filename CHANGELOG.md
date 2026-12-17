@@ -6,9 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
+**Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`.
+
 ### Added
+- Stage 12b assistant (prompt p9): deterministic knowledge/action intent (`deploy/rules/assistant_intent.yml`), knowledge questions
+  answered only from approved notes, `insufficient_data` vs `cannot_do`, generalised profanity list; dev and closed v2 learning sets.
+  The closed v2 run **did not pass** (ON: draft/retired 3/4, citations 8/10; thesis 11 §13.4).
 - Baseline re-run on WSL2 (`experiments/results/baseline-*-wsl2`), thesis 12 §6.1 compares it with Stage 7 (static-only view).
 - `Makefile`: `INHIBIT` probes `systemd-inhibit` and stays empty where it is refused (WSL2 polkit).
+- Stage 12b (G10 closed): backend/analyzer/responder use their own least-privilege DB roles (migration 0014); `make cli`; `make test-roles`; docs/security.md §7.
 - Stage 12a (hardening, `docs/security.md`): HTTPS reverse proxy (Caddy pinned by digest) with a local CA (`make certs`,
   `scripts/gen-certs.sh`); HTTP redirects to HTTPS; CSP/HSTS (HTTPS only)/X-Frame-Options/Referrer-Policy/Permissions-Policy on
   every response; the session cookie is `Secure` by default in compose. Testbed agents report over HTTPS and verify the
@@ -28,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `.env` is mode 600. Default `DASHBOARD_URL` is `https://localhost:8443`.
 
 ### Fixed
+- Security (review of 12b): the SECURITY DEFINER partition functions could run a caller's temporary type as the owner (migration 0015); `make test-roles` could silently run as the owner; an empty knowledge block no longer blocks proposals.
 - Dashboard KPIs are pinned to the Stage 7 static baseline runs instead of "the newest baseline" (the WSL2 re-run, adaptive on, had replaced `recall_subtle_static`).
 
 

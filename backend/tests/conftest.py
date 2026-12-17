@@ -26,7 +26,31 @@ os.environ["ASSISTANT_ENABLED"] = "false"
 get_settings.cache_clear()
 assert get_settings().postgres_db == TEST_DB
 
+import app.db.session as _app_session  # noqa: E402
 from app.db.session import dispose_engine  # noqa: E402
+
+# Stage 12b (G10), `make test-roles`: the application's OWN engine (app.db.session, used by the API
+# and everything behind it) runs as this role via SET ROLE, while fixtures keep the owner. A missing
+# grant then fails the API tests exactly as it would fail in the deployed backend.
+APP_ROLE = os.environ.get("AEGIS_TEST_APP_ROLE", "")
+if APP_ROLE:
+    from sqlalchemy import event as _event
+
+    _create = _app_session.create_async_engine
+
+    def _role_engine(*a: object, **kw: object) -> AsyncEngine:
+        eng = _create(*a, **kw)  # type: ignore[arg-type]
+
+        @_event.listens_for(eng.sync_engine, "connect")
+        def _set_role(dbapi_conn: object, _: object) -> None:
+            cur = dbapi_conn.cursor()  # type: ignore[attr-defined]
+            cur.execute(f'SET ROLE "{APP_ROLE}"')
+            cur.close()
+            dbapi_conn.commit()  # type: ignore[attr-defined]  # else rollback undoes it
+
+        return eng
+
+    _app_session.create_async_engine = _role_engine  # type: ignore[assignment]
 from app.main import app  # noqa: E402
 from app.services.partitions import ensure_partitions  # noqa: E402
 

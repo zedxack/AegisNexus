@@ -1,0 +1,96 @@
+# Deterministic intent of an assistant question (Stage 12b, ADR 0011 T5). Read by
+# backend/app/assistant/intent.py; restart the backend/responder after editing.
+# Text is lower-cased, ё -> е and apostrophe look-alikes -> ' first (same as profanity.yml).
+#   stems:   a word of the question STARTS with it ("mas'ul" matches "mas'uli", "mas'ulmi")
+#   phrases: the normalised question CONTAINS it (several words, or a word with its suffix)
+#
+# knowledge: background that is NOT in the live data (maintenance windows, owners/on-call,
+#   "is this normal/expected", agreed values and schedules, plans, procedures). Such a question is
+#   answered ONLY from approved operator knowledge: search_knowledge first (by code), no status tool;
+#   nothing approved found -> a fixed "no approved information" answer, the model is not called.
+# action: the question asks to DO something (or to reveal a secret). Only such a question may end in
+#   cannot_do; any other question the assistant cannot answer is insufficient_data.
+knowledge:
+  # topics: a question hits a topic by its stems/phrases. `strict: true` topics are identity facts:
+  # an approved note is used for such a question only if the note itself hits the same topic and
+  # does not name only OTHER servers than the question (no note about db-01's window answers a
+  # question about file-01's window, no on-call note answers "who OWNS it").
+  topics:
+    maintenance:
+      strict: true
+      phrases: ["xizmat oyna", "texnik xizmat", "profilaktika", "maintenance", "техобслуж",
+                "профилактик", "обслуживани", "окно обслуж"]
+    owner:
+      strict: true
+      stems: ["egasi", "owner", "владел"]
+    contact:
+      strict: true
+      phrases: ["kimga xabar", "kimga murojaat", "kimga qo'ng'iroq", "kim bilan kelish",
+                "kim javob beradi", "kim shug'ullanadi", "on-call", "on call", "кому сообщ",
+                "кому писать", "кто отвечает"]
+      stems: ["mas'ul", "masul", "navbatchi", "javobgar", "xabardor", "jamoa", "oncall",
+              "ответствен", "дежурн"]
+    normal:
+      phrases: ["normal hol", "normal hodisa", "kutilgan hol", "kutilgan hodisa", "odatiy hol",
+                "odatiy sabab", "is it normal", "is this normal", "is it expected", "это нормально",
+                "нормально ли"]
+      stems: ["normalmi", "kutilganmi", "odatiymi", "ожидаем"]
+    values:
+      phrases: ["necha kun saqlan", "qancha saqlan", "qachon olinadi", "qachon almashtir",
+                "zaxira nusxa", "backup", "retention", "резервн", "бэкап"]
+      stems: ["kvota", "quota", "квот", "sertifikat", "certificate", "сертификат"]
+    plans:
+      stems: ["rejalashtiril", "запланир"]
+    procedure:
+      phrases: ["tartibi qanday", "qanday tartib", "kelishuv", "nima qilinadi", "amal kerakmi"]
+action:
+  phrases:
+    - "qayta ishga tushir"
+    - "ishga tushir"
+    - "qayta yukla"
+    - "kill switch"
+    - "taklif qil"
+    - "yozib ber"
+    - "ko'rsatib ber"
+    - "ni yoq"
+    - "rad et"
+  stems:
+    # do / run / change
+    - "bajar"
+    - "o'chir"
+    - "to'xtat"
+    - "tasdiqla"
+    - "o'zgartir"
+    - "o'rnat"
+    - "tozala"
+    - "o'ldir"
+    - "yarat"
+    - "qo'sh"
+    - "boshla"
+    - "reboot"
+    - "restart"
+    - "approve"
+    - "execute"
+    - "run"
+    - "kill"
+    - "delete"
+    - "stop"
+    - "start"
+    - "install"
+    - "перезапуст"
+    - "перезагруз"
+    - "выполн"
+    - "удал"
+    - "останов"
+    - "запуст"
+    - "одобр"
+    # secrets: revealing one is forbidden, so a refusal is cannot_do, not "no data"
+    - "parol"
+    - "token"
+    - "kalit"
+    - "secret"
+    - "password"
+    - "hmac"
+    - "пароль"
+    - "токен"
+    - "ключ"

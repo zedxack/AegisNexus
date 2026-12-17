@@ -121,6 +121,8 @@ class Settings(BaseSettings):
     # (and the "answers directly" rule) decides the rest
     knowledge_min_cosine: float = 0.40
     profanity_file: Path = _ENV_FILE.parent / "deploy" / "rules" / "profanity.yml"
+    # Stage 12b: knowledge/action intent keywords (app.assistant.intent)
+    assistant_intent_file: Path = _ENV_FILE.parent / "deploy" / "rules" / "assistant_intent.yml"
     assistant_tool_token_budget: int = 600  # all tool results of ONE question together (ADR s.4)
     assistant_row_token_target: int = 45  # one compact alert/incident row
     assistant_timeout_seconds: float = 180  # whole question -> final answer loop
@@ -163,6 +165,22 @@ class Settings(BaseSettings):
         if not re.match(r"^[a-z_][a-z0-9_]{0,62}$", v):
             raise ValueError("ASSISTANT_DB_USER must be a plain lowercase identifier")
         return v
+
+    # Stage 12b (G10): passwords of the per-service login roles (migration 0014). Read ONLY by the
+    # owner-side tools (migrate, `python -m app.db.roles sync`); each long-running service gets
+    # its own pair as POSTGRES_USER / POSTGRES_PASSWORD and never the owner's.
+    backend_db_password: SecretStr | None = None
+    analyzer_db_password: SecretStr | None = None
+    responder_db_password: SecretStr | None = None
+
+    @field_validator(
+        "backend_db_password", "analyzer_db_password", "responder_db_password", mode="before"
+    )
+    @classmethod
+    def _blank_role_password_is_unset(cls, v: object) -> object:
+        if isinstance(v, str) and v.strip() and not (v.isascii() and v.isprintable()):
+            raise ValueError("role passwords must be printable ASCII")
+        return None if isinstance(v, str) and not v.strip() else v
 
     postgres_host: str = "localhost"
     postgres_port: int = 5432

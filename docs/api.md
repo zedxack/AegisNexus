@@ -9,8 +9,8 @@ bridge shlyuzi (`172.18.0.1`) bo'lib ko'rinadi — o'lchangan, 12a dan oldingi x
 
 ## Foydalanuvchilar (CLI)
 ```
-docker compose ... exec backend python -m app.cli users add --username ali --role admin   # parol so'raladi (2 marta, yashirin)
-echo "$PAROL" | docker compose ... exec -T backend python -m app.cli users add --username ali --role viewer --password-stdin
+docker compose ... run --rm cli users add --username ali --role admin   # parol so'raladi (2 marta, yashirin)
+echo "$PAROL" | docker compose ... run --rm -T cli users add --username ali --role viewer --password-stdin
 python -m app.cli users list | set-role --username U --role R | disable --username U
 ```
 Parol ≥ 12 belgi, argon2id. `disable` foydalanuvchining barcha sessiyalarini tugatadi; rol o'zgarishi keyingi so'rovdayoq kuchga kiradi.

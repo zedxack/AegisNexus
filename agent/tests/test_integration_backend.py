@@ -49,7 +49,7 @@ def psql(sql: str) -> str:
 @pytest.fixture
 def enrolled() -> Iterator[tuple[str, str]]:
     hostname = f"it-agent-{secrets.token_hex(3)}"
-    token = compose("exec", "-T", "backend", "python", "-m", "app.cli", "servers", "add",
+    token = compose("run", "--rm", "-T", "cli", "servers", "add",
                     "--hostname", hostname, "--role", "test", "--quiet")  # fmt: skip
     assert len(token) >= 43
     yield hostname, token

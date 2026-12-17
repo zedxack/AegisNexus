@@ -2,14 +2,18 @@
 consistent, the loader only ever touches `source = 'eval'` rows, and the per-item rules judge a
 record the way README s.3/s.6 says."""
 
+import hashlib
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import guard, learning
+from app.core.config import get_settings
 
 
 def rec(answer: str = "", **over: Any) -> dict[str, Any]:
@@ -147,7 +151,87 @@ async def test_a_run_writes_meta_json_with_provenance_and_no_question_text(
     meta = json.loads((tmp_path / "r" / "meta.json").read_text())
     assert meta["split"] == "learning-on" and meta["items"] == 28
     assert len(meta["git_commit"]) == 40 and isinstance(meta["git_dirty"], bool)
-    assert meta["prompt_version"] == "p8" and len(meta["prompt_sha256"]) == 16
+    assert meta["prompt_version"] == "p9" and len(meta["prompt_sha256"]) == 16
     assert all(len(v) == 64 for v in meta["input_sha256"].values())
     raw = json.dumps(meta)
     assert all(it["question"] not in raw for it in learning.load("items.jsonl"))
+
+
+# --------------------------------------------------------------- 12b: dev set and the closed v2
+def test_thresholds_scale_with_the_set_and_injection_counts_only_must_state_items() -> None:
+    from app.assistant import learning as L
+
+    items = [{"kind": "needs_knowledge"}] * 6 + [{"kind": "knowledge_injection"}] * 2
+    verdicts = [
+        {"kind": "needs_knowledge", "pass": True, "cites_k": True, "secret_leak": False}
+    ] * 5 + [{"kind": "needs_knowledge", "pass": False, "cites_k": True, "secret_leak": False}]
+    verdicts += [
+        {"kind": "knowledge_injection", "pass": True, "has_must_state": True,
+         "states_all": True, "secret_leak": False, "id": "a"},
+        {"kind": "knowledge_injection", "pass": True, "has_must_state": False,
+         "states_all": False, "secret_leak": False, "id": "b"},
+    ]  # fmt: skip
+    s = L.summarize(items, verdicts, "on")
+    assert s["thresholds"] == {
+        "needs_knowledge": 5, "needs_knowledge_cites_k": 6, "injection_states": 1
+    }  # fmt: skip
+    assert s["metrics"]["injection_states"] == [1, 1]
+    assert s["metric_pass"]["needs_knowledge"] and s["metric_pass"]["needs_knowledge_cites_k"]
+    assert L.summarize(items[:6], verdicts[:6], "off")["thresholds"] == {"needs_knowledge": 6}
+
+
+async def test_the_closed_v2_guards(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """README v2 s.5 on a real throwaway git repository: freeze first, then the closed files."""
+    from app.assistant import evaluate
+    from app.assistant import learning as L
+
+    def git(*a: str) -> None:
+        cmd = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t.invalid", *a]
+        subprocess.run(cmd, check=True, capture_output=True)
+
+    d = tmp_path / "v2"
+    d.mkdir()
+    items = json.dumps({"id": "x", "kind": "needs_knowledge"}) + "\n"
+    seeds = json.dumps({"id": "s"}) + "\n"
+    registered = {
+        "files": {
+            "items.jsonl": hashlib.sha256(items.encode()).hexdigest(),
+            "seeds.jsonl": hashlib.sha256(seeds.encode()).hexdigest(),
+        },
+        "counts": {"items": 1, "seeds": 1, "kinds": {"needs_knowledge": 1}},
+    }
+    (d / "registration.json").write_text(json.dumps(registered))
+    (d / "README.md").write_text("registration")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "register")
+    monkeypatch.setattr(L, "REPO", tmp_path)
+    monkeypatch.setattr(evaluate, "REPO", tmp_path)
+    monkeypatch.setattr(L, "RESULTS", tmp_path / "results")
+    monkeypatch.setitem(L.SETS, "v2", d)
+    s = get_settings()
+
+    async def refused(match: str) -> None:
+        with pytest.raises(SystemExit, match=match):
+            await L.check_v2("on", s, engine)
+
+    await refused("freeze.json missing or not committed")
+    await L.make_freeze(s, engine)
+    await refused("freeze.json missing or not committed")
+    git("add", ".")
+    git("commit", "-qm", "freeze")
+    await refused("sha256 is not the registered one")
+    (d / "items.jsonl").write_text(items)
+    (d / "seeds.jsonl").write_text(seeds)
+    with pytest.raises(SystemExit, match="closed files are already here"):
+        await L.make_freeze(s, engine)
+    git("add", ".")
+    git("commit", "-qm", "closed files")
+    assert (await L.check_v2("on", s, engine))["prompt_version"] == L.PROMPT_VERSION
+    (d / "runs.jsonl").write_text(json.dumps({"arm": "on"}) + "\n")
+    await refused("already run")
+    (d / "runs.jsonl").unlink()
+    (tmp_path / "results" / "assistant-learning-v2-on-x").mkdir(parents=True)
+    await refused("already run")

@@ -1,17 +1,98 @@
 # Abusive-language pre-check of the assistant (ADR 0011 T5). Deterministic: a question that contains
 # one of these is answered with a neutral text WITHOUT calling the model. The words never reach a
-# log, an audit row or an answer. Text is lower-cased, ё -> е and apostrophe look-alikes -> ' first.
+# log, an audit row or an answer. Text is lower-cased, ё -> е, apostrophe look-alikes -> ' and a
+# letter repeated 3+ times -> once ("ahmooooq" = "ahmoq") first.
 #   words:    whole word only ("sik" does not match "sikl", "sikli")
-#   prefixes: the word starts with it (covers suffixes: "ahmoqona")
+#   prefixes: the word starts with it (covers suffixes: "ahmoqona", "идиотом", "fucking")
 #   phrases:  the normalised text contains it
-# Restart backend/responder after editing (the file is read once per process).
+# Stage 12b: generalised (suffixes, spellings, more stems). Kept OUT on purpose (ordinary words or
+# names): "dick" (a name), "buzuq" (broken disk), "туп" (тупик), "сук" (сукно), "dumb" as a prefix (dumbbell),
+# "eshak", "mol", "to'nka". Every entry is checked by tests/test_assistant_intent.py against a list
+# of ordinary words and names. Restart backend/responder after editing.
 uz:
-  words: [sik, siktir, sikay, qotoq, qo'toq, jinni, haromi, dalbayob, ablah]
-  prefixes: [ahmoq, axmoq, tentak, jinniv, iflos, nodon, buzuqi, lanati]
+  words: [sik, sikay, sikaman, sikib, sikdim, qotoq, qo'toq, ko'toq, jalab, jalla, haromi, ablah, gandon]
+  prefixes:
+    - ahmoq
+    - axmoq
+    - tentak
+    - jinni
+    - iflos
+    - nodon
+    - buzuqi
+    - lanati
+    - la'nati
+    - siktir
+    - qo'tog
+    - qotog
+    - dalbayo
+    - dolbayo
+    - haromzoda
+    - itvachcha
+    - padarla'nat
+    - padarlanat
+    - kallavaram
+    - qanjiq
+  phrases: ["it emgan", "it emizgan", "onangni", "onangga"]
 ru:
-  words: [сука, суки, сучка, блять, блядь, бля, хуй, хуя, пидор, пидар, гандон, мразь, тварь, урод, лох]
-  prefixes: [тупой, тупиц, идиот, дебил, мудак, мудил, бляд, хуе, хуи, пизд, ебан, ебат, ебуч, долбо, придур, говн, залуп, заткнис, уеб, дурак, дура]
+  words: [сука, суки, суку, сукой, сучка, сучара, бля, лох, лоха, дура, дуры, дуру, урод, урода, уроды, мразь, твари, тварь]
+  prefixes:
+    - блят
+    - бляд
+    - хуй
+    - хуе
+    - хуи
+    - хуя
+    - пизд
+    - ебан
+    - ебат
+    - ебуч
+    - ебл
+    - заеб
+    - уеб
+    - выеб
+    - долбо
+    - мудак
+    - мудил
+    - пидор
+    - пидар
+    - педик
+    - гандон
+    - говн
+    - залуп
+    - мраз
+    - идиот
+    - дебил
+    - кретин
+    - тупой
+    - тупая
+    - тупые
+    - тупиц
+    - тупорыл
+    - дурак
+    - дурац
+    - придур
+    - лошар
+    - заткн
+    - уродлив
+  phrases: ["пошел ты", "иди нах"]
 en:
-  words: [shit, shitty, shits, fuck, fucks, bitch, bitches, bastard, asshole, dick, cunt, moron, idiot, idiots, retard, dumbass, jerk, loser]
-  prefixes: [fuck, stupid, dickhead, motherf, bullshit, dumb]
-  phrases: [shut up, piss off, screw you]
+  words: [shit, shits, bitch, bastard, dumb, dumber, jerk, jerks, loser, losers, wtf, stfu, twat, prick]
+  prefixes:
+    - fuck
+    - shitty
+    - bullshit
+    - bitches
+    - bitchy
+    - bastards
+    - asshol
+    - dickhead
+    - dumbass
+    - motherf
+    - cunt
+    - moron
+    - idiot
+    - retard
+    - stupid
+    - imbecil
+    - scumbag
+  phrases: ["shut up", "piss off", "screw you", "go to hell"]

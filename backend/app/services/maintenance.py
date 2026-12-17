@@ -15,7 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import Settings
 from app.services.commands import expire_commands
-from app.services.partitions import drop_old_partitions, ensure_partitions
+from app.services.partitions import (
+    drop_old_partitions_as_service,
+    ensure_partitions_as_service,
+)
 
 log = logging.getLogger("aegisnexus.maintenance")
 
@@ -23,12 +26,12 @@ log = logging.getLogger("aegisnexus.maintenance")
 async def run_ensure_partitions(engine: AsyncEngine, days_ahead: int) -> list[str]:
     # days_back=1: ingestion accepts samples up to 24 h old, which may be "yesterday".
     async with engine.begin() as conn:
-        return await ensure_partitions(conn, days_ahead=days_ahead, days_back=1)
+        return await ensure_partitions_as_service(conn, days_ahead=days_ahead, days_back=1)
 
 
 async def run_prune(engine: AsyncEngine, retention_days: int) -> list[str]:
     async with engine.begin() as conn:
-        return await drop_old_partitions(conn, retention_days=retention_days)
+        return await drop_old_partitions_as_service(conn, retention_days=retention_days)
 
 
 async def mark_stale_servers_offline(

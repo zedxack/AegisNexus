@@ -19,10 +19,10 @@ playbook asosida avtomatik javob choralarini ko'radi.
 ## Ishga tushirish
 
 ```bash
-cp .env.example .env        # va POSTGRES_PASSWORD ni o'zgartiring
+cp .env.example .env        # POSTGRES_PASSWORD ni o'zgartiring; BACKEND_/ANALYZER_/RESPONDER_DB_PASSWORD ni to'ldiring (openssl rand -hex 24)
 make up                     # postgres + backend (deploy/.env -> ../.env symlink yaratiladi)
 curl -s localhost:8000/api/v1/health
-# dashboard: https://localhost:8443/ (avval `make certs`, brauzerga deploy/certs/ca.pem ni ishonchli qiling; foydalanuvchi: `... exec backend python -m app.cli users add ...`)
+# dashboard: https://localhost:8443/ (avval `make certs`, brauzerga deploy/certs/ca.pem ni ishonchli qiling; foydalanuvchi: `make cli ARGS="users add ..."`)
 make test                   # haqiqiy compose bazasiga qarshi testlar
 make lint                   # ruff tekshiruvi
 make down

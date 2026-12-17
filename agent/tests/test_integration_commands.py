@@ -37,7 +37,7 @@ URL = f"http://127.0.0.1:{BACKEND_PORT}"
 def node() -> Iterator[tuple[str, str]]:
     hostname = f"it-cmd-{secrets.token_hex(3)}"
     token = compose(
-        "exec", "-T", "backend", "python", "-m", "app.cli", "servers", "add",
+        "run", "--rm", "-T", "cli", "servers", "add",
         "--hostname", hostname, "--role", "test", "--quiet",
     )  # fmt: skip
     yield hostname, token
@@ -51,7 +51,7 @@ def node() -> Iterator[tuple[str, str]]:
 
 def send(hostname: str, type_: str, params: dict[str, Any] | None = None, *extra: str) -> str:
     out = compose(
-        "exec", "-T", "backend", "python", "-m", "app.cli", "commands", "send",
+        "run", "--rm", "-T", "cli", "commands", "send",
         "--hostname", hostname, "--type", type_, "--params", json.dumps(params or {}), *extra,
     )  # fmt: skip
     return out.split("command queued:")[1].split()[0]

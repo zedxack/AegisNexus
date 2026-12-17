@@ -48,18 +48,54 @@ services:
     mem_limit: 256m
     memswap_limit: 256m
     cpus: 1
-    command: ["alembic", "upgrade", "head"]
-    environment:
+    # Stage 12b (G10): migrations as the owner, then the per-service role passwords from .env
+    # (only a SCRAM verifier reaches SQL). The owner's password is in no long-running container.
+    command: ["sh", "-c", "alembic upgrade head && python -m app.db.roles sync"]
+    environment: &owner_env
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
-      # The migration creates the read-only aegis_assistant role with this password (ADR 0011).
+      # The migrations create the roles; these passwords are applied to them (ADR 0011, G10).
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}
+      BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:?set in .env (Stage 12b)}
+      ANALYZER_DB_PASSWORD: ${ANALYZER_DB_PASSWORD:?set in .env (Stage 12b)}
+      RESPONDER_DB_PASSWORD: ${RESPONDER_DB_PASSWORD:?set in .env (Stage 12b)}
     depends_on:
       db:
         condition: service_healthy
+
+  # Operator CLI (Stage 12b, G10): one-shot, with the OWNER's credentials like migrate, so the web
+  # backend's role needs no user creation or token rotation. Never started by `make up`:
+  #   docker compose ... run --rm cli servers list        (Makefile: make cli ARGS="servers list")
+  cli:
+    profiles: ["cli"]
+    image: aegisnexus-backend
+    <<: *hardened
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1
+    entrypoint: ["python", "-m", "app.cli"]
+    environment:
+      <<: *owner_env
+      RULES_FILE: /etc/aegis/rules/static.yml
+      ADAPTIVE_FILE: /etc/aegis/rules/adaptive.yml
+      PLAYBOOKS_DIR: /etc/aegis/playbooks
+      AUTOREMEDIATION_ENABLED: ${AUTOREMEDIATION_ENABLED:-true}
+      RESPONDER_HMAC_KEY: ${RESPONDER_HMAC_KEY:-}
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_NAME: ${ASSISTANT_NAME:-Sardor}
+      ASSISTANT_KNOWLEDGE_ENABLED: ${ASSISTANT_KNOWLEDGE_ENABLED:-true}
+      PROFANITY_FILE: /etc/aegis/rules/profanity.yml
+      ASSISTANT_INTENT_FILE: /etc/aegis/rules/assistant_intent.yml
+    volumes:
+      - ./rules:/etc/aegis/rules:ro
+      - ./playbooks:/etc/aegis/playbooks:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [default, assistant]
 
   backend:
     image: aegisnexus-backend
@@ -69,8 +105,9 @@ services:
     cpus: 2
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Stage 12b (G10): own least-privilege role (migration 0014), never the owner
+      POSTGRES_USER: aegis_backend
+      POSTGRES_PASSWORD: ${BACKEND_DB_PASSWORD:?set in .env (Stage 12b)}
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
@@ -95,6 +132,7 @@ services:
       ASSISTANT_KNOWLEDGE_ENABLED: ${ASSISTANT_KNOWLEDGE_ENABLED:-true}
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}
       PROFANITY_FILE: /etc/aegis/rules/profanity.yml
+      ASSISTANT_INTENT_FILE: /etc/aegis/rules/assistant_intent.yml
     volumes:
       - ./rules:/etc/aegis/rules:ro
       - ../experiments/results:/var/lib/aegis/experiments:ro
@@ -165,8 +203,9 @@ services:
       retries: 3
       start_period: 30s
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Stage 12b (G10): own least-privilege role (migration 0014), never the owner
+      POSTGRES_USER: aegis_analyzer
+      POSTGRES_PASSWORD: ${ANALYZER_DB_PASSWORD:?set in .env (Stage 12b)}
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
@@ -206,8 +245,9 @@ services:
       retries: 3
       start_period: 30s
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Stage 12b (G10): own least-privilege role (migration 0014), never the owner
+      POSTGRES_USER: aegis_responder
+      POSTGRES_PASSWORD: ${RESPONDER_DB_PASSWORD:?set in .env (Stage 12b)}
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
@@ -227,6 +267,7 @@ services:
       # Signs the feedback buttons only; empty => answers have no buttons.
       ASSISTANT_TELEGRAM_KEY: ${ASSISTANT_TELEGRAM_KEY:-}
       PROFANITY_FILE: /etc/aegis/rules/profanity.yml
+      ASSISTANT_INTENT_FILE: /etc/aegis/rules/assistant_intent.yml
       DASHBOARD_URL: ${DASHBOARD_URL-https://localhost:8443}
     volumes:
       - ./playbooks:/etc/aegis/playbooks:ro

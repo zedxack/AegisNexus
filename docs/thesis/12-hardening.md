@@ -78,7 +78,7 @@ Taqqoslash: `baseline-full-01a22d68` (Stage 7, n = 5).
 * Reviewer: X-Forwarded-For ishonchi (G17) olib tashlandi; `backup.sh`/`restore-test.sh` `.env` ni source qilmaydi, `restored > live` endi xato emas (eslatma), `bc` kerak emas.
 * E2E ni birinchi ishga tushirishda 4/5 test o'tdi; 5-chisi yordamchi `.env` da yoqilgani uchun yiqildi (spec "o'chiq" holatni kutadi, HTTPS bilan
   bog'liq emas); ikkinchi urinishda `kill_mem_hog` soatiga 2 marta chegarasiga tushdi (muhit, HTTPS emas). Natija §3.4.
-* G10 (**DB superuser bilan ulanish**) — ochiq, eng muhim qolgan bo'shliq; alohida bosqichni talab qiladi.
+* G10 (**DB superuser bilan ulanish**) — 12a da ochiq edi; 12b da yopildi (§7).
 * Testbed node'lari root: ular *o'lchanayotgan tizim*, qattiqlashtirish MTTD/MTTR'ni o'zgartirishi mumkin.
 * Zaxira shu diskda; sertifikat qo'lda yangilanadi; CA kaliti shu mashinada.
 * HTTPS sinovi brauzer uchun `ignoreHTTPSErrors` bilan (zanjir `curl --cacert` bilan tekshiriladi).
