@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import guard, knowledge
 from app.assistant import tools as T
-from app.assistant.format import render_block
+from app.assistant.format import Block, render_block
 from app.assistant.llm import LlmClient
 from app.assistant.proposals import Actor
 from app.core.config import get_settings
@@ -299,8 +299,11 @@ async def test_a_proposal_is_refused_once_a_note_is_in_the_context(engine: Async
             ctx.enums,
         )
         ctx.blocks.append(  # a knowledge block was read for this question
-            await render_block("k1", {"tool": "search_knowledge"}, [], 600, ctx.count)
+            await render_block(
+                "k1", {"tool": "search_knowledge"}, ["db-01 egasi - Arxiv."], 600, ctx.count
+            )
         )
+        assert ctx.blocks[-1].rows_shown == 1  # a note really is in the context
         with pytest.raises(T.ToolRefused, match="bilim asosida"):
             await T.run_tool(ctx, "propose_action", args)
         assert sent == [] and s
@@ -573,6 +576,30 @@ def test_a_malformed_profanity_file_turns_the_check_off_not_into_errors(tmp_path
     assert not got.hit("istalgan savol")  # an empty prefix must not match every word
     f.write_text("uz: [not, a, mapping]\n")
     assert guard.load(f) is guard.EMPTY
+
+
+async def test_an_empty_knowledge_block_does_not_block_proposals(engine: AsyncEngine) -> None:
+    """A search that found nothing put no note in the context (12b runs such searches by code)."""
+    await seed(engine)
+    await playbooks(engine)
+
+    async def reached(_: object) -> None:
+        raise T.ToolRefused("reached the proposer")
+
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        ctx.propose = reached  # type: ignore[assignment]
+        args = T.validate_args(
+            "propose_action",
+            {"playbook_key": "kill_cpu_hog", "hostname": "web-01", "reason": "cpu yuqori"},
+            ctx.enums,
+        )
+        ctx.blocks.append(Block("k1", "", 0, 0, 0))
+        with pytest.raises(T.ToolRefused, match="reached the proposer"):
+            await T.run_tool(ctx, "propose_action", args)
+        ctx.blocks.append(Block("k2", "note", 5, 1, 1))
+        with pytest.raises(T.ToolRefused, match="bilim asosida"):
+            await T.run_tool(ctx, "propose_action", args)
 
 
 async def test_a_note_used_earlier_in_the_session_also_blocks_proposals(

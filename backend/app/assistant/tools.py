@@ -1146,7 +1146,9 @@ async def search_knowledge(
 async def propose_action(ctx: ToolContext, a: ProposeAction) -> ToolResult:
     if ctx.propose is None:
         raise ToolRefused("bu foydalanuvchi (viewer) amal taklif qila olmaydi")
-    if ctx.knowledge_in_session or any(b.block_id.startswith("k") for b in ctx.blocks):
+    if ctx.knowledge_in_session or any(
+        b.block_id.startswith("k") and b.rows_shown for b in ctx.blocks
+    ):
         # ADR 0011 T5: a note is background, never a reason to act (even an admin-approved one
         # may hold an instruction). A fix is proposed from live data, in a separate question.
         raise ToolRefused("bilim asosida amal taklif qilinmaydi: alohida savol bering")

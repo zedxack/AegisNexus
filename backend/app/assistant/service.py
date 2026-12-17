@@ -102,6 +102,7 @@ class Prepared:
     prior_block_ids: set[str] = field(default_factory=set)
     lock_engine: AsyncEngine | None = None
     channel: str = "api"
+    prior_note: bool = False  # an earlier turn of this session actually read a note
 
 
 async def prepare(
@@ -215,9 +216,14 @@ async def prepare(
         await _release(lock_engine, lock_conn)
         raise
     ids = {s["block_id"] for steps in prior for s in steps if s.get("block_id")}
+    note = any(  # a k block with 0 rows shown holds no note (rows is "shown/total")
+        str(s.get("block_id") or "").startswith("k") and not str(s.get("rows")).startswith("0/")
+        for steps in prior
+        for s in steps
+    )
     return Prepared(
         engine, settings, actor, session_id, qid, question, lock_conn, received, ids, lock_engine,
-        channel,
+        channel, note,
     )  # fmt: skip
 
 
@@ -326,7 +332,7 @@ async def run(
                     enums=enums,
                     budget_left=s.assistant_tool_token_budget,
                     next_block=_next_block(p.prior_block_ids),
-                    knowledge_in_session=any(i.startswith("k") for i in p.prior_block_ids),
+                    knowledge_in_session=p.prior_note,
                     embedder=LlmClient(s.assistant_embed_url, timeout=30),
                     propose=propose if p.actor.can_propose else None,
                     observe=observe,  # evaluation harness only

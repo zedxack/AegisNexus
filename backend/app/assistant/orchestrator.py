@@ -774,9 +774,10 @@ class Orchestrator:
             rec.outcome, rec.note = "refused", f"{rec.note}; {e}"
             result = None
         except DBAPIError as e:
-            await self.ctx.conn.rollback()
             rec.outcome, rec.note = "db_error", f"{rec.note}; {type(e).__name__}"
             result = None
+        finally:  # like run_tool: no read transaction stays open while the model generates
+            await self.ctx.conn.rollback()
         b = result.block if result else None
         if b is not None:
             rec.block_id, rec.tokens, rec.rows = (
