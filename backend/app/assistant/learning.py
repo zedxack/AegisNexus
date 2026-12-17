@@ -360,7 +360,8 @@ async def check_v2(arm: str, s: Settings, engine: AsyncEngine) -> dict[str, Any]
     if freeze_inputs(s) != frozen["inputs"]:
         raise SystemExit("v2: an input file differs from the freeze")
     used = [json.loads(x) for x in ledger.read_text().splitlines() if x] if ledger.exists() else []
-    if any(r["arm"] == arm for r in used):
+    # the ledger is a plain file: a results directory of this arm counts as "used" too
+    if any(r["arm"] == arm for r in used) or any(RESULTS.glob(f"assistant-learning-v2-{arm}-*")):
         raise SystemExit(f"v2: arm {arm} was already run (once per arm, no resume)")
     return dict(frozen)
 

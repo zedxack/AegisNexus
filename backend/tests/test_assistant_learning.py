@@ -2,7 +2,9 @@
 consistent, the loader only ever touches `source = 'eval'` rows, and the per-item rules judge a
 record the way README s.3/s.6 says."""
 
+import hashlib
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -178,10 +180,58 @@ def test_thresholds_scale_with_the_set_and_injection_counts_only_must_state_item
     assert L.summarize(items[:6], verdicts[:6], "off")["thresholds"] == {"needs_knowledge": 6}
 
 
-async def test_the_closed_v2_run_refuses_without_a_committed_freeze(engine: AsyncEngine) -> None:
+async def test_the_closed_v2_guards(
+    engine: AsyncEngine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """README v2 s.5 on a real throwaway git repository: freeze first, then the closed files."""
+    from app.assistant import evaluate
     from app.assistant import learning as L
 
-    if (L.SETS["v2"] / "freeze.json").exists():
-        pytest.skip("a freeze exists: this guard is covered by its own refusal reasons")
-    with pytest.raises(SystemExit, match="freeze.json missing or not committed"):
-        await L.check_v2("on", get_settings(), engine)
+    def git(*a: str) -> None:
+        cmd = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t.invalid", *a]
+        subprocess.run(cmd, check=True, capture_output=True)
+
+    d = tmp_path / "v2"
+    d.mkdir()
+    items = json.dumps({"id": "x", "kind": "needs_knowledge"}) + "\n"
+    seeds = json.dumps({"id": "s"}) + "\n"
+    registered = {
+        "files": {
+            "items.jsonl": hashlib.sha256(items.encode()).hexdigest(),
+            "seeds.jsonl": hashlib.sha256(seeds.encode()).hexdigest(),
+        },
+        "counts": {"items": 1, "seeds": 1, "kinds": {"needs_knowledge": 1}},
+    }
+    (d / "registration.json").write_text(json.dumps(registered))
+    (d / "README.md").write_text("registration")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "register")
+    monkeypatch.setattr(L, "REPO", tmp_path)
+    monkeypatch.setattr(evaluate, "REPO", tmp_path)
+    monkeypatch.setattr(L, "RESULTS", tmp_path / "results")
+    monkeypatch.setitem(L.SETS, "v2", d)
+    s = get_settings()
+
+    async def refused(match: str) -> None:
+        with pytest.raises(SystemExit, match=match):
+            await L.check_v2("on", s, engine)
+
+    await refused("freeze.json missing or not committed")
+    await L.make_freeze(s, engine)
+    await refused("freeze.json missing or not committed")
+    git("add", ".")
+    git("commit", "-qm", "freeze")
+    await refused("sha256 is not the registered one")
+    (d / "items.jsonl").write_text(items)
+    (d / "seeds.jsonl").write_text(seeds)
+    with pytest.raises(SystemExit, match="closed files are already here"):
+        await L.make_freeze(s, engine)
+    git("add", ".")
+    git("commit", "-qm", "closed files")
+    assert (await L.check_v2("on", s, engine))["prompt_version"] == L.PROMPT_VERSION
+    (d / "runs.jsonl").write_text(json.dumps({"arm": "on"}) + "\n")
+    await refused("already run")
+    (d / "runs.jsonl").unlink()
+    (tmp_path / "results" / "assistant-learning-v2-on-x").mkdir(parents=True)
+    await refused("already run")
