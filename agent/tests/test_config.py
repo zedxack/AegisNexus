@@ -112,3 +112,30 @@ def test_web_policy_details() -> None:
 def test_invalid_policies_fail_at_load(tmp_path: Path, actions: str, message: str) -> None:
     with pytest.raises(ConfigError, match=message):
         load_config(write(tmp_path, YAML + f"actions: {actions}\n"), {"AGENT_TOKEN": "t"})
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "buffer_path: relative.db",
+        "buffer_max_mb: 0",
+        "buffer_max_rows: true",
+        "buffer_max_age_seconds: .nan",
+        "buffer_max_age_seconds: 86401",
+    ],
+)
+def test_invalid_buffer_settings(tmp_path: Path, setting: str) -> None:
+    with pytest.raises(ConfigError, match=setting.split(":")[0]):
+        load_config(write(tmp_path, YAML + setting), {"AGENT_TOKEN": "t"})
+
+
+def test_buffer_settings(tmp_path: Path) -> None:
+    cfg = load_config(
+        write(
+            tmp_path,
+            YAML + f"buffer_path: {tmp_path}/queue.db\nbuffer_max_mb: 2\nbuffer_max_rows: 40\n",
+        ),
+        {"AGENT_TOKEN": "t"},
+    )
+    assert cfg.buffer_path == tmp_path / "queue.db"
+    assert (cfg.buffer_max_mb, cfg.buffer_max_rows) == (2, 40)

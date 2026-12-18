@@ -1,3 +1,4 @@
+import math
 import os
 import socket
 from dataclasses import dataclass, field
@@ -13,6 +14,12 @@ class ConfigError(Exception):
     pass
 
 
+def default_buffer_path() -> Path:
+    state = os.environ.get("XDG_STATE_HOME")
+    root = Path(state) if state and Path(state).is_absolute() else Path.home() / ".local/state"
+    return root / "aegis-agent" / "metrics.sqlite3"
+
+
 @dataclass(frozen=True)
 class Config:
     backend_url: str
@@ -23,6 +30,9 @@ class Config:
     tls_ca_path: str | None = None
     metric_source: str = "auto"  # auto | psutil | cgroup
     buffer_max_age_seconds: float = 3600.0
+    buffer_path: Path = field(default_factory=default_buffer_path)
+    buffer_max_mb: int = 32
+    buffer_max_rows: int = 100_000
     # Mount points always reported as disk.used_percent, whatever their filesystem type
     # (the default scan only knows disk-backed filesystems, not e.g. a small tmpfs).
     extra_disk_mounts: tuple[str, ...] = ()
@@ -82,6 +92,28 @@ def load_config(path: Path, env: dict[str, str] | None = None) -> Config:
     except PolicyError as e:
         raise ConfigError(f"actions: {e}") from e
 
+    path = default_buffer_path()
+    if "buffer_path" in raw:
+        value = raw["buffer_path"]
+        if not isinstance(value, str) or not Path(value).is_absolute() or Path(value) == Path("/"):
+            raise ConfigError("buffer_path must be an absolute SQLite file path")
+        path = Path(value)
+    limits = {}
+    for key, default, maximum in (
+        ("buffer_max_mb", 32, 1024),
+        ("buffer_max_rows", 100_000, 1_000_000),
+    ):
+        value = raw.get(key, default)
+        if type(value) is not int or not 1 <= value <= maximum:
+            raise ConfigError(f"{key} must be an integer between 1 and {maximum}")
+        limits[key] = value
+    try:
+        max_age = float(raw.get("buffer_max_age_seconds", 3600))
+    except (TypeError, ValueError) as e:
+        raise ConfigError("buffer_max_age_seconds must be a positive number up to 86400") from e
+    if not math.isfinite(max_age) or not 0 < max_age <= 86400:
+        raise ConfigError("buffer_max_age_seconds must be a positive number up to 86400")
+
     return Config(
         backend_url=str(raw["backend_url"]).rstrip("/"),
         hostname=env.get("AGENT_HOSTNAME") or raw.get("hostname") or socket.gethostname(),
@@ -90,7 +122,10 @@ def load_config(path: Path, env: dict[str, str] | None = None) -> Config:
         services=tuple(services),
         tls_ca_path=raw.get("tls_ca_path"),
         metric_source=source,
-        buffer_max_age_seconds=float(raw.get("buffer_max_age_seconds", 3600)),
+        buffer_max_age_seconds=max_age,
+        buffer_path=path,
+        buffer_max_mb=limits["buffer_max_mb"],
+        buffer_max_rows=limits["buffer_max_rows"],
         extra_disk_mounts=tuple(str(m) for m in raw.get("extra_disk_mounts") or []),
         command_poll_seconds=poll,
         actions=actions,

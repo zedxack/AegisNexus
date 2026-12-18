@@ -14,7 +14,7 @@ RUN uv sync --frozen --no-dev
 ENV PATH="/opt/agent/.venv/bin:$PATH"
 
 COPY testbed/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+RUN chmod +x /entrypoint.sh && mkdir -m 700 /var/lib/aegis-agent
 ENTRYPOINT ["/sbin/tini", "--", "/entrypoint.sh"]
 
 # --- web-01: nginx ---------------------------------------------------------------

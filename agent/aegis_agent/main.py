@@ -3,15 +3,17 @@ import asyncio
 import logging
 import os
 import signal
+import sqlite3
 import sys
 import time
 from pathlib import Path
 
 from aegis_agent import __version__
+from aegis_agent.buffer import SampleBuffer
 from aegis_agent.collector import build_collector
 from aegis_agent.commands import CommandWorker
 from aegis_agent.config import Config, ConfigError, load_config
-from aegis_agent.sender import SampleBuffer, Sender
+from aegis_agent.sender import Sender
 
 log = logging.getLogger("aegis_agent")
 
@@ -32,7 +34,7 @@ async def run(cfg: Config) -> None:
     )
     await asyncio.to_thread(collector.collect)  # prime rate baselines; result discarded
 
-    buffer = SampleBuffer(cfg.buffer_max_age_seconds)
+    buffer = SampleBuffer(cfg)
     sender = Sender(cfg, buffer)
     sender_task = asyncio.create_task(sender.run(), name="sender")
     worker = CommandWorker(cfg)
@@ -47,15 +49,25 @@ async def run(cfg: Config) -> None:
                 next_tick = time.monotonic() + cfg.interval_seconds
             try:
                 samples = await asyncio.to_thread(collector.collect)
-                buffer.add(samples)
-                sender.wake.set()
             except Exception:
                 log.exception("collection cycle failed; continuing")
+                continue
+            try:
+                buffer.add(samples)
+            except sqlite3.Error as error:
+                log.error(
+                    "disk buffer failed to persist %d collected samples: %s", len(samples), error
+                )
+            sender.wake.set()
     finally:
         sender_task.cancel()
         worker_task.cancel()
-        await sender.aclose()
-        await worker.aclose()
+        await asyncio.gather(sender_task, worker_task, return_exceptions=True)
+        try:
+            await sender.aclose()
+            await worker.aclose()
+        finally:
+            buffer.close()
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -84,7 +96,11 @@ def main(argv: list[str] | None = None) -> None:
         except asyncio.CancelledError:
             log.info("agent stopped")
 
-    asyncio.run(_main())
+    try:
+        asyncio.run(_main())
+    except (OSError, sqlite3.Error) as e:
+        log.error("cannot run agent with its disk buffer: %s", e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
