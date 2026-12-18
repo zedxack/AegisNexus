@@ -146,21 +146,27 @@ ACL'ni tiklamaydi: shu zaxiradan shunday tiklanganda `datacl = NULL` va `aegis_b
 yo'qoldi). `--create` bilan tiklashda ACL manbadagidek (barmoq izi 542 fakt bayt-bayt bir xil). 12a restore-test bu farqni ko'rmasdi:
 u faqat jadval/qator sonlarini solishtirardi.
 
-| O'lchov (WSL2, baza 82 MB, 31 jadval, 365 938 qator; commit `2cfea89`) | Qiymat |
+| O'lchov (WSL2, baza 82 MB, 31 jadval, 370 554 qator; yakuniy kod, commit `852617d`) | Qiymat |
 |---|---|
-| Zaxira (to'liq to'plam) | 7.2 s (dump qismi 3.0 s) |
-| Zaxira hajmi | 3.84 MB (dump 3.78 MB) |
-| `backup-verify` | 1.8 s |
-| Bazani tiklash, n = 3 | 4.8 / 4.2 / 4.8 s |
-| Butun izolyatsiyalangan restore-test, n = 3 | 15.1 / 14.8 / 15.3 s; 19/19 PASS har safar |
+| Zaxira (to'liq to'plam), n = 1 | 7.1 s (dump qismi 2.9 s) |
+| Zaxira hajmi | 3.88 MB (dump 3.82 MB) |
+| `backup-verify`, n = 1 | 1.8 s |
+| Bazani tiklash, n = 3 | 4.4 / 4.4 / 4.3 s |
+| Butun izolyatsiyalangan restore-test, n = 3 | 15.8 / 15.7 / 16.3 s; 19/19 PASS har safar |
 
 Bu bazani tiklash vaqti, xizmat RTO si emas; RPO kafolati yo'q (jadval o'rnatilmagan, offsite yo'q — B2).
 
-**Testlar:** `backend/tests/test_backup_scripts.py` — 25 test (haqiqiy PostgreSQL va haqiqiy restore konteynerlari): muvaffaqiyatli
-zaxira/verify/status; buzilgan dump va globals nusxasi, kesilgan dump, yo'q komponent, ortiqcha fayl, keng ruxsat; 7 xil noto'g'ri
-manifest; manifestsiz to'plam; parallel zaxira (ikkinchisi 75); SIGKILL va SIGTERM bilan uzilgan zaxira; retention (eng yangi VALID
-saqlanadi, xato bergan zaxira hech narsani o'chirmaydi, legacy/manifestsiz/boshqa papkalarga tegilmaydi); legacy fayl hech qachon
-VALID emas; muvaffaqiyatli izolyatsiyalangan tiklash va jonli resurslar (bazalar, rollar, konteynerlar, volume, tarmoq) o'zgarmagani;
-noto'g'ri ma'lumot va noto'g'ri imtiyoz (LOGIN) aniqlanishi va xatoda ham tozalash; buzilgan to'plamda hech narsa yaratilmasligi.
-To'liq backend to'plami: 919 o'tdi, 8 o'tkazildi (model/embedding serveri kerak, avvaldan); `make test-roles`: 176 o'tdi, 2 o'tkazildi.
+**Mustaqil review topgan nuqson:** birinchi versiyada sequence tekshiruvi faqat birinchi sequence'ni solishtirardi (`docker exec -i`
+o'qish siklining stdin'ini yutib yuborardi), lekin "N sequence = tables.tsv" deb PASS chiqarardi. Tuzatildi; yangi test (oxirgi
+sequence qiymati noto'g'ri) eski skriptda yiqilishi va yangisida o'tishi tekshirildi. Shuningdek: izolyatsiya endi `docker inspect`
+bilan tasdiqlanadi, mazmuni butun lekin ruxsati keng to'plam (UNSAFE) retention'da o'chirilmaydi.
 
+**Testlar:** `backend/tests/test_backup_scripts.py` — 31 test (haqiqiy PostgreSQL va haqiqiy restore konteynerlari): muvaffaqiyatli
+zaxira/verify/status; buzilgan dump va globals nusxasi, kesilgan dump, yo'q komponent (CORRUPTED), ortiqcha fayl va keng ruxsat
+(UNSAFE); 8 xil noto'g'ri manifest (har biri o'z xabari bilan); manifestsiz to'plam; parallel zaxira (ikkinchisi 75, birinchisi
+RUNNING); SIGKILL va SIGTERM bilan uzilgan zaxira; retention (eng yangi VALID saqlanadi, xato bergan zaxira hech narsani o'chirmaydi,
+UNSAFE/legacy/manifestsiz/boshqa papkalarga tegilmaydi); STALE; legacy fayl hech qachon VALID emas; muvaffaqiyatli izolyatsiyalangan
+tiklash (izolyatsiya xossalari, har sequence) va jonli resurslar (bazalar, rollar, konteynerlar, volume, tarmoq) o'zgarmagani;
+noto'g'ri ma'lumot, noto'g'ri sequence, noto'g'ri imtiyoz (LOGIN), SUPERUSER bo'lib qolgan servis roli, bootstrap rol ziddiyati,
+globals'dagi SQL xato aniqlanishi va xatoda ham tozalash; buzilgan to'plamda hech narsa yaratilmasligi.
+To'liq backend to'plami: 925 o'tdi, 8 o'tkazildi (model/embedding serveri kerak, avvaldan); `make test-roles`: 176 o'tdi, 2 o'tkazildi.

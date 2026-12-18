@@ -119,18 +119,20 @@ bu bosqichda yo'q.
 Tekshiruvlar sxema ≥ `0015` uchun yozilgan (eski zaxirada 0014/0015 tekshiruvlari FAIL beradi).
 
 ## Haqiqiy o'lchov
-**12c B1 (2026-12-18, WSL2: 4 CPU, 7.8 GiB; jonli stek + testbed + assistent ishlab turgan, load average 1.7–2.8; commit `2cfea89`,
-`git_dirty=false`):** baza 82 MB (`pg_database_size`), 31 jadval (partitsiyalar bilan), 365 938 qator.
+**12c B1 (2026-12-18, WSL2: 4 CPU, 7.8 GiB; jonli stek + testbed + assistent ishlab turgan, load average 2.0–2.7; yakuniy kod, commit
+`852617d`, `git_dirty=false`):** baza 82 MB (`pg_database_size`), 31 jadval (partitsiyalar bilan), 370 554 qator, 1 sequence.
 
 | O'lchov | Qiymat |
 |---|---|
-| `make backup` (to'plam to'liq: barmoq izi ×2, dump, globals, to'liq qayta o'qish, xeshlar, tekshiruv), n = 1 | 7.2 s (shundan dump qismi 3.0 s); `make` bilan 8.0 s |
-| `make backup-verify`, n = 1 (+ har restore-test ichida 3 marta: 1.7–1.8 s) | 1.8 s |
-| Zaxira hajmi | dump 3 782 347 bayt, butun to'plam 3 841 712 bayt |
-| Bazani tiklash (globals + `pg_restore --create`), 3 o'lchov | 4.8 / 4.2 / 4.8 s |
-| Tiklangandan keyingi tekshiruvlar, 3 o'lchov | 4.2 / 4.4 / 4.2 s |
-| Butun izolyatsiyalangan test (verify + konteyner + tiklash + tekshiruv + tozalash), 3 o'lchov | 15.1 / 14.8 / 15.3 s |
-| Tekshiruvlar | 19/19 PASS, uch marta; konteyner/volume qolmadi |
+| `make backup` (to'plam to'liq: barmoq izi ×2, dump, globals, to'liq qayta o'qish, xeshlar, tekshiruv), n = 1 | 7.1 s (shundan dump qismi 2.9 s); `make` bilan 8.2 s |
+| `make backup-verify`, n = 1 (+ har restore-test ichida, n = 3: 1.8–1.9 s) | 1.8 s |
+| Zaxira hajmi | dump 3 821 525 bayt, butun to'plam 3 880 891 bayt |
+| Bazani tiklash (globals + `pg_restore --create`), n = 3 | 4.4 / 4.4 / 4.3 s |
+| Tiklangandan keyingi tekshiruvlar, n = 3 | 4.7 / 4.6 / 5.0 s |
+| Butun izolyatsiyalangan test (verify + konteyner + tiklash + tekshiruv + tozalash), n = 3 | 15.8 / 15.7 / 16.3 s |
+| Tekshiruvlar | 19/19 PASS, uch marta (57 PASS, 0 FAIL); `isolation network=none ports=0 readonly_root=true memory=805306368 pids=256 caps_dropped=ALL`, yagona mount — o'z volume'i; image = zaxiradagi; konteyner/volume qolmadi |
+
+Review'dan oldingi kod bilan (commit `2cfea89`) o'lchov yaqin edi: zaxira 7.2 s, tiklash 4.8 / 4.2 / 4.8 s, butun test 15.1 / 14.8 / 15.3 s.
 
 Bu raqamlar **bazani tiklash** vaqti, xizmatni tiklash vaqti (RTO) emas. 12a o'lchovi (Ubuntu, baza 343 MB, tiklash 10.2–23.5 s,
 `docs/thesis/12-hardening.md` §3.1) boshqa muhit va hajmda: bevosita solishtirilmaydi.
