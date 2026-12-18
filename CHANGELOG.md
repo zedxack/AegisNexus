@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 **Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`.
 
 ### Added
+- Stage 12c B2: native age keys, ciphertext-only backup publication on a separate mounted filesystem, readback SHA-256, scoped retention, and an isolated offsite restore drill. See the disaster recovery steps in `docs/backup.md`.
 - Stage 12c B1 (backup integrity, `docs/backup.md`): one backup = one directory `aegis-<id>/` with dump, globals, `tables.tsv`
   (rows + SHA-256 of every table's data, read back from the dump), `privileges.txt` (owner/ACL/role fingerprint) and a `MANIFEST`
   (`aegis-backup/1`: id, UTC time, git commit + dirty flag, PostgreSQL version + image id, alembic revision, sizes, SHA-256);

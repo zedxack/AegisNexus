@@ -222,6 +222,22 @@ backup-status:
 restore-test:
 	scripts/restore-test.sh $(if $(BACKUP_SET),"$(BACKUP_SET)")
 
+# Stage 12c B2. The CLI uses the existing uv-managed Python without syncing dependencies.
+OFFSITE_PYTHON = uv run --no-project --no-python-downloads --offline --python 3.12 python
+
+.PHONY: backup-keygen backup-offsite restore-test-offsite backup-offsite-extract
+backup-keygen:
+	$(OFFSITE_PYTHON) scripts/offsite-backup.py keygen
+
+backup-offsite:
+	$(OFFSITE_PYTHON) scripts/offsite-backup.py copy
+
+restore-test-offsite:
+	$(OFFSITE_PYTHON) scripts/offsite-backup.py restore-test
+
+backup-offsite-extract:
+	$(OFFSITE_PYTHON) scripts/offsite-backup.py extract
+
 # Stage 12a: local CA + server certificate for the HTTPS proxy (docs/security.md). `make certs RENEW=1`
 # issues a new server certificate; extra names: CERT_HOSTS="aegis.lan,192.168.1.20".
 certs deploy/certs/server.pem:

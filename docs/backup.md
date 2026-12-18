@@ -154,6 +154,113 @@ Eski semantika isboti (shu to'plam, alohida bir martalik konteyner): mavjud baza
 `has_database_privilege('aegis_backend', …, 'TEMPORARY')` = `t` — ya'ni 0015 himoyasi yo'qolgan; `--create` bilan esa ACL tiklanadi
 (restore-test PASS).
 
+## B2. Boshqa diskdagi shifrlangan nusxa
+
+Thesis 12 §6 dagi disk yo'qotilishi takrorlansa, B1 ning shu diskdagi fayllari ham yo'qoladi.
+B2 da tayyor B1 to'plami boshqa jismoniy diskka ko'chiriladi. Windows diski yoki fleshkaning exFAT
+ruxsatlari maxfiylikni ta'minlamaydi. Diskka faqat `age` bilan shifrlangan arxiv va uning tashqi
+manifesti yoziladi.
+
+### Birinchi sozlash va nusxa olish
+
+1. WSL/Ubuntu'da `sudo apt install age`. uv hamda Python 3.12 kerak. Yangi muhitda `uv python install 3.12` dan foydalaning.
+2. Faqat shaxsiy, yozib olinmaydigan terminalda `make backup-keygen` ni ishga tushiring. Kalit
+   bir marta ekranga chiqadi. Maxfiy qatorni qog'ozga yoki zaxira diskidan alohida fleshkaga
+   saqlang. Uni terminal yozuvi, chat, Git yoki `.env` ga joylamang. `age1…` ochiq qabul
+   qiluvchi kalitini `.env` dagi `BACKUP_AGE_RECIPIENT` ga ko'chiring. Kalit almashtirilsa,
+   avvalgi nusxalar uchun avvalgi maxfiy kalit ham kerak bo'ladi. Yangi kalit bilan yangi B1 to'plamidan boshlang.
+3. Boshqa jismoniy diskni ulang. WSL uchun standart joy `/mnt/d/aegisnexus-backups`.
+   `findmnt --mountpoint /mnt/d` diskni ko'rsatishini tekshiring. Boshqa disk harfi yoki Linux
+   mount nuqtasi uchun `BACKUP_OFFSITE_DIR` ni moslang. Belgilangan katalogning ota katalogi
+   ulangan bo'lishi kerak. Skript zaxira va repozitoriy fayl tizimlariga yozishdan bosh tortadi.
+   Ikki bo'lim bitta jismoniy diskda joylashganini skript aniqlay olmaydi.
+   [WSL'da disk ulash](https://learn.microsoft.com/windows/wsl/wsl2-mount-disk).
+4. `make backup` bilan joriy B1 nusxasini yarating. `make backup-offsite` eng yangi to'liq
+   tekshiruvdan o'tgan B1 to'plamini tanlaydi. Yangiroq to'plam buzilgan bo'lsa, u o'tkaziladi.
+   Katalogda bir nechta baza bo'lsa, `BACKUP_DATABASE` ni ko'rsating.
+5. Natijada `aegis-offsite-<id>/backup.tar.age` va `MANIFEST.json` chiqadi. Ichki B1 manifesti,
+   dump, globals va tekshiruv materiallari arxiv ichida shifrlanadi. Tashqi manifestda ID,
+   baza nomi, oluvchi ochiq kalitining SHA-256 qiymati, shifrlangan hajm va SHA-256 bor. Skript
+   yozilgan arxivni diskdan qayta ochib xeshni solishtiradi va shundan keyin to'plamni e'lon qiladi.
+   Bir xil to'plamni qayta yuborish mavjud nusxani qayta tekshiradi.
+
+`BACKUP_OFFSITE_KEEP` standartda 3. Xeshi va mahalliy tasdiq yozuvi mos eng yangi N nusxa
+**har bir baza va oluvchi kaliti uchun** saqlanadi. Yozuvlar `BACKUP_DIR/.offsite-receipts/`
+da saqlanadi va ularda kalitlar yo'q. Diskdagi manifestni qayta yozish orqali mavjud nusxalarni
+retention hisobidan chiqarib bo'lmaydi. Buzilgan, to'liq bo'lmagan, symlink yoki mahalliy
+tasdig'i yo'q to'plamlar saqlanadi. Mahalliy tasdiqlar yo'qolsa, diskdagi eski to'plamlarni tiklash
+hali ham mumkin. Keyingi `make backup` yangi ID bilan yangi avlod boshlaydi. Joriy yuborilgan
+to'plam eski sanali bo'lsa, shu urinishda u ham saqlanadi.
+
+Mahalliy `BACKUP_DIR` yozish uchun ochiq va shaxsiy bo'lsin. Linux `/tmp` da vaqtinchalik
+ochiq nusxa va shifrlangan arxiv uchun joy kerak. SIGKILL yoki elektr uzilishidan keyin
+`.aegis-offsite.lock` va nuqta bilan boshlanuvchi katalog diskda qolishi mumkin. Boshqa nusxa
+olish ishlamayotganini tekshirgandan so'ng ularni qo'lda olib tashlang. Mahalliy
+`/tmp/aegis-offsite-*` kataloglarida ochilgan ma'lumot bo'lishi mumkin. Ishlash tugaganini
+tekshirib, qolgan kataloglarni xavfsiz tozalang. Age shifrlash arxiv mazmunini himoyalaydi,
+ammo ochiq kalitga ega odam yangi shifrlangan fayl yasashi mumkin. Nusxani ishonchli joyda
+saqlang. [Age formati](https://github.com/C2SP/C2SP/blob/main/age.md).
+
+### Noutbuk butunlay yo'qolsa
+
+1. Yangi mashinada Ubuntu yoki WSL, Docker Compose, uv, Python 3.12 va `age` ni tayyorlang.
+   Repozitoriyning B2 mavjud versiyasini oling. Tizimning `.env` konfiguratsiyasi, sertifikatlari
+   va model fayllarini alohida nusxalardan tiklang yoki qayta yarating. PostgreSQL 18 image'ini
+   oldindan oling (`docker pull postgres:18`). Ajratilgan tekshiruv uchun xizmatlar stekini
+   ishga tushirish shart emas.
+2. Offsite diskni ulang va uning katalogini `BACKUP_OFFSITE_DIR` da ko'rsating. Maxfiy kalitni
+   zaxira diskidan alohida qurilmadan oling. Agar qog'ozdan ko'chirsangiz, uni repo tashqarisida
+   egasi siz bo'lgan `600` yoki `400` rejimli Linux fayliga kiriting. ExFAT fleshka bunday
+   ruxsatlarni ko'rsatmasa, kalitni vaqtincha shaxsiy Linux katalogiga ko'chiring. Quyidagi buyruqlarda `identity` shu faylning
+   yo'li, `id` esa tanlangan nusxa ID si. Aniq ID berilmasa, skript mos kalit va bazaning
+   eng yangi xeshi to'g'ri nusxasini tanlaydi.
+3. Avval `make restore-test-offsite BACKUP_IDENTITY_FILE="$identity" BACKUP_SET="$id"` buyrug'ini
+   ishlating. Skript diskdagi xeshni va age autentifikatsiyasini tekshiradi, mavjud
+   `restore-test.sh` hamda `restore-checks.sql` orqali tarmoqsiz vaqtinchalik PostgreSQL'da
+   tiklaydi va shu resurslarni tozalaydi. Natijada `restore-test-offsite: OK`, shifrlangan
+   hajm va to'liq sinov vaqti chiqishi kerak.
+4. Asosiy tiklash uchun o'zingiz saqlagan ishonchli diskdan foydalaning. To'plam ID si, sanasi
+   va baza nomini tiklash rejangiz bilan solishtiring. Alohida saqlangan ishonchli SHA-256
+   yozuvi bo'lsa, shifrlangan nusxa bilan ham solishtiring. Ajratilgan sinov tiklanadigan
+   ma'lumotni tekshiradi. Disk yoki nusxaning kimdan kelganini operator tasdiqlaydi.
+   Keyin yangi mashinaning mahalliy Linux fayl tizimida yopiq tiklash katalogi yarating va
+   shu ID ni o'sha yerga ajrating.
+
+   ```bash
+   recovery="$(mktemp -d)"
+   make backup-offsite-extract BACKUP_IDENTITY_FILE="$identity" BACKUP_SET="$id" BACKUP_RECOVERY_DIR="$recovery"
+   set_dir="$recovery/aegis-$id"
+   ```
+
+5. Faqat **yangi, bo'sh** PostgreSQL volume'ida asosiy tiklashni bajaring. `.env` dagi
+   `POSTGRES_DB` qiymati sinovda ko'rsatilgan baza nomiga mos bo'lsin. Avval shu nom bilan
+   to'plamni tekshiring. Keyin faqat db xizmatini boshlang. Boshlang'ich `POSTGRES_DB=postgres`
+   yangi volume'da dump yaratishi kerak bo'lgan baza nomini band qilmaydi.
+
+   ```bash
+   # Set target_db to the database name shown by restore-test-offsite.
+   BACKUP_DATABASE="$target_db" make backup-verify BACKUP_SET="$set_dir"
+   POSTGRES_DB=postgres docker compose --env-file .env -f deploy/docker-compose.yml up -d --wait db
+   docker compose --env-file .env -f deploy/docker-compose.yml exec -T db sh -c \
+     'psql -X -U "$POSTGRES_USER" -d postgres -f -' < "$set_dir/aegis-globals-$id.sql"
+   ```
+
+   Har bir buyruq natijasini tekshirib keyingisiga o'ting. Globals yuklanganda allaqachon
+   yaratilgan boshlang'ich rol uchun `already exists` chiqishi mumkin. Boshqa SQL xatosida
+   to'xtang. Xato matni maxfiy qiymatlarni o'z ichiga olishi mumkin. `psql` ichidagi
+   `\password` bilan baza egasining parolini tiklangan `.env` qiymatiga moslang.
+   So'ng dump orqali bazani yarating.
+
+   ```bash
+   docker compose --env-file .env -f deploy/docker-compose.yml exec -T db sh -c \
+     'pg_restore -U "$POSTGRES_USER" -d postgres --create --exit-on-error' < "$set_dir/aegis-$id.dump"
+   make up
+   ```
+
+6. Migratsiya, `/api/v1/health`, panel va agentlar telemetriyasini tekshiring. Xizmat
+   tiklanish vaqtini alohida qayd eting. Ajratilgan tiklash sinovi bu oxirgi qadamlarni
+   o'lchamaydi. Tiklash tugagach, ochilgan nusxani xavfsiz olib tashlang.
+
 ## To'liq tiklash (baza yo'qolgan bo'lsa)
 **Diqqat:** bu tartib jonli bazani o'chiradi. Jonli bazada sinab ko'rilmagan; uning `--create`/ACL qismi `make restore-test` da
 izolyatsiyada isbotlangan. Avval `make restore-test BACKUP_SET=<id>` ni o'sha to'plamda ishga tushiring.
@@ -203,8 +310,8 @@ Namuna fayllar `systemd-analyze verify` dan o'tgan; ular bu mashinada ishga tush
 bo'lsa timer ishlamaydi; jadval kafolatlanmagan — `make backup-status` (STALE) buni ko'rsatadi.
 
 ## Cheklovlar (halol)
-- Zaxira shu mashinaning o'z diskida: disk yo'qolsa zaxira ham yo'qoladi. Offsite nusxa yo'q (Stage 12c B2, egasi qaroridan keyin);
-  shu hostning boshqa papkasi offsite emas.
+- Mahalliy B1 nusxani disk yo'qotilishidan himoyalash uchun B2 ni boshqa jismoniy disk bilan ishlating.
+  Tashqi disk ulanmagan holatda amaldagi jismoniy offsite nusxa yaratilmaydi.
 - Nuqtaviy tiklash (WAL arxivi) yo'q: tiklash nuqtasi — oxirgi dump (RPO = zaxiralar oralig'i; jadval o'rnatilmagan, shuning uchun hozir
   RPO kafolati yo'q).
 - SHA-256 = yaxlitlik, autentifikatsiya emas (yuqorida).

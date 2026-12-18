@@ -5,11 +5,15 @@ directories; the sets hold cluster role hashes, so every directory is removed at
 here writes to the live database: the isolated restore test compares live resources before/after.
 """
 
+import hashlib
+import json
 import os
 import re
 import shutil
 import signal
 import subprocess
+import tarfile
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -615,3 +619,266 @@ def test_restore_stops_on_a_globals_sql_error(good_set: Path, workdir: Path) -> 
     lines.insert(i, "SELECT aegis_no_such_function();")
     g.write_text("\n".join(lines) + "\n")
     _restore_expect_failure(c, "restoring the globals (roles) failed", stream="stderr")
+
+
+@pytest.fixture
+def offsite_drive() -> Iterator[Path]:
+    # A different mounted filesystem, even on a CI runner without a physical removable drive.
+    with tempfile.TemporaryDirectory(prefix="aegis-offsite-test-", dir="/dev/shm") as tmp:
+        path = Path(tmp)
+        assert path.stat().st_dev != REPO.stat().st_dev
+        yield path
+
+
+def new_identity(path: Path) -> str:
+    subprocess.run(["age-keygen", "-o", path], capture_output=True, check=True)
+    return subprocess.check_output(["age-keygen", "-y", path], text=True).strip()
+
+
+def offsite_make(
+    target: str, source: Path, disk: Path, recipient: str, **extra: str
+) -> subprocess.CompletedProcess[str]:
+    env = _env(source)
+    env = {key: value for key, value in env.items() if not key.startswith("BACKUP_")}
+    env.update(
+        BACKUP_DIR=str(source),
+        BACKUP_OFFSITE_DIR=str(disk),
+        BACKUP_AGE_RECIPIENT=recipient,
+        BACKUP_DATABASE=TEST_DB,
+    )
+    env.update(extra)
+    return subprocess.run(
+        ["make", target],
+        cwd=REPO,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=240,
+        check=False,
+    )
+
+
+def test_offsite_copy_drill_and_recovery_extract(
+    good_set: Path, tmp_path: Path, offsite_drive: Path
+) -> None:
+    source = tmp_path / "source"
+    valid = redate(good_set, source, "20210101T000000Z-aaaaa1")
+    newer = redate(good_set, source, "20210102T000000Z-aaaaa2")
+    _flip_byte(next(newer.glob("*.dump")), 100)
+    key = tmp_path / "key.txt"
+    recipient = new_identity(key)
+    disk = offsite_drive / "copies"
+    copied = offsite_make("backup-offsite", source, disk, recipient)
+    assert copied.returncode == 0 and "SHA-256 readback OK" in copied.stdout, copied.stderr
+    # A newer corrupt local set is skipped, and neither dump nor globals reaches the other disk.
+    (bundle,) = disk.iterdir()
+    assert bundle.name == valid.name.replace("aegis-", "aegis-offsite-")
+    assert {entry.name for entry in bundle.iterdir()} == {"MANIFEST.json", "backup.tar.age"}
+    encrypted = (bundle / "backup.tar.age").read_bytes()
+    index = json.loads((bundle / "MANIFEST.json").read_text())
+    assert encrypted.startswith(b"age-encryption.org/v1\n")
+    assert index["sha256"] == hashlib.sha256(encrypted).hexdigest() and index["size"] == len(
+        encrypted
+    )
+    again = offsite_make("backup-offsite", source, disk, recipient)
+    assert again.returncode == 0 and "already present" in again.stdout, again
+    assert (bundle / "backup.tar.age").read_bytes() == encrypted
+
+    # Windows mounts may report permissive Unix modes. These files hold ciphertext only.
+    bundle.chmod(0o755)
+    for entry in bundle.iterdir():
+        entry.chmod(0o644)
+    before = _live_snapshot()
+    restored = offsite_make(
+        "restore-test-offsite",
+        source,
+        disk,
+        "",
+        BACKUP_IDENTITY_FILE=str(key),
+        COMPOSE_PROJECT_NAME="aegis-offsite-no-source",
+    )
+    assert restored.returncode == 0 and "restore-test-offsite: OK" in restored.stdout, (
+        restored.stdout,
+        restored.stderr,
+    )
+    assert "mandatory security checks reported exactly once" in restored.stdout
+    assert "network=none ports=0 readonly_root=true" in restored.stdout
+    assert _live_snapshot() == before and restore_resources() == ("", "")
+
+    recovered = tmp_path / "recovery"
+    recovered.mkdir(mode=0o700)
+    extracted = offsite_make(
+        "backup-offsite-extract",
+        source,
+        disk,
+        "",
+        BACKUP_IDENTITY_FILE=str(key),
+        BACKUP_RECOVERY_DIR=str(recovered),
+        BACKUP_SET=index["id"],
+        COMPOSE_PROJECT_NAME="aegis-offsite-no-source",
+    )
+    assert extracted.returncode == 0, extracted.stderr
+    assert (recovered / valid.name / "tables.tsv").read_bytes() == (
+        valid / "tables.tsv"
+    ).read_bytes()
+    assert (recovered / valid.name).stat().st_mode & 0o777 == 0o700
+    print(copied.stdout, end="")
+    print(
+        "\n".join(
+            line
+            for line in restored.stdout.splitlines()
+            if line.startswith(("restore-test: database restore ", "restore-test-offsite: OK "))
+        )
+    )
+
+
+def test_offsite_retains_newest_verified_and_keeps_damaged_links(
+    good_set: Path, tmp_path: Path, offsite_drive: Path
+) -> None:
+    source = tmp_path / "source"
+    recipient = new_identity(tmp_path / "key.txt")
+    outside = tmp_path / "protected"
+    outside.mkdir()
+    sentinel = outside / "sentinel"
+    sentinel.write_text("keep\n")
+    symlink = offsite_drive / "aegis-offsite-20200101T000000Z-000000"
+    symlink.symlink_to(outside)
+    names = []
+    fabricated = offsite_drive / "aegis-offsite-20990101T000000Z-ffffff"
+    for day in range(1, 5):
+        sid = f"2020010{day}T000000Z-bbbbb{day}"
+        redate(good_set, source, sid)
+        names.append(f"aegis-offsite-{sid}")
+        result = offsite_make(
+            "backup-offsite", source, offsite_drive, recipient, BACKUP_OFFSITE_KEEP="2"
+        )
+        assert result.returncode == 0, result.stderr
+        if day == 1:
+            _flip_byte(offsite_drive / names[0] / "backup.tar.age", 100)
+        elif day == 2:
+            # A drive owner can rewrite the outer manifest and its checksum. That must not let
+            # an unregistered archive count toward retention or evict a recoverable generation.
+            shutil.copytree(offsite_drive / names[1], fabricated)
+            index = fabricated / "MANIFEST.json"
+            record = json.loads(index.read_text())
+            record["id"] = "20990101T000000Z-ffffff"
+            index.write_text(json.dumps(record))
+    assert sorted(p.name for p in offsite_drive.iterdir() if not p.is_symlink()) == [
+        names[0],
+        names[2],
+        names[3],
+        fabricated.name,
+    ]
+    assert symlink.is_symlink() and sentinel.read_text() == "keep\n"
+
+
+def test_offsite_refuses_local_or_aliased_disk(tmp_path: Path, offsite_drive: Path) -> None:
+    recipient = new_identity(tmp_path / "key.txt")
+    source = tmp_path / "source"
+    source.mkdir(mode=0o700)
+    absent_mount = tmp_path / "not-mounted"
+    absent_mount.mkdir()
+    attempted = absent_mount / "copies"
+    failed = offsite_make("backup-offsite", source, attempted, recipient)
+    assert failed.returncode != 0 and "not mounted" in failed.stderr
+    assert not attempted.exists()
+    alias = tmp_path / "linked-disk"
+    alias.symlink_to(offsite_drive)
+    failed = offsite_make("backup-offsite", source, alias / "copies", recipient)
+    assert failed.returncode != 0 and "symlink" in failed.stderr
+    assert not list(offsite_drive.iterdir())
+    keygen = offsite_make("backup-keygen", source, offsite_drive, recipient)
+    assert keygen.returncode != 0 and "private interactive terminal" in keygen.stderr
+
+
+def test_offsite_rejects_wrong_key_corruption_and_archive_link(
+    good_set: Path, tmp_path: Path, offsite_drive: Path
+) -> None:
+    source = tmp_path / "source"
+    older = redate(good_set, source, "20000101T000000Z-aaaaa0")
+    key = tmp_path / "key.txt"
+    recipient = new_identity(key)
+    wrong_key = tmp_path / "wrong.txt"
+    new_identity(wrong_key)
+    old_copy = offsite_make("backup-offsite", source, offsite_drive, recipient)
+    assert old_copy.returncode == 0, old_copy.stderr
+    newest = copy_set(good_set, source)
+    copied = offsite_make("backup-offsite", source, offsite_drive, recipient)
+    assert copied.returncode == 0, copied.stderr
+    bundle = offsite_drive / newest.name.replace("aegis-", "aegis-offsite-")
+    index_path = bundle / "MANIFEST.json"
+    index = json.loads(index_path.read_text())
+    extra = {"BACKUP_SET": index["id"], "BACKUP_IDENTITY_FILE": str(key)}
+    wrong = offsite_make(
+        "restore-test-offsite",
+        source,
+        offsite_drive,
+        "",
+        **(extra | {"BACKUP_IDENTITY_FILE": str(wrong_key)}),
+    )
+    assert wrong.returncode != 0 and "matches the supplied identity" in wrong.stderr
+    key.chmod(0o644)
+    broad = offsite_make("restore-test-offsite", source, offsite_drive, "", **extra)
+    assert broad.returncode != 0 and "identity file must be private" in broad.stderr
+    key.chmod(0o600)
+    cipher = bundle / "backup.tar.age"
+    _flip_byte(cipher, 100)
+    bad_hash = offsite_make("restore-test-offsite", source, offsite_drive, "", **extra)
+    assert bad_hash.returncode != 0 and "SHA-256 mismatch" in bad_hash.stderr
+    assert restore_resources() == ("", "")
+
+    # Even authenticated ciphertext from a recipient can contain an unsafe archive shape.
+    sentinel = tmp_path / "sentinel"
+    sentinel.write_text("keep\n")
+    bad_tar = tmp_path / "malformed.tar"
+    with tarfile.open(bad_tar, "w") as archive:
+        link = tarfile.TarInfo("MANIFEST")
+        link.type = tarfile.SYMTYPE
+        link.linkname = str(sentinel)
+        archive.addfile(link)
+
+    def replace_cipher() -> None:
+        with cipher.open("wb") as out:
+            subprocess.run(
+                ["age", "-r", recipient, bad_tar], stdout=out, stderr=subprocess.DEVNULL, check=True
+            )
+        data = cipher.read_bytes()
+        index.update(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        index_path.write_text(json.dumps(index))
+
+    replace_cipher()
+    bad_tar_result = offsite_make("restore-test-offsite", source, offsite_drive, "", **extra)
+    assert bad_tar_result.returncode != 0 and "unsupported" in bad_tar_result.stderr
+    assert restore_resources() == ("", "") and sentinel.read_text() == "keep\n"
+
+    with tarfile.open(bad_tar, "w") as archive:
+        entry = tarfile.TarInfo("MANIFEST")
+        entry.pax_headers = {"GNU.sparse.map": "invalid"}
+        archive.addfile(entry)
+    replace_cipher()
+    malformed = offsite_make("restore-test-offsite", source, offsite_drive, "", **extra)
+    assert (
+        malformed.returncode != 0 and "decrypted archive could not be unpacked" in malformed.stderr
+    )
+    assert "Traceback" not in malformed.stderr
+
+    unreadable = offsite_drive / "aegis-offsite-20990102T000000Z-ffffff"
+    shutil.copytree(bundle, unreadable)
+    (unreadable / "MANIFEST.json").chmod(0o000)
+
+    nested = offsite_drive / "aegis-offsite-20990103T000000Z-ffffff"
+    shutil.copytree(bundle, nested)
+    (nested / "MANIFEST.json").write_text("[" * 1500 + "]" * 1500)
+    recovery = tmp_path / "fallback"
+    recovery.mkdir(mode=0o700)
+    fallback = offsite_make(
+        "backup-offsite-extract",
+        source,
+        offsite_drive,
+        "",
+        BACKUP_IDENTITY_FILE=str(key),
+        BACKUP_RECOVERY_DIR=str(recovery),
+    )
+    assert fallback.returncode == 0, fallback.stderr
+    assert (recovery / older.name / "MANIFEST").is_file()
