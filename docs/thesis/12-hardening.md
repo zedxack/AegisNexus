@@ -182,3 +182,30 @@ WSL2 da `bash -n` Git kuzatuvidagi 14 ta shell faylidan o'tdi. `shellcheck` mavj
 `test_backup_safety.py` (sintetik fayllar va Docker stub'i) va `test_backup_scripts.py` (haqiqiy PostgreSQL va
 tiklash konteynerlari) birgalikda **98 testdan o'tdi** (195.38 s). Integratsiya testlari vaqtinchalik Compose
 loyihasida alohida port va volume bilan bajarildi. Test tugagach, shu loyiha resurslari o'chirildi.
+
+### 7.2 Stage 12c B2: boshqa diskdagi age nusxasi
+
+§6 dagi disk yo'qotilishida mahalliy zaxira ham yo'qolgan. B2 tayyor B1 to'plamini alohida fayl
+tizimiga `age` (X25519, Ubuntu apt paketi `1.2.1`) bilan shifrlab ko'chiradi. Nusxa e'lon
+qilinishidan oldin diskdan qayta o'qib SHA-256 solishtiriladi. Retention mahalliy tasdiq yozuvi
+bor nusxalarni baza va oluvchi bo'yicha hisoblaydi. Tiklash amaliyoti tarmoqsiz PostgreSQL
+konteynerida B1 ning mavjud tekshiruvlarini bajaradi. Jonli bazaga yozuv bo'lmadi.
+
+WSL2 da avvalgi B1 to'plami `d126a9` ning mahalliy vaqtinchalik nusxasi ishlatildi (31 jadval,
+370 554 qator). Shifrlangan nusxa uchun alohida ulangan `/dev/shm` vaqtinchalik fayl tizimi
+ishlatildi. Bu mashinada Windows `C:` dan boshqa disk ulanmagan edi. Fizik disk va exFAT'da
+tezlik o'lchanmadi.
+
+| O'lchov | Natija |
+|---|---:|
+| B1 to'plami, shifrlangan arxiv | 3 880 891 bayt, 3 892 344 bayt |
+| Lokal to'plamni tekshirish, shifrlash, ko'chirish va SHA-256 qayta o'qish (n = 1) | 3.97 s |
+| Offsite arxivni qayta o'qish, ochish va tekshirish (n = 3) | 3.65 / 3.06 / 3.05 s |
+| PostgreSQL restore (globals + pg_restore, n = 3) | 4.6 / 5.1 / 4.8 s |
+| Offsite nusxadan tekshiruvlar va tozalashgacha tiklash (n = 3) | 27.40 / 25.11 / 25.22 s |
+
+Oxirgi qatorda baza uchun izolyatsiyalangan tiklash mashqi vaqti o'lchangan. U yangi mashinani
+tayyorlash, diskni ulash, kalitni topish va xizmatlarni qayta ishga tushirishni qamramaydi.
+Konteyner va volume qoldiqlari topilmadi. Ajratilgan Compose PostgreSQL'da 102 ta B1/B2
+backup testi o'tdi. Yakuniy noto'g'ri arxiv va eski nusxaga qaytish regressiyasi alohida
+qayta ishga tushirildi va o'tdi. Qadamlar `docs/backup.md` da.
