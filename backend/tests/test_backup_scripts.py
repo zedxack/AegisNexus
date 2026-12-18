@@ -487,13 +487,19 @@ def test_isolated_restore_passes_and_leaves_live_resources_unchanged(good_set: P
         "= source fingerprint",
         "0015: PUBLIC has no TEMPORARY",
         "no service role can create a temporary table",
-        "audit_logs refuses TRUNCATE and UPDATE",
+        "audit_logs refuses TRUNCATE (functional)",
+        "audit_logs refuses UPDATE and DELETE (functional)",
+        "mandatory security checks reported exactly once",
+        "tables and column lists of tables.tsv = restored catalog",
         "secret columns hidden",
         "service roles not elevated",
     ):
         assert any(check in ln for ln in passed), check
     seq = int(manifest(good_set)["sequence_count"])
-    assert any(f"{seq} sequence value(s) = tables.tsv" in ln for ln in passed)
+    assert any(
+        f"{seq} restored sequence(s) = the {seq} of tables.tsv, every value equal" in ln
+        for ln in passed
+    )
     iso = next(ln for ln in r.stdout.splitlines() if ln.startswith("restore-test: isolation "))
     assert "network=none ports=0 readonly_root=true" in iso and "caps_dropped=ALL" in iso, iso
     assert "memory=805306368" in iso and "pids=256" in iso, iso
@@ -575,7 +581,7 @@ def test_restore_compares_every_sequence(good_set: Path, workdir: Path) -> None:
     f[2] = str(int(f[2]) + 7)
     lines[last] = "\t".join(f)
     (c / "tables.tsv").write_text("\n".join(lines) + "\n")
-    _restore_expect_failure(c, "FAIL ", "sequence value(s)", f[1])
+    _restore_expect_failure(c, "FAIL ", "restored sequence(s)", f[1])
 
 
 def test_restore_flags_an_elevated_service_role(good_set: Path, workdir: Path) -> None:

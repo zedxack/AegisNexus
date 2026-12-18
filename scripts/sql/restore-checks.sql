@@ -108,21 +108,54 @@ FROM (VALUES ('aegis_analyzer', 'public.users', 'password_hash'),
              ('aegis_analyzer', 'public.telegram_link_codes', 'code_hash'),
              (:'assistant_role', 'public.telegram_link_codes', 'code_hash')) AS x(role, tbl, col);
 
--- Functional: the append-only triggers really refuse (subtransactions; nothing is kept).
+-- Functional: the append-only triggers really refuse. Everything runs in subtransactions that are
+-- rolled back. UPDATE and DELETE need a row to fire the row trigger: on an empty table a probe row is
+-- inserted first (and rolled back with the rest; only the identity sequence advances, after the
+-- sequence check). A probe that cannot run is reported as "not exercised", which fails the check.
 DO $$
+DECLARE
+    t text := 'not exercised';
+    u text := 'not exercised';
+    row_kind text;
 BEGIN
     BEGIN
         TRUNCATE public.audit_logs;
-        RAISE EXCEPTION 'audit_logs TRUNCATE was allowed';
-    EXCEPTION WHEN restrict_violation THEN NULL;
+        t := 'ALLOWED';
+        RAISE EXCEPTION 'aegis restore probe: undo';
+    EXCEPTION
+        WHEN restrict_violation THEN t := 'refused';
+        WHEN raise_exception THEN NULL;  -- t says ALLOWED; the truncation was rolled back
+        WHEN OTHERS THEN t := 'not exercised (' || SQLSTATE || ')';
     END;
-    IF EXISTS (SELECT 1 FROM public.audit_logs) THEN
+    BEGIN
+        IF EXISTS (SELECT 1 FROM public.audit_logs) THEN
+            row_kind := 'an existing row';
+        ELSE
+            INSERT INTO public.audit_logs (actor_type, action) VALUES ('system', 'restore-test probe');
+            row_kind := 'a probe row (rolled back)';
+        END IF;
+        u := 'UPDATE ALLOWED on ' || row_kind;
         BEGIN
             UPDATE public.audit_logs SET actor_type = actor_type
              WHERE ctid = (SELECT ctid FROM public.audit_logs LIMIT 1);
-            RAISE EXCEPTION 'audit_logs UPDATE was allowed';
-        EXCEPTION WHEN restrict_violation THEN NULL;
+        EXCEPTION WHEN restrict_violation THEN u := 'UPDATE refused';
         END;
-    END IF;
+        IF u = 'UPDATE refused' THEN
+            u := 'DELETE ALLOWED on ' || row_kind;
+            BEGIN
+                DELETE FROM public.audit_logs WHERE ctid = (SELECT ctid FROM public.audit_logs LIMIT 1);
+            EXCEPTION WHEN restrict_violation THEN u := 'refused on ' || row_kind;
+            END;
+        END IF;
+        RAISE EXCEPTION 'aegis restore probe: undo';
+    EXCEPTION
+        WHEN raise_exception THEN NULL;
+        WHEN OTHERS THEN u := 'not exercised (' || SQLSTATE || ')';
+    END;
+    PERFORM set_config('aegis.probe_truncate', t, false);
+    PERFORM set_config('aegis.probe_update_delete', u, false);
 END $$;
-SELECT 'audit_logs refuses TRUNCATE and UPDATE (functional)', true, '';
+SELECT 'audit_logs refuses TRUNCATE (functional)',
+       current_setting('aegis.probe_truncate') = 'refused', current_setting('aegis.probe_truncate');
+SELECT 'audit_logs refuses UPDATE and DELETE (functional)',
+       current_setting('aegis.probe_update_delete') LIKE 'refused on %', current_setting('aegis.probe_update_delete');
