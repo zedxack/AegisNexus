@@ -89,7 +89,15 @@ def make_cfg(
         systemctl_path=str(stub_systemctl(tmp_path, stub_body)),
         cleanup_paths=(str(data),),
     )
-    return Config(url, hostname, token, actions=policy, command_poll_seconds=1.0, **kw)
+    return Config(
+        url,
+        hostname,
+        token,
+        actions=policy,
+        command_poll_seconds=1.0,
+        buffer_path=tmp_path / "commands-buffer.db",
+        **kw,
+    )
 
 
 def old_file(d: Path, name: str, size: int) -> Path:

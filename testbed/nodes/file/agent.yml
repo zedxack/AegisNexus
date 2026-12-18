@@ -4,6 +4,7 @@ backend_url: https://proxy:8443
 tls_ca_path: /etc/aegis-agent/ca.pem
 hostname: file-01
 interval_seconds: 15
+buffer_path: /var/lib/aegis-agent/metrics.sqlite3
 # Small tmpfs used by scripts/fault.sh disk (never fill the real disk).
 extra_disk_mounts: [/data]
 services:

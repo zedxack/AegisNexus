@@ -209,3 +209,39 @@ tayyorlash, diskni ulash, kalitni topish va xizmatlarni qayta ishga tushirishni 
 Konteyner va volume qoldiqlari topilmadi. Ajratilgan Compose PostgreSQL'da 102 ta B1/B2
 backup testi o'tdi. Yakuniy noto'g'ri arxiv va eski nusxaga qaytish regressiyasi alohida
 qayta ishga tushirildi va o'tdi. Qadamlar `docs/backup.md` da.
+
+### 7.3 Stage 12c B3: agent navbati diskda
+
+Avval yuborilmagan metrikalar RAM'dagi navbatda turardi. Agent jarayoni to'xtasa, shu
+namunalar yo'qolardi. B3 SQLite WAL orqali yig'imni diskka yozadi. Eng eski namunalardan
+boshlab 1 000 tagacha qator yuboriladi. Backend barcha qatorlarni qabul qilingan yoki
+avvaldan mavjud deb tasdiqlagach, agent aynan yuborilgan ID larni o'chiradi. PostgreSQL'dagi
+mavjud `(server_id, metric, label, ts)` birlamchi kaliti ishlatildi. Migratsiya kerak bo'lmadi.
+Disk, qator va yosh chegarasi bo'yicha chiqarilgan metrikalar hamda yaroqsiz namunalarning
+hisoblagichlari SQLite'da saqlanadi va logga yoziladi.
+
+**Haqiqiy uzilish sinovi (WSL2, n = 1).** Sinovdan oldin PostgreSQL'da tajriba runnerining
+advisory lock soni 0 va `running` tajribalar soni 0 edi. Ajratilgan Compose loyihasida
+haqiqiy nginx + `web-01` agenti, Caddy, backend va PostgreSQL ishlatildi. Agentning root'i
+read-only bo'ldi, yoziladigan persistent volume `/var/lib/aegis-agent` va SQLite rejimi
+WAL ekanligi tekshirildi. Agent 15 soniyalik intervalda HTTPS orqali ishladi. Ikki daqiqalik
+uzilish uchun shu loyihadagi backend konteyneri to'xtatildi. Uzilish davomida `web-01`
+to'xtatilib qayta yoqildi. Backendni qayta yoqishdan oldin disk navbatidagi `(ts, metric, label)`
+kalitlari olindi va keyin PostgreSQL'dagi `web-01` satrlari bilan solishtirildi.
+
+| O'lchov | Natija |
+|---|---:|
+| Backend konteyneri o'chiq bo'lgan vaqt | 123.58 s |
+| `web-01` ni to'xtatib qayta yoqish | 1.56 s |
+| Qayta ishga tushishdan oldingi namuna va undan keyin saqlangan namuna | 14 / 14 |
+| Uzilishdan keyin SQLite'dan olingan noyob kalitlar | 98 |
+| PostgreSQL'da aynan bir marta topilgan kalitlar | 98 |
+| Yo'qolgan / dublikat / muddatidan o'tgan / limitdan chiqarilgan / yaroqsiz | 0 / 0 / 0 / 0 / 0 |
+| Backend qayta ishga tushirilganidan keyin tasdiq va navbat bo'shashi | 8.44 s |
+
+Yo'qotish hisobi diskka yozilgan 98 namunani qamraydi. Agentning o'zi o'chiq bo'lgan
+vaqtda yig'im bo'lmaydi. Sinov resurslari tozalandi. Doimiy testbed xizmatlariga uzilish
+berilmadi. Ajratilgan Compose backend bilan agent pytest to'plamidagi 106 test o'tdi
+(146.85 s). SQLite testlari jarayonni to'satdan o'chirish, qator va disk chegaralari,
+checkpoint bloklanishi va yuborish vaqtida navbat boshi siljishini ham tekshirdi.
+Sozlamalar `agent/README.md` da.
