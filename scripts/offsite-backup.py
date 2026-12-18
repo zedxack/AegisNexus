@@ -297,7 +297,7 @@ def manifest(fd: int, name: str) -> Bundle:
             or obj.size < 1
         ):
             raise ValueError
-    except (ValueError, TypeError, BackupError):
+    except (ValueError, TypeError, RecursionError, BackupError):
         raise BackupError("invalid offsite manifest") from None
     if set(os.listdir(fd)) != {MANIFEST, CIPHER}:
         raise BackupError("unexpected entries in offsite set")

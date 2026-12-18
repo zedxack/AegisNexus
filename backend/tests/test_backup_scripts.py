@@ -866,6 +866,10 @@ def test_offsite_rejects_wrong_key_corruption_and_archive_link(
     unreadable = offsite_drive / "aegis-offsite-20990102T000000Z-ffffff"
     shutil.copytree(bundle, unreadable)
     (unreadable / "MANIFEST.json").chmod(0o000)
+
+    nested = offsite_drive / "aegis-offsite-20990103T000000Z-ffffff"
+    shutil.copytree(bundle, nested)
+    (nested / "MANIFEST.json").write_text("[" * 1500 + "]" * 1500)
     recovery = tmp_path / "fallback"
     recovery.mkdir(mode=0o700)
     fallback = offsite_make(
