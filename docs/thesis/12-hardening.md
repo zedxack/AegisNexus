@@ -127,3 +127,40 @@ WSL2 run'lari `report --detector static` bilan ham hisoblandi (faqat statik aler
 ham ishlab turgan. Aksariyat farqlar CI oralig'ida; eng katta farq `web_mem_high` MTTR (+61 s, Ubuntu CI [208.5; 226.4] vs WSL2 [268.4; 291.4]) —
 sababi o'rganilmagan (gipoteza: kichikroq RAM/WSL xotira boshqaruvi). Eksperiment `INHIBIT=` bilan yugurdi (WSL2 da `systemd-inhibit` rad etildi;
 Windows uyqusi qo'lda o'chirilgan). Git: `282ff6b7ad` (hujjat o'zgarishlari, kod Stage 12a bilan bir xil).
+
+## 7. Stage 12c B1: zaxira yaxlitligi va izolyatsiyalangan tiklash (2026-12-18)
+**Muammo (Phase A auditi):** bu muhitda bitta ham zaxira yo'q edi; 12a zaxirasida manifest/checksum yo'q edi; restore-test jonli
+klasterda vaqtinchalik baza yaratib, rollarni (globals) tiklamasdi va mavjud bazaga `pg_restore -d` qilardi.
+
+**Avval himoya:** kod o'zgarishidan oldin mavjud skript bilan alohida xavfsizlik zaxirasi olindi (`backups/safety-20261218T134940Z/`,
+faqat o'qish uchun: papka 500, fayllar 400; SHA-256, hajm, commit `dabb957`, alembic `0015`, PostgreSQL 18.7 qayd etildi). B1 davomida
+unga tegilmadi (oxirida SHA-256 qayta tekshirildi: OK).
+
+**Nima qilindi:** bitta zaxira = bitta papka (`aegis-<id>/`: dump, globals, `tables.tsv`, `privileges.txt`, `MANIFEST`), vaqtinchalik
+papkada quriladi, o'zini tekshiradi va bitta atomar `rename` bilan e'lon qilinadi; `flock`; retention eng yangi `BACKUP_KEEP_MIN` VALID
+to'plamni hech qachon o'chirmaydi; `make backup-verify`, `make backup-status` (6 holat, alohida chiqish kodlari); restore-test —
+tarmoqsiz bir martalik konteyner, `pg_restore --create`, manifest bilan solishtirish, 19 tekshiruv. Tafsilot: `docs/backup.md`.
+
+**Topilgan nuqson (o'lchangan):** mavjud bazaga `pg_restore -d` (12a restore-test va hujjatdagi qo'lda tiklash) baza darajasidagi
+ACL'ni tiklamaydi: shu zaxiradan shunday tiklanganda `datacl = NULL` va `aegis_backend` TEMPORARY huquqiga ega bo'ldi (0015 himoyasi
+yo'qoldi). `--create` bilan tiklashda ACL manbadagidek (barmoq izi 542 fakt bayt-bayt bir xil). 12a restore-test bu farqni ko'rmasdi:
+u faqat jadval/qator sonlarini solishtirardi.
+
+| O'lchov (WSL2, baza 82 MB, 31 jadval, 365 938 qator; commit `2cfea89`) | Qiymat |
+|---|---|
+| Zaxira (to'liq to'plam) | 7.2 s (dump qismi 3.0 s) |
+| Zaxira hajmi | 3.84 MB (dump 3.78 MB) |
+| `backup-verify` | 1.8 s |
+| Bazani tiklash, n = 3 | 4.8 / 4.2 / 4.8 s |
+| Butun izolyatsiyalangan restore-test, n = 3 | 15.1 / 14.8 / 15.3 s; 19/19 PASS har safar |
+
+Bu bazani tiklash vaqti, xizmat RTO si emas; RPO kafolati yo'q (jadval o'rnatilmagan, offsite yo'q — B2).
+
+**Testlar:** `backend/tests/test_backup_scripts.py` — 25 test (haqiqiy PostgreSQL va haqiqiy restore konteynerlari): muvaffaqiyatli
+zaxira/verify/status; buzilgan dump va globals nusxasi, kesilgan dump, yo'q komponent, ortiqcha fayl, keng ruxsat; 7 xil noto'g'ri
+manifest; manifestsiz to'plam; parallel zaxira (ikkinchisi 75); SIGKILL va SIGTERM bilan uzilgan zaxira; retention (eng yangi VALID
+saqlanadi, xato bergan zaxira hech narsani o'chirmaydi, legacy/manifestsiz/boshqa papkalarga tegilmaydi); legacy fayl hech qachon
+VALID emas; muvaffaqiyatli izolyatsiyalangan tiklash va jonli resurslar (bazalar, rollar, konteynerlar, volume, tarmoq) o'zgarmagani;
+noto'g'ri ma'lumot va noto'g'ri imtiyoz (LOGIN) aniqlanishi va xatoda ham tozalash; buzilgan to'plamda hech narsa yaratilmasligi.
+To'liq backend to'plami: 919 o'tdi, 8 o'tkazildi (model/embedding serveri kerak, avvaldan); `make test-roles`: 176 o'tdi, 2 o'tkazildi.
+

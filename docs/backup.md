@@ -104,6 +104,27 @@ bu bosqichda yo'q.
 
 Tekshiruvlar sxema ≥ `0015` uchun yozilgan (eski zaxirada 0014/0015 tekshiruvlari FAIL beradi).
 
+## Haqiqiy o'lchov
+**12c B1 (2026-12-18, WSL2: 4 CPU, 7.8 GiB; jonli stek + testbed + assistent ishlab turgan, load average 1.7–2.8; commit `2cfea89`,
+`git_dirty=false`):** baza 82 MB (`pg_database_size`), 31 jadval (partitsiyalar bilan), 365 938 qator.
+
+| O'lchov | Qiymat |
+|---|---|
+| `make backup` (to'plam to'liq: barmoq izi ×2, dump, globals, to'liq qayta o'qish, xeshlar, tekshiruv) | 7.2 s (shundan dump qismi 3.0 s); `make` bilan 8.0 s |
+| `make backup-verify` | 1.8 s |
+| Zaxira hajmi | dump 3 782 347 bayt, butun to'plam 3 841 712 bayt |
+| Bazani tiklash (globals + `pg_restore --create`), 3 o'lchov | 4.8 / 4.2 / 4.8 s |
+| Tiklangandan keyingi tekshiruvlar, 3 o'lchov | 4.2 / 4.4 / 4.2 s |
+| Butun izolyatsiyalangan test (verify + konteyner + tiklash + tekshiruv + tozalash), 3 o'lchov | 15.1 / 14.8 / 15.3 s |
+| Tekshiruvlar | 19/19 PASS, uch marta; konteyner/volume qolmadi |
+
+Bu raqamlar **bazani tiklash** vaqti, xizmatni tiklash vaqti (RTO) emas. 12a o'lchovi (Ubuntu, baza 343 MB, tiklash 10.2–23.5 s,
+`docs/thesis/12-hardening.md` §3.1) boshqa muhit va hajmda: bevosita solishtirilmaydi.
+
+Eski semantika isboti (shu to'plam, alohida bir martalik konteyner): mavjud bazaga `pg_restore -d` dan keyin baza ACL'i `NULL`,
+`has_database_privilege('aegis_backend', …, 'TEMPORARY')` = `t` — ya'ni 0015 himoyasi yo'qolgan; `--create` bilan esa ACL tiklanadi
+(restore-test PASS).
+
 ## To'liq tiklash (baza yo'qolgan bo'lsa)
 **Diqqat:** bu tartib jonli bazani o'chiradi. Jonli bazada sinab ko'rilmagan; uning `--create`/ACL qismi `make restore-test` da
 izolyatsiyada isbotlangan. Avval `make restore-test BACKUP=<id>` ni o'sha to'plamda ishga tushiring.
