@@ -17,6 +17,12 @@ fail() { echo "${PROG:-backup}: $1" >&2; exit "${2:-1}"; }
 # .env is compose dotenv syntax, not shell: read only the key asked for, never `source` it.
 envval() { [ -f .env ] && grep -E "^$1=" .env | tail -1 | cut -d= -f2- | sed -e 's/^["\x27]//' -e 's/["\x27]$//' || true; }
 
+# A path argument as the caller meant it (scripts cd to the repository root first): relative paths
+# are taken from the caller's directory when they exist there. Ids and empty values pass unchanged.
+caller_path() {
+  case "$1" in ''|/*) printf '%s' "$1" ;; *) if [ -e "${CALLER_PWD:-.}/$1" ]; then printf '%s' "${CALLER_PWD:-.}/$1"; else printf '%s' "$1"; fi ;; esac
+}
+
 backup_dir() { local d="${BACKUP_DIR:-$(envval BACKUP_DIR)}"; printf '%s' "${d:-backups}"; }
 
 # A whole number >= min, from the environment, then .env, then the default.
@@ -62,9 +68,10 @@ resolve_image() { # manifest
 # Checks one backup set (a directory BACKUP_DIR/aegis-<id> or its temporary twin) without any database:
 # manifest syntax, required keys, the exact file list, sizes, SHA-256, permissions and internal
 # consistency. Prints the first problem to stderr. Returns 0 valid, 1 corrupted/inconsistent,
-# 3 incomplete (no manifest).
+# 3 incomplete (no manifest), 4 contents intact but unsafe (loose permissions or a stray file): not
+# valid either, but retention keeps such a set (a chmod or a copy must not cost a backup).
 check_set() { # dir id
-  local dir="$1" id="$2" m="$1/MANIFEST" key line name size sum n expected f mode
+  local dir="$1" id="$2" m="$1/MANIFEST" key line name size sum n expected f mode hygiene=""
   [ -d "$dir" ] || { echo "not a directory: $dir" >&2; return 1; }
   [[ "$id" =~ $SET_ID_RE ]] || { echo "bad backup id: $id" >&2; return 1; }
   [ -e "$m" ] || { echo "incomplete: no MANIFEST in $dir" >&2; return 3; }
@@ -81,6 +88,7 @@ check_set() { # dir id
   [[ "$(manifest_get "$m" database)" =~ $IDENT_RE ]] || { echo "invalid manifest: database" >&2; return 1; }
   [[ "$(manifest_get "$m" alembic_revision)" =~ ^[0-9a-z_]+$ ]] || { echo "invalid manifest: alembic_revision" >&2; return 1; }
   [[ "$(manifest_get "$m" postgres_version_num)" =~ ^[0-9]{6}$ ]] || { echo "invalid manifest: postgres_version_num" >&2; return 1; }
+  [[ "$(manifest_get "$m" postgres_image)" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "invalid manifest: postgres_image" >&2; return 1; }
 
   expected="aegis-$id.dump aegis-globals-$id.sql tables.tsv privileges.txt"
   n=$(grep -c '^file=' "$m" || true)
@@ -94,10 +102,10 @@ check_set() { # dir id
     f="$dir/$name"
     [ -e "$f" ] || { echo "missing component: $name" >&2; return 1; }
     [ -f "$f" ] && [ ! -L "$f" ] || { echo "not a regular file: $name" >&2; return 1; }
-    mode=$(stat -c %a -- "$f")
-    [ "$mode" = 600 ] || [ "$mode" = 400 ] || { echo "unsafe permissions $mode on $name (expected 600)" >&2; return 1; }
     [ "$(stat -c %s -- "$f")" = "$size" ] || { echo "size mismatch (truncated or altered): $name" >&2; return 1; }
     [ "$(sha256_of "$f")" = "$sum" ] || { echo "checksum mismatch (corrupted): $name" >&2; return 1; }
+    mode=$(stat -c %a -- "$f")
+    [ "$mode" = 600 ] || [ "$mode" = 400 ] || hygiene="${hygiene:-unsafe permissions $mode on $name (expected 600 or 400)}"
   done < <(grep '^file=' "$m")
   for name in $expected; do
     [ "$(grep -c "^file=$name " "$m")" = 1 ] || { echo "invalid manifest: no single entry for $name" >&2; return 1; }
@@ -106,7 +114,7 @@ check_set() { # dir id
   for f in "$dir"/* "$dir"/.[!.]*; do
     [ -e "$f" ] || continue
     name="${f##*/}"
-    [ "$name" = MANIFEST ] || [[ " $expected " == *" $name "* ]] || { echo "inconsistent: unexpected file $name" >&2; return 1; }
+    [ "$name" = MANIFEST ] || [[ " $expected " == *" $name "* ]] || hygiene="${hygiene:-unexpected file $name}"
   done
 
   local g="$dir/aegis-globals-$id.sql"
@@ -117,11 +125,13 @@ check_set() { # dir id
   # tables.tsv: table<TAB>name<TAB>rows<TAB>sha256<TAB>columns | sequence<TAB>name<TAB>last_value<TAB>is_called
   awk -F'\t' -v tc="$(manifest_get "$m" table_count)" -v rc="$(manifest_get "$m" row_count)" \
       -v sc="$(manifest_get "$m" sequence_count)" '
+    ($1 == "table" || $1 == "sequence") { if (seen[$2]++) bad = 1 }
     $1 == "table" && NF == 5 && $2 ~ /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/ && $3 ~ /^[0-9]+$/ && $4 ~ /^[0-9a-f]{64}$/ { t++; r += $3; next }
     $1 == "sequence" && NF == 4 && $2 ~ /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/ && $3 ~ /^-?[0-9]+$/ && ($4 == "true" || $4 == "false") { s++; next }
     { bad = 1 }
     END { exit (bad || t == 0 || t != tc || r != rc || s != sc) ? 1 : 0 }' "$dir/tables.tsv" \
     || { echo "inconsistent: tables.tsv does not match the manifest" >&2; return 1; }
+  [ -z "$hygiene" ] || { echo "$hygiene" >&2; return 4; }
   return 0
 }
 

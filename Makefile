@@ -209,18 +209,18 @@ backup:
 	scripts/backup.sh
 
 # Checks a set's manifest, sizes and SHA-256, and the dump's table of contents (no database touched).
-# Default: the newest set; `make backup-verify BACKUP=<id or directory>` for another one.
+# Default: the newest set; `make backup-verify BACKUP_SET=<id or directory>` for another one.
 backup-verify:
-	scripts/backup-verify.sh $(BACKUP)
+	scripts/backup-verify.sh $(if $(BACKUP_SET),"$(BACKUP_SET)")
 
 # VALID / STALE / CORRUPTED / INCOMPLETE / LEGACY_UNVERIFIED / NO_BACKUP of BACKUP_DIR (files only).
 backup-status:
 	scripts/backup-status.sh
 
 # Restores a verified set into a disposable, network-less PostgreSQL container (never the live one),
-# checks data, owners, ACLs and roles against the manifest, removes the container. BACKUP= as above.
+# checks data, owners, ACLs and roles against the manifest, removes the container. BACKUP_SET= as above.
 restore-test:
-	scripts/restore-test.sh $(BACKUP)
+	scripts/restore-test.sh $(if $(BACKUP_SET),"$(BACKUP_SET)")
 
 # Stage 12a: local CA + server certificate for the HTTPS proxy (docs/security.md). `make certs RENEW=1`
 # issues a new server certificate; extra names: CERT_HOSTS="aegis.lan,192.168.1.20".

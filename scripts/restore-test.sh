@@ -18,6 +18,7 @@
 # Exit: 0 all checks passed, 1 a check or step failed, 2 usage, 3 no backup, 4 legacy/unverified.
 # shellcheck disable=SC2016
 set -euo pipefail
+CALLER_PWD="$PWD"
 cd "$(dirname "$0")/.."
 PROG=restore-test
 # shellcheck source=scripts/backup-lib.sh
@@ -30,7 +31,7 @@ TIMEOUT="$(int_setting RESTORE_TEST_TIMEOUT 180 10)"
 [[ "$CPUS" =~ ^[0-9]+(\.[0-9]+)?$ ]] || fail "RESTORE_TEST_CPUS must be a number" 2
 DIR="$(backup_dir)"
 [ $# -le 1 ] || fail "usage: scripts/restore-test.sh [<set directory> | <id>]" 2
-arg="${1:-}"
+arg="$(caller_path "${1:-}")"
 if [ -z "$arg" ]; then
   set=""
   while read -r key kind path; do
@@ -55,6 +56,12 @@ dump="$set/aegis-$id.dump"
 [ "$db" != "$BOOT" ] && [ "$db" != postgres ] && [[ "$db" != template* ]] || fail "database name $db clashes with the restore cluster" 1
 grep -qE "^CREATE ROLE \"?$BOOT\"?;" "$globals" && fail "the globals file defines $BOOT: bootstrap conflict" 1
 image="$(resolve_image "$m")" || fail "no PostgreSQL image" 1
+if [ "$image" = "$(manifest_get "$m" postgres_image)" ]; then image_note="image ${image:7:12} = the backup's"
+else image_note="image ${image:7:12} DIFFERS from the backup's $(manifest_get "$m" postgres_image | cut -c8-19) (same major version)"; fi
+# Leftovers of a run killed with SIGKILL (no trap ran) are reported, never removed here: another
+# restore test may be running. Remove them with: docker rm -f -v <name>; docker volume rm <name>.
+left="$(docker ps -aq --filter label=aegis.restore-test=1 | wc -l) container(s), $(docker volume ls -q --filter label=aegis.restore-test=1 | wc -l) volume(s)"
+[ "$left" = "0 container(s), 0 volume(s)" ] || echo "restore-test: WARNING earlier restore-test resources exist ($left, label aegis.restore-test=1)" >&2
 
 run="aegis-restore-${id}-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
 created_volume=0; created_container=0; work=""
@@ -93,14 +100,24 @@ until docker exec "$run" sh -c '[ "$(tr "\0" " " </proc/1/cmdline | cut -d" " -f
 done
 tz="$(manifest_get "$m" timezone)"
 [[ "$tz" =~ ^[A-Za-z0-9_/+-]+$ ]] || fail "invalid timezone in manifest" 1
-x() { docker exec -i -e PGOPTIONS="-c timezone=$tz -c datestyle=ISO -c intervalstyle=postgres -c extra_float_digits=3" "$run" "$@"; }
+# x/q never read stdin (they run inside read loops: `docker exec -i` would swallow the loop's input);
+# xi/qi feed stdin (SQL scripts, the dump).
+PGOPTS="-c timezone=$tz -c datestyle=ISO -c intervalstyle=postgres -c extra_float_digits=3"
+x() { docker exec -e PGOPTIONS="$PGOPTS" "$run" "$@" < /dev/null; }
+xi() { docker exec -i -e PGOPTIONS="$PGOPTS" "$run" "$@"; }
 q() { x psql -X -q -U "$BOOT" -d "$db" -At -v ON_ERROR_STOP=1 "$@"; }
+qi() { xi psql -X -q -U "$BOOT" -d "$db" -At -v ON_ERROR_STOP=1 "$@"; }
+# What the container really got (evidence of the isolation, printed and checked by the tests).
+iso="$(docker inspect -f 'network={{.HostConfig.NetworkMode}} ports={{len .HostConfig.PortBindings}} readonly_root={{.HostConfig.ReadonlyRootfs}} memory={{.HostConfig.Memory}} pids={{.HostConfig.PidsLimit}} caps_dropped={{join .HostConfig.CapDrop ","}} mounts={{range .Mounts}}{{.Type}}:{{.Name}} {{end}}' "$run")"
+echo "restore-test: isolation $iso"
+[[ "$iso" == "network=none ports=0 readonly_root=true "* ]] && [[ "$iso" == *"mounts=volume:$run " ]] \
+  || fail "the restore container is not isolated as required" 1
 
 # 2. Restore: roles first (strict), then the database with its own CREATE DATABASE + database ACL.
 t_restore=$(date +%s.%N)
-x psql -X -q -U "$BOOT" -d postgres -v ON_ERROR_STOP=1 -f - < "$globals" >/dev/null \
+xi psql -X -q -U "$BOOT" -d postgres -v ON_ERROR_STOP=1 -f - < "$globals" >/dev/null \
   || fail "restoring the globals (roles) failed" 1
-x pg_restore -U "$BOOT" -d postgres --create --exit-on-error < "$dump" \
+xi pg_restore -U "$BOOT" -d postgres --create --exit-on-error < "$dump" \
   || fail "pg_restore failed" 1
 restore_s=$(elapsed "$t_restore")
 
@@ -116,12 +133,13 @@ rev="$(q -c "SELECT string_agg(version_num, ',') FROM alembic_version")"
 [ "$rev" = "$(manifest_get "$m" alembic_revision)" ] && ok=t || ok=f
 report "$ok" "alembic revision = manifest ($rev)"
 
-work="$(mktemp -d)"
+# Plain table data lands here: inside BACKUP_DIR (700), next to the backups it comes from, not in /tmp.
+work="$(mktemp -d "$DIR/.restore-work.XXXXXX")"
 # Data: one session prints every table's COPY data between unique markers.
 mark="@@AEGIS-RESTORE-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 awk -F'\t' -v mk="$mark" '$1 == "table" { printf "\\echo %s %d\nCOPY %s (%s) TO STDOUT;\n", mk, NR, $2, $5 }
   END { printf "\\echo %s END\n", mk }' "$set/tables.tsv" > "$work/copy.sql"
-q -f - < "$work/copy.sql" | awk -v mk="$mark" -v out="$work" '
+qi -f - < "$work/copy.sql" | awk -v mk="$mark" -v out="$work" '
   index($0, mk " ") == 1 { if (f) close(f); n = substr($0, length(mk) + 2); f = (n == "END") ? "" : out "/" n ".data"; if (f) printf "" > f; next }
   f { print > f }' || fail "reading the restored tables failed" 1
 bad_tables=""
@@ -130,7 +148,7 @@ while IFS=$'\t' read -r kind name a b _; do
   nr=$(awk -F'\t' -v t="$name" '$1 == "table" && $2 == t {print NR}' "$set/tables.tsv")
   f="$work/$nr.data"
   if [ ! -f "$f" ]; then bad_tables="$bad_tables $name(missing)"; continue; fi
-  rows=$(wc -l < "$f"); sum=$(LC_ALL=C sort "$f" | sha256sum | cut -c1-64)
+  rows=$(wc -l < "$f"); sum=$(LC_ALL=C sort -T "$work" "$f" | sha256sum | cut -c1-64)
   [ "$rows" = "$a" ] && [ "$sum" = "$b" ] || bad_tables="$bad_tables $name(rows $rows/$a)"
 done < "$set/tables.tsv"
 [ -z "$bad_tables" ] && ok=t || ok=f
@@ -139,13 +157,13 @@ report "$ok" "data of $(manifest_get "$m" table_count) tables ($(manifest_get "$
 bad_seq=""
 while IFS=$'\t' read -r kind name val called; do
   [ "$kind" = sequence ] || continue
-  got="$(q -c "SELECT last_value || ' ' || is_called FROM $name")"
+  got="$(q -c "SELECT last_value || ' ' || is_called FROM $name" 2>&1)" || got="error"
   [ "$got" = "$val $called" ] || bad_seq="$bad_seq $name"
 done < "$set/tables.tsv"
 [ -z "$bad_seq" ] && ok=t || ok=f
 report "$ok" "$(manifest_get "$m" sequence_count) sequence value(s) = tables.tsv" "${bad_seq# }"
 
-q -v exclude_role="$BOOT" -f - < scripts/sql/backup-fingerprint.sql | LC_ALL=C sort > "$work/fp"
+qi -v exclude_role="$BOOT" -f - < scripts/sql/backup-fingerprint.sql | LC_ALL=C sort > "$work/fp"
 if cmp -s "$work/fp" "$set/privileges.txt"; then ok=t; detail=""
 else
   ok=f; diff "$set/privileges.txt" "$work/fp" | grep -E '^[<>]' > "$work/fp.diff" || true
@@ -155,7 +173,7 @@ report "$ok" "ownership, table/column/database ACLs, roles (LOGIN/NOLOGIN, attri
 
 roles="$(manifest_get "$m" service_roles)"; assistant="$(manifest_get "$m" assistant_role)"
 [[ "$roles" =~ ^[a-z_0-9]+(,[a-z_0-9]+){3}$ ]] && [[ "$assistant" =~ $IDENT_RE ]] || fail "invalid service_roles in manifest" 1
-q -v service_roles="{$roles}" -v assistant_role="$assistant" -f - < scripts/sql/restore-checks.sql > "$work/checks" \
+qi -v service_roles="{$roles}" -v assistant_role="$assistant" -f - < scripts/sql/restore-checks.sql > "$work/checks" \
   || fail "the security checks could not run" 1
 while IFS='|' read -r name ok detail; do
   report "$ok" "$name" "$detail"
@@ -171,6 +189,6 @@ report "$ok" "0015: no service role can create a temporary table (functional)" "
 checks_s=$(elapsed "$t_checks")
 
 total_s=$(elapsed "$t_all")
-echo "restore-test: database restore ${restore_s} s (globals + pg_restore only, NOT a service RTO), checks ${checks_s} s, whole test ${total_s} s; set $(du -sb -- "$set" | cut -f1) bytes; image ${image:7:12}; limits ${MEM}/${CPUS} CPU"
+echo "restore-test: database restore ${restore_s} s (globals + pg_restore only, NOT a service RTO), checks ${checks_s} s, whole test ${total_s} s; set $(du -sb -- "$set" | cut -f1) bytes; $image_note; limits ${MEM}/${CPUS} CPU"
 [ "$failures" = 0 ] || fail "FAILED: $failures check(s)" 1
 echo "restore-test: OK"

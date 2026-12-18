@@ -12,7 +12,8 @@
 # Usage: scripts/backup.sh   (BACKUP_DIR, BACKUP_KEEP_DAYS, BACKUP_KEEP_MIN from env/.env;
 #        BACKUP_DATABASE overrides the database, default the db container's POSTGRES_DB)
 # Exit: 0 ok, 1 failed, 2 bad setting, 75 another backup holds the lock.
-# Nothing is printed that comes from the database; the files hold password hashes: keep them private.
+# No data, hash or secret is printed (only counts, sizes and catalog names such as a table name);
+# the files hold password hashes: keep them private.
 # The single-quoted snippets run INSIDE the db container, where $POSTGRES_USER is expanded.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -37,19 +38,21 @@ flock -n 9 || fail "another backup is running in $DIR (lock held)" 75
 
 # Leftovers of an interrupted run: safe to remove, nobody else can be writing (we hold the lock).
 for old in "$DIR"/.tmp-aegis-*; do
-  [ -d "$old" ] || continue
-  rm -rf -- "$old"; echo "backup: removed incomplete leftover ${old##*/}"
+  [ -e "$old" ] || continue
+  rm -rf -- "$old"
+  [[ "$old" == *.pid ]] || echo "backup: removed incomplete leftover ${old##*/}"
 done
 
 t0=$(date +%s.%N)
 id="$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
 tmp="$DIR/.tmp-aegis-$id"
 final="$DIR/aegis-$id"
-trap 'rm -rf -- "$tmp"' EXIT   # set before the directory exists: no window without cleanup
+trap 'rm -rf -- "$tmp" "$tmp.pid"' EXIT   # set before the directory exists: no window without cleanup
 trap 'exit 130' INT
 trap 'exit 143' TERM
+# Beside the set, not in it: lets backup-status tell "running" from "interrupted" until the rename.
+echo "$$" > "$tmp.pid"
 mkdir "$tmp"
-echo "$$" > "$tmp/.pid"   # lets backup-status tell "running" from "interrupted"
 work="$tmp/.work"; mkdir "$work"
 
 dump="$tmp/aegis-$id.dump"
@@ -97,7 +100,7 @@ image="$(docker inspect --format '{{.Image}}' "$("${COMPOSE[@]}" ps -q db | head
 while IFS=$'\t' read -r n name cols; do
   [[ "$name" =~ ^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$ ]] || fail "table name needs quoting, not supported: $name"
   rows=$(wc -l < "$work/$n.data")
-  sum=$(LC_ALL=C sort "$work/$n.data" | sha256sum | cut -c1-64)
+  sum=$(LC_ALL=C sort -T "$work" "$work/$n.data" | sha256sum | cut -c1-64)
   printf 'table\t%s\t%s\t%s\t%s\n' "$name" "$rows" "$sum" "$cols" >> "$tmp/tables.tsv"
   rm -f -- "$work/$n.data"
 done < "$work/index"
@@ -141,25 +144,29 @@ s="${id%%-*}"
   done
 } > "$tmp/MANIFEST"
 chmod 600 "$tmp/MANIFEST"
-rm -f -- "$tmp/.pid"
 sync -- "$tmp"/*
 check_set "$tmp" "$id" || fail "the new backup set failed its own verification; nothing was published"
 
 mv -T -- "$tmp" "$final"   # atomic publication (same directory = same filesystem)
 sync -- "$DIR"
+rm -f -- "$tmp.pid"
 trap - EXIT
 total_s=$(awk -v a="$(date +%s.%N)" -v b="$t0" 'BEGIN{printf "%.1f", a-b}')
 size=$(du -sb -- "$final" | cut -f1)
 echo "backup: OK $final (dump $(stat -c %s -- "$final/aegis-$id.dump") bytes, set $size bytes, $table_count tables, $row_count rows; dump ${dump_s} s, total ${total_s} s)"
 
 # Retention over complete sets only, newest first: the newest KEEP_MIN VALID sets are always kept,
-# whatever their age; older sets (valid or corrupted) go after KEEP days. Sets without a manifest,
-# legacy files and anything else in the directory are never touched.
+# whatever their age; older sets go after KEEP days if they are valid or their CONTENTS are broken
+# (missing file, size, checksum, manifest). A set whose contents are intact but whose permissions or
+# extra files are wrong is kept and reported (a chmod or a copy must not cost a backup). Sets without
+# a manifest, legacy files and anything else in the directory are never touched.
 now=$(date -u +%s); valid=0; removed=0
 while read -r key kind path; do
   [ "$kind" = set ] || continue
   if check_set "$path" "$key" 2>/dev/null; then state=valid; valid=$((valid + 1)); else
-    rc=$?; [ "$rc" = 3 ] && continue; state=corrupted; fi
+    rc=$?; [ "$rc" = 3 ] && continue
+    if [ "$rc" = 4 ]; then echo "backup: retention keeps ${path##*/}: contents intact but unsafe (run make backup-status)"; continue; fi
+    state=corrupted; fi
   if [ "$state" = valid ] && [ "$valid" -le "$KEEP_MIN" ]; then continue; fi
   if [ $(( now - $(stamp_epoch "$key") )) -gt $(( KEEP * 86400 )) ]; then
     rm -rf -- "$path"; removed=$((removed + 1)); echo "backup: retention removed $state set ${path##*/}"

@@ -13,7 +13,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   (rows + SHA-256 of every table's data, read back from the dump), `privileges.txt` (owner/ACL/role fingerprint) and a `MANIFEST`
   (`aegis-backup/1`: id, UTC time, git commit + dirty flag, PostgreSQL version + image id, alembic revision, sizes, SHA-256);
   built in `.tmp-aegis-<id>/`, verified, published by one atomic rename; `flock` against concurrent runs; `make backup-verify`
-  and `make backup-status` (VALID / STALE / CORRUPTED / INCOMPLETE / LEGACY_UNVERIFIED / NO_BACKUP, distinct exit codes);
+  and `make backup-status` (VALID / STALE / CORRUPTED / UNSAFE / INCOMPLETE / LEGACY_UNVERIFIED / NO_BACKUP, distinct exit
+  codes); `make backup-verify|restore-test BACKUP_SET=<id>`;
   `BACKUP_KEEP_MIN`, `BACKUP_MAX_AGE_HOURS`; `backend/tests/test_backup_scripts.py` (real PostgreSQL, real restore containers).
 - Stage 12b assistant (prompt p9): deterministic knowledge/action intent (`deploy/rules/assistant_intent.yml`), knowledge questions
   answered only from approved notes, `insufficient_data` vs `cannot_do`, generalised profanity list; dev and closed v2 learning sets.

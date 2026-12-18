@@ -10,13 +10,14 @@
 # Exit: 0 verified, 1 failed (corrupted / truncated / missing / inconsistent), 2 usage,
 #       3 no backup found, 4 legacy backup (no manifest: cannot be verified).
 set -euo pipefail
+CALLER_PWD="$PWD"
 cd "$(dirname "$0")/.."
 PROG=backup-verify
 # shellcheck source=scripts/backup-lib.sh
 . scripts/backup-lib.sh
 
 DIR="$(backup_dir)"
-arg="${1:-}"
+arg="$(caller_path "${1:-}")"
 [ $# -le 1 ] || fail "usage: scripts/backup-verify.sh [<set directory> | <id>]" 2
 if [ -z "$arg" ]; then
   entry="$(list_entries "$DIR" 2>/dev/null | awk '$2 != "tmp"' | head -1)"
@@ -33,6 +34,7 @@ id="${set##*/}"; id="${id#aegis-}"
 t0=$(date +%s.%N)
 if check_set "$set" "$id"; then :; else rc=$?
   [ "$rc" = 3 ] && fail "FAILED: $set is incomplete (no MANIFEST)" 1
+  [ "$rc" = 4 ] && fail "FAILED: $set has intact contents but is unsafe (see above): fix it, then verify again" 1
   fail "FAILED: $set" 1
 fi
 m="$set/MANIFEST"

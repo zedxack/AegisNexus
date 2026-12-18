@@ -139,15 +139,24 @@ def workdir(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     shutil.rmtree(d, ignore_errors=True)  # the sets hold role password hashes
 
 
+PROBE_SEQUENCES = ("backup_probe_seq_a", "backup_probe_seq_b")
+
+
 @pytest.fixture(scope="module")
-def good_set(workdir: Path) -> Path:
-    # Some rows, incl. an audit row (the restore checks that UPDATE on it is refused).
+def good_set(workdir: Path) -> Iterator[Path]:
+    # Some rows, incl. an audit row (the restore checks that UPDATE on it is refused), and two
+    # extra sequences with distinct values so that more than one sequence is compared.
     psql_test("INSERT INTO audit_logs (actor_type, action) VALUES ('system', 'backup-test')")
-    d = workdir / "main"
-    r = run("backup.sh", d)
-    assert r.returncode == 0, r.stderr
-    (s,) = sets(d)
-    return s
+    for i, name in enumerate(PROBE_SEQUENCES):
+        psql_test(f"CREATE SEQUENCE {name}; SELECT setval('{name}', {1000 + i * 111}, true)")
+    try:
+        d = workdir / "main"
+        r = run("backup.sh", d)
+        assert r.returncode == 0, r.stderr
+        (s,) = sets(d)
+        yield s
+    finally:
+        psql_test("DROP SEQUENCE IF EXISTS " + ", ".join(PROBE_SEQUENCES))
 
 
 def test_backup_creates_a_complete_protected_set(good_set: Path) -> None:
@@ -158,6 +167,7 @@ def test_backup_creates_a_complete_protected_set(good_set: Path) -> None:
     assert m["postgres_version_num"].startswith("18") and m["postgres_image"].startswith("sha256:")
     assert re.fullmatch(r"[0-9a-f]{40}", m["git_commit"]) and m["git_dirty"] in ("true", "false")
     assert int(m["table_count"]) > 0 and m["service_roles"].count(",") == 3
+    assert int(m["sequence_count"]) >= 3  # the audit_logs identity + the two probes
     assert sorted(p.name for p in good_set.iterdir()) == sorted(
         [
             "MANIFEST",
@@ -188,19 +198,19 @@ def _flip_byte(p: Path, offset: int) -> None:
 
 
 @pytest.mark.parametrize(
-    ("damage", "message"),
+    ("damage", "message", "status"),
     [
-        ("dump-byte", "checksum mismatch"),
-        ("globals-byte", "checksum mismatch"),
-        ("dump-truncated", "size mismatch"),
-        ("globals-missing", "missing component"),
-        ("tables-missing", "missing component"),
-        ("extra-file", "unexpected file"),
-        ("loose-permissions", "unsafe permissions"),
+        ("dump-byte", "checksum mismatch", "5 CORRUPTED"),
+        ("globals-byte", "checksum mismatch", "5 CORRUPTED"),
+        ("dump-truncated", "size mismatch", "5 CORRUPTED"),
+        ("globals-missing", "missing component", "5 CORRUPTED"),
+        ("tables-missing", "missing component", "5 CORRUPTED"),
+        ("extra-file", "unexpected file", "8 UNSAFE"),
+        ("loose-permissions", "unsafe permissions", "8 UNSAFE"),
     ],
 )
 def test_verify_rejects_damaged_copies(
-    good_set: Path, workdir: Path, damage: str, message: str
+    good_set: Path, workdir: Path, damage: str, message: str, status: str
 ) -> None:
     c = copy_set(good_set, workdir / f"damage-{damage}")
     sid = c.name.removeprefix("aegis-")
@@ -223,25 +233,29 @@ def test_verify_rejects_damaged_copies(
         dump.chmod(0o644)
     r = run("backup-verify.sh", c.parent, str(c))
     assert r.returncode == 1 and message in r.stderr, (r.returncode, r.stderr)
+    code, word = status.split()
     r = run("backup-status.sh", c.parent)
-    assert r.returncode == 5 and "status: CORRUPTED" in r.stdout
+    assert r.returncode == int(code) and f"status: {word}" in r.stdout, r.stdout
     # the original is untouched
     assert run("backup-verify.sh", good_set.parent, str(good_set)).returncode == 0
 
 
 @pytest.mark.parametrize(
-    "edit",
+    ("edit", "message"),
     [
-        "format",
-        "duplicate-key",
-        "missing-key",
-        "malformed-line",
-        "id-mismatch",
-        "unexpected-entry",
-        "row-count",
+        ("format", "first line is not format=aegis-backup/1"),
+        ("duplicate-key", "key database missing or repeated"),
+        ("missing-key", "key alembic_revision missing or repeated"),
+        ("malformed-line", "malformed line"),
+        ("id-mismatch", "manifest id differs from the directory name"),
+        ("unexpected-entry", "unexpected file entry ../tables.tsv"),
+        ("row-count", "tables.tsv does not match the manifest"),
+        ("bad-image", "invalid manifest: postgres_image"),
     ],
 )
-def test_verify_rejects_invalid_manifests(good_set: Path, workdir: Path, edit: str) -> None:
+def test_verify_rejects_invalid_manifests(
+    good_set: Path, workdir: Path, edit: str, message: str
+) -> None:
     c = copy_set(good_set, workdir / f"manifest-{edit}")
     mf = c / "MANIFEST"
     text = mf.read_text()
@@ -257,6 +271,8 @@ def test_verify_rejects_invalid_manifests(good_set: Path, workdir: Path, edit: s
         text = re.sub(r"^id=.*$", "id=20200101T000000Z-000000", text, flags=re.M)
     elif edit == "unexpected-entry":
         text = re.sub(r"^file=tables\.tsv ", "file=../tables.tsv ", text, flags=re.M)
+    elif edit == "bad-image":
+        text = re.sub(r"^postgres_image=.*$", "postgres_image=--help", text, flags=re.M)
     elif edit == "row-count":
         text = re.sub(
             r"^row_count=(\d+)$", lambda m: f"row_count={int(m.group(1)) + 1}", text, flags=re.M
@@ -264,7 +280,7 @@ def test_verify_rejects_invalid_manifests(good_set: Path, workdir: Path, edit: s
     mf.write_text(text)
     r = run("backup-verify.sh", c.parent, str(c))
     assert r.returncode == 1, (edit, r.stdout, r.stderr)
-    assert "FAILED" in r.stderr
+    assert "FAILED" in r.stderr and message in r.stderr, r.stderr
 
 
 def test_missing_manifest_is_incomplete(good_set: Path, workdir: Path) -> None:
@@ -276,11 +292,18 @@ def test_missing_manifest_is_incomplete(good_set: Path, workdir: Path) -> None:
     assert r.returncode == 6 and "status: INCOMPLETE" in r.stdout
 
 
+def _tmp_dirs(d: Path) -> list[Path]:
+    return [p for p in d.glob(".tmp-aegis-*") if p.is_dir()]
+
+
 def _wait_for_tmp(d: Path, proc: subprocess.Popen[str], limit: float = 60) -> None:
-    """Until THIS process's temporary set exists (its .pid is written after the traps are set)."""
+    """Until THIS process's temporary set exists (its .pid, beside the set, is written after the
+    traps are set and before the directory is created)."""
     end = time.monotonic() + limit
     while not any(
-        p.read_text().strip() == str(proc.pid) for p in d.glob(".tmp-aegis-*/.pid") if p.is_file()
+        p.read_text().strip() == str(proc.pid) and p.with_suffix("").is_dir()
+        for p in d.glob(".tmp-aegis-*.pid")
+        if p.is_file()
     ):
         assert proc.poll() is None, "the backup ended before it started writing"
         assert time.monotonic() < end, "no temporary set appeared"
@@ -303,6 +326,8 @@ def test_concurrent_backup_is_refused(workdir: Path) -> None:
     d = workdir / "concurrent"
     first = _popen_backup(d)
     _wait_for_tmp(d, first)
+    status = run("backup-status.sh", d)
+    assert "RUNNING" in status.stdout and "status: NO_BACKUP" in status.stdout, status.stdout
     second = run("backup.sh", d)
     out, err = first.communicate(timeout=300)
     assert second.returncode == 75 and "another backup is running" in second.stderr
@@ -318,7 +343,7 @@ def test_interrupted_backup_never_looks_like_a_backup(workdir: Path) -> None:
     os.killpg(p.pid, signal.SIGKILL)
     p.communicate(timeout=60)
     time.sleep(1)
-    assert sets(d) == [] and len(list(d.glob(".tmp-aegis-*"))) == 1
+    assert sets(d) == [] and len(_tmp_dirs(d)) == 1
     r = run("backup-status.sh", d)
     assert r.returncode == 6 and "interrupted backup" in r.stdout
     assert run("backup-verify.sh", d).returncode == 3  # nothing to verify
@@ -347,6 +372,8 @@ def test_retention_removes_old_sets_but_never_the_newest_valid(
     _flip_byte(next(bad.glob("*.dump")), 100)
     incomplete = redate(good_set, d, "20200104T000000Z-dddddd")
     (incomplete / "MANIFEST").unlink()
+    loose = redate(good_set, d, "20200105T000000Z-eeeeee")
+    next(loose.glob("*.dump")).chmod(0o640)  # contents intact, permissions wrong: kept
     legacy = d / "aegis-20200101T000000Z.dump"
     shutil.copy2(next(good_set.glob("*.dump")), legacy)
     other = d / "safety-20200101T000000Z"
@@ -362,7 +389,7 @@ def test_retention_removes_old_sets_but_never_the_newest_valid(
         BACKUP_KEEP_MIN="1",
     )
     assert r.returncode != 0
-    assert [p.name for p in sets(d)] == [v1.name, v2.name, bad.name, incomplete.name]
+    assert [p.name for p in sets(d)] == [v1.name, v2.name, bad.name, incomplete.name, loose.name]
     assert not list(d.glob(".tmp-aegis-*"))
 
     # KEEP_MIN=3: the new set and both old valid ones are the newest three valid: all kept;
@@ -372,15 +399,24 @@ def test_retention_removes_old_sets_but_never_the_newest_valid(
     names = [p.name for p in sets(d)]
     assert v1.name in names and v2.name in names and bad.name not in names
     assert "removed corrupted set" in r.stdout
+    assert loose.name in names and f"retention keeps {loose.name}" in r.stdout
 
     # KEEP_MIN=1: only the newest valid set is protected; the old valid ones are past KEEP_DAYS.
     r = run("backup.sh", d, BACKUP_KEEP_DAYS="1", BACKUP_KEEP_MIN="1")
     assert r.returncode == 0, r.stderr
     names = [p.name for p in sets(d)]
     assert v1.name not in names and v2.name not in names
-    assert len(names) == 3  # the two new sets + the set without manifest
-    # never touched: a set without manifest, legacy files, other directories
-    assert incomplete.exists() and legacy.exists() and other.exists()
+    assert len(names) == 4  # the two new sets + the set without manifest + the unsafe one
+    # never touched: a set without manifest, an unsafe set, legacy files, other directories
+    assert incomplete.exists() and loose.exists() and legacy.exists() and other.exists()
+
+
+def test_status_reports_a_stale_backup(good_set: Path, workdir: Path) -> None:
+    d = workdir / "stale"
+    redate(good_set, d, "20200101T000000Z-ffffff")
+    r = run("backup-status.sh", d, BACKUP_MAX_AGE_HOURS="26")
+    assert r.returncode == 4 and "status: STALE" in r.stdout, r.stdout
+    assert run("backup-verify.sh", d).returncode == 0  # stale is about age, not integrity
 
 
 def test_legacy_backup_is_never_reported_as_verified(good_set: Path, workdir: Path) -> None:
@@ -431,7 +467,8 @@ def _live_snapshot() -> dict[str, str]:
     )
     return {
         "databases_roles": live,
-        "containers": sh("docker", "ps", "-a", "--format", "{{.ID}} {{.Names}} {{.State}}"),
+        # ids + names only: a live container changing state meanwhile is not the test's doing
+        "containers": sh("docker", "ps", "-a", "--format", "{{.ID}} {{.Names}}"),
         "volumes": sh("docker", "volume", "ls", "-q"),
         "networks": sh("docker", "network", "ls", "-q"),
     }
@@ -452,8 +489,17 @@ def test_isolated_restore_passes_and_leaves_live_resources_unchanged(good_set: P
         "no service role can create a temporary table",
         "audit_logs refuses TRUNCATE and UPDATE",
         "secret columns hidden",
+        "service roles not elevated",
     ):
         assert any(check in ln for ln in passed), check
+    seq = int(manifest(good_set)["sequence_count"])
+    assert any(f"{seq} sequence value(s) = tables.tsv" in ln for ln in passed)
+    iso = next(ln for ln in r.stdout.splitlines() if ln.startswith("restore-test: isolation "))
+    assert "network=none ports=0 readonly_root=true" in iso and "caps_dropped=ALL" in iso, iso
+    assert "memory=805306368" in iso and "pids=256" in iso, iso
+    mounts = iso.split("mounts=")[1].split()
+    assert len(mounts) == 1 and mounts[0].startswith("volume:aegis-restore-"), iso
+    assert "= the backup's" in r.stdout
     assert "removed container and volume" in r.stdout
     assert restore_resources() == ("", "")
     assert before == after
@@ -508,3 +554,58 @@ def test_restore_refuses_a_corrupted_set_before_creating_anything(
     assert r.returncode == 4 and "nothing restored" in r.stderr
     assert "removed container" not in r.stdout
     assert restore_resources() == ("", "")
+
+
+def _restore_expect_failure(c: Path, *expect: str, stream: str = "stdout") -> None:
+    rehash(c)
+    r = run("restore-test.sh", c.parent, str(c), timeout=600)
+    out = r.stdout if stream == "stdout" else r.stderr
+    assert r.returncode == 1, r.stdout + r.stderr
+    for e in expect:
+        assert e in out, (e, r.stdout, r.stderr)
+    assert restore_resources() == ("", "")
+
+
+def test_restore_compares_every_sequence(good_set: Path, workdir: Path) -> None:
+    # The LAST sequence line is wrong: a check that only looked at the first would pass.
+    c = copy_set(good_set, workdir / "wrong-sequence")
+    lines = (c / "tables.tsv").read_text().splitlines()
+    last = max(i for i, ln in enumerate(lines) if ln.startswith("sequence\t"))
+    f = lines[last].split("\t")
+    f[2] = str(int(f[2]) + 7)
+    lines[last] = "\t".join(f)
+    (c / "tables.tsv").write_text("\n".join(lines) + "\n")
+    _restore_expect_failure(c, "FAIL ", "sequence value(s)", f[1])
+
+
+def test_restore_flags_an_elevated_service_role(good_set: Path, workdir: Path) -> None:
+    # A source whose analyzer role is SUPERUSER: the fingerprint agrees with it, the invariant not.
+    c = copy_set(good_set, workdir / "elevated")
+    g = next(c.glob("aegis-globals-*.sql"))
+    text = g.read_text()
+    changed = text.replace(
+        "ALTER ROLE aegis_analyzer WITH NOSUPERUSER", "ALTER ROLE aegis_analyzer WITH SUPERUSER", 1
+    )
+    assert changed != text
+    g.write_text(changed)
+    _restore_expect_failure(c, "FAIL service roles not elevated", "aegis_analyzer")
+
+
+def test_restore_refuses_a_bootstrap_role_conflict(good_set: Path, workdir: Path) -> None:
+    c = copy_set(good_set, workdir / "bootstrap")
+    g = next(c.glob("aegis-globals-*.sql"))
+    lines = g.read_text().splitlines()
+    i = next(i for i, ln in enumerate(lines) if ln.startswith("CREATE ROLE "))
+    lines.insert(i, "CREATE ROLE aegis_restore_bootstrap;")
+    g.write_text("\n".join(lines) + "\n")
+    _restore_expect_failure(c, "bootstrap conflict", stream="stderr")
+
+
+def test_restore_stops_on_a_globals_sql_error(good_set: Path, workdir: Path) -> None:
+    c = copy_set(good_set, workdir / "globals-error")
+    g = next(c.glob("aegis-globals-*.sql"))
+    lines = g.read_text().splitlines()
+    i = next(i for i, ln in enumerate(lines) if ln.startswith("CREATE ROLE "))
+    lines.insert(i, "SELECT aegis_no_such_function();")
+    g.write_text("\n".join(lines) + "\n")
+    _restore_expect_failure(c, "restoring the globals (roles) failed", stream="stderr")

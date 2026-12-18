@@ -85,6 +85,15 @@ JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
 
 UNION ALL
+SELECT 'type ' || t.typnamespace::regnamespace::text || '.' || t.typname || ' kind=' || t.typtype::text
+    || ' owner=' || t.typowner::regrole::text
+    || ' acl=' || CASE WHEN t.typacl IS NULL THEN 'NULL' ELSE array_to_string(ARRAY(SELECT a::text FROM unnest(t.typacl) a ORDER BY 1), ',') END
+FROM pg_type t
+JOIN pg_namespace n ON n.oid = t.typnamespace
+WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+  AND t.typrelid = 0 AND t.typcategory <> 'A'
+
+UNION ALL
 SELECT 'trigger ' || t.tgrelid::regclass::text || ' ' || t.tgname
     || ' enabled=' || t.tgenabled::text || ' type=' || t.tgtype::text
     || ' function=' || t.tgfoid::regprocedure::text
