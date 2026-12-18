@@ -22,6 +22,21 @@ PROG=backup-verify
 . scripts/backup-lib.sh
 
 DIR="$(backup_dir)"
+# Internal B2 selection. Each candidate still goes through full pg_restore verification after
+# copying it to a private snapshot. The ordinary verify command keeps its existing exit behavior.
+if [ "${1:-}" = --candidates ] && [ "$#" = 1 ]; then
+  [ -e "$DIR" ] || [ -L "$DIR" ] || fail "no backup in $DIR" 3
+  check_root "$DIR" || fail "FAILED: unsafe backup directory: $CHECK_REASON" 1
+  entries="$(list_entries "$DIR")" || fail "FAILED: cannot list $DIR" 1
+  want="$(select_database "$entries")" || exit $?
+  while read -r key kind path; do
+    [ "$kind" = set ] || continue
+    if check_set "$path" "$key" && { [ -z "$want" ] || [ "$CHECK_DB" = "$want" ]; }; then
+      printf '%s\n' "$path"
+    fi
+  done <<<"$entries"
+  exit 0
+fi
 [ $# -le 1 ] || fail "usage: scripts/backup-verify.sh [<set directory> | <id>]" 2
 [ -z "${BACKUP_DATABASE:-}" ] || [[ "$BACKUP_DATABASE" =~ $IDENT_RE ]] || fail "BACKUP_DATABASE is not a plain identifier" 2
 arg="$(caller_path "${1:-}")"

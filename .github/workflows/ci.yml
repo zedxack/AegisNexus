@@ -52,6 +52,8 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: "**/uv.lock"
+      - name: Install age for offsite backup tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
       - name: Create .env from the example (CI-only password)
         run: |
           cp .env.example .env
