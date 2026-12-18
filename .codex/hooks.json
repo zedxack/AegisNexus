@@ -1,0 +1,17 @@
+{
+  "description": "WSL/Linux: read-only Ruff checks after Codex patches Python files.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0\npython=\"$root/backend/.venv/bin/python\"\n[ -x \"$python\" ] || python=\"$root/agent/.venv/bin/python\"\n[ -x \"$python\" ] || exit 0\n\"$python\" -IB -c '\nimport json\nimport subprocess\nimport sys\nfrom pathlib import Path\n\nroot = Path(sys.argv[1]).resolve()\nevent = json.load(sys.stdin)\ncwd = Path(event.get(\"cwd\") or root)\ntargets = {\"backend\": set(), \"agent\": set()}\nfor line in event.get(\"tool_input\", {}).get(\"command\", \"\").splitlines():\n    header, _, name = line.partition(\": \")\n    if header not in {\"*** Add File\", \"*** Update File\", \"*** Move to\"} or not name:\n        continue\n    path = (cwd / name).resolve()\n    if not path.is_relative_to(root) or path.suffix != \".py\" or not path.is_file():\n        continue\n    area = path.relative_to(root).parts[0]\n    if area in targets:\n        targets[area].add(str(path))\n\nfor area, paths in targets.items():\n    if not paths:\n        continue\n    directory = root / area\n    ruff = directory / \".venv/bin/ruff\"\n    commands = ([\"check\", \"--no-fix\", \"--no-cache\"], [\"format\", \"--check\", \"--no-cache\"])\n    if not ruff.is_file() or any(\n        subprocess.run([ruff, *args, \"--\", *sorted(paths)], cwd=directory,\n                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode\n        for args in commands\n    ):\n        print(json.dumps({\"systemMessage\": f\"Ruff check for {area} needs attention. Run make lint locally.\"}))\n        break\n' \"$root\" 2>/dev/null",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
