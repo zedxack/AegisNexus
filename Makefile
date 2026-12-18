@@ -12,7 +12,7 @@ NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cac
 
 .PHONY: up down logs test test-roles cli lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval assistant-eval-learning-v2
 .PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e e2e-assistant
-.PHONY: assistant-up assistant-down assistant-logs test-assistant backup restore-test certs
+.PHONY: assistant-up assistant-down assistant-logs test-assistant backup backup-verify backup-status restore-test certs
 
 up: deploy/.env deploy/certs/server.pem
 	$(COMPOSE) up -d --build
@@ -203,13 +203,24 @@ test-assistant:
 	ASSISTANT_EMBED_URL=http://$$($(ASSISTANT_IP) aegisnexus-assistant-embed-1):8080 \
 	$(UV) pytest -v -m assistant_model -rs
 
-# Stage 12a: database backup (docs/backup.md). Files in BACKUP_DIR (default backups/), mode 600.
+# Stage 12a/12c: database backup (docs/backup.md). One verified set per run in BACKUP_DIR (default
+# backups/): BACKUP_DIR/aegis-<id>/ with dump, globals, tables.tsv, privileges.txt, MANIFEST (SHA-256).
 backup:
 	scripts/backup.sh
 
-# Restores the newest dump into a throwaway database, compares it with the live one, prints the RTO.
+# Checks a set's manifest, sizes and SHA-256, and the dump's table of contents (no database touched).
+# Default: the newest set; `make backup-verify BACKUP_SET=<id or directory>` for another one.
+backup-verify:
+	scripts/backup-verify.sh $(if $(BACKUP_SET),"$(BACKUP_SET)")
+
+# VALID / STALE / CORRUPTED / INCOMPLETE / LEGACY_UNVERIFIED / NO_BACKUP of BACKUP_DIR (files only).
+backup-status:
+	scripts/backup-status.sh
+
+# Restores a verified set into a disposable, network-less PostgreSQL container (never the live one),
+# checks data, owners, ACLs and roles against the manifest, removes the container. BACKUP_SET= as above.
 restore-test:
-	scripts/restore-test.sh
+	scripts/restore-test.sh $(if $(BACKUP_SET),"$(BACKUP_SET)")
 
 # Stage 12a: local CA + server certificate for the HTTPS proxy (docs/security.md). `make certs RENEW=1`
 # issues a new server certificate; extra names: CERT_HOSTS="aegis.lan,192.168.1.20".

@@ -127,3 +127,58 @@ WSL2 run'lari `report --detector static` bilan ham hisoblandi (faqat statik aler
 ham ishlab turgan. Aksariyat farqlar CI oralig'ida; eng katta farq `web_mem_high` MTTR (+61 s, Ubuntu CI [208.5; 226.4] vs WSL2 [268.4; 291.4]) —
 sababi o'rganilmagan (gipoteza: kichikroq RAM/WSL xotira boshqaruvi). Eksperiment `INHIBIT=` bilan yugurdi (WSL2 da `systemd-inhibit` rad etildi;
 Windows uyqusi qo'lda o'chirilgan). Git: `282ff6b7ad` (hujjat o'zgarishlari, kod Stage 12a bilan bir xil).
+
+## 7. Stage 12c B1: zaxira yaxlitligi va izolyatsiyalangan tiklash (2026-12-18)
+**Muammo (Phase A auditi):** bu muhitda bitta ham zaxira yo'q edi; 12a zaxirasida manifest/checksum yo'q edi; restore-test jonli
+klasterda vaqtinchalik baza yaratib, rollarni (globals) tiklamasdi va mavjud bazaga `pg_restore -d` qilardi.
+
+**Avval himoya:** kod o'zgarishidan oldin mavjud skript bilan alohida xavfsizlik zaxirasi olindi (`backups/safety-20261218T134940Z/`,
+faqat o'qish uchun: papka 500, fayllar 400; SHA-256, hajm, commit `dabb957`, alembic `0015`, PostgreSQL 18.7 qayd etildi). B1 davomida
+unga tegilmadi (oxirida SHA-256 qayta tekshirildi: OK).
+
+**Nima qilindi:** bitta zaxira = bitta papka (`aegis-<id>/`: dump, globals, `tables.tsv`, `privileges.txt`, `MANIFEST`), vaqtinchalik
+papkada quriladi, o'zini tekshiradi va bitta atomar `rename` bilan e'lon qilinadi; `flock`; retention eng yangi `BACKUP_KEEP_MIN` VALID
+to'plamni hech qachon o'chirmaydi; `make backup-verify`, `make backup-status` (6 holat, alohida chiqish kodlari); restore-test —
+tarmoqsiz bir martalik konteyner, `pg_restore --create`, manifest bilan solishtirish, 19 tekshiruv. Tafsilot: `docs/backup.md`.
+
+**Topilgan nuqson (o'lchangan):** mavjud bazaga `pg_restore -d` (12a restore-test va hujjatdagi qo'lda tiklash) baza darajasidagi
+ACL'ni tiklamaydi: shu zaxiradan shunday tiklanganda `datacl = NULL` va `aegis_backend` TEMPORARY huquqiga ega bo'ldi (0015 himoyasi
+yo'qoldi). `--create` bilan tiklashda ACL manbadagidek (barmoq izi 542 fakt bayt-bayt bir xil). 12a restore-test bu farqni ko'rmasdi:
+u faqat jadval/qator sonlarini solishtirardi.
+
+| O'lchov (WSL2, baza 82 MB, 31 jadval, 370 554 qator; yakuniy kod, commit `852617d`) | Qiymat |
+|---|---|
+| Zaxira (to'liq to'plam), n = 1 | 7.1 s (dump qismi 2.9 s) |
+| Zaxira hajmi | 3.88 MB (dump 3.82 MB) |
+| `backup-verify`, n = 1 | 1.8 s |
+| Bazani tiklash, n = 3 | 4.4 / 4.4 / 4.3 s |
+| Butun izolyatsiyalangan restore-test, n = 3 | 15.8 / 15.7 / 16.3 s; 19/19 PASS har safar |
+
+Bu bazani tiklash vaqti, xizmat RTO si emas; RPO kafolati yo'q (jadval o'rnatilmagan, offsite yo'q — B2).
+
+**Mustaqil review topgan nuqson:** birinchi versiyada sequence tekshiruvi faqat birinchi sequence'ni solishtirardi (`docker exec -i`
+o'qish siklining stdin'ini yutib yuborardi), lekin "N sequence = tables.tsv" deb PASS chiqarardi. Tuzatildi; yangi test (oxirgi
+sequence qiymati noto'g'ri) eski skriptda yiqilishi va yangisida o'tishi tekshirildi. Shuningdek: izolyatsiya endi `docker inspect`
+bilan tasdiqlanadi, mazmuni butun lekin ruxsati keng to'plam (UNSAFE) retention'da o'chirilmaydi.
+
+**Testlar:** `backend/tests/test_backup_scripts.py` — 31 test (haqiqiy PostgreSQL va haqiqiy restore konteynerlari): muvaffaqiyatli
+zaxira/verify/status; buzilgan dump va globals nusxasi, kesilgan dump, yo'q komponent (CORRUPTED), ortiqcha fayl va keng ruxsat
+(UNSAFE); 8 xil noto'g'ri manifest (har biri o'z xabari bilan); manifestsiz to'plam; parallel zaxira (ikkinchisi 75, birinchisi
+RUNNING); SIGKILL va SIGTERM bilan uzilgan zaxira; retention (eng yangi VALID saqlanadi, xato bergan zaxira hech narsani o'chirmaydi,
+UNSAFE/legacy/manifestsiz/boshqa papkalarga tegilmaydi); STALE; legacy fayl hech qachon VALID emas; muvaffaqiyatli izolyatsiyalangan
+tiklash (izolyatsiya xossalari, har sequence) va jonli resurslar (bazalar, rollar, konteynerlar, volume, tarmoq) o'zgarmagani;
+noto'g'ri ma'lumot, noto'g'ri sequence, noto'g'ri imtiyoz (LOGIN), SUPERUSER bo'lib qolgan servis roli, bootstrap rol ziddiyati,
+globals'dagi SQL xato aniqlanishi va xatoda ham tozalash; buzilgan to'plamda hech narsa yaratilmasligi.
+To'liq backend to'plami: 925 o'tdi, 8 o'tkazildi (model/embedding serveri kerak, avvaldan); `make test-roles`: 176 o'tdi, 2 o'tkazildi.
+
+### 7.1 B1.1: saqlash siyosati va tiklash tekshiruvlari
+
+Retention to'plamning bazasini manifest hamda SHA-256 bilan tekshirilgan `privileges.txt` orqali tasdiqlaydi.
+O'qish xatosi o'chirish rejasini bekor qiladi. Tiklash testi jadval ustunlari va sequence ro'yxatini tiklangan
+katalog bilan solishtiradi. Audit amallari va majburiy tekshiruvlar natijalari alohida tekshiriladi.
+Tozalashda shu ishga tushirish yaratgan konteyner ID si va tasdiqlangan volume yorlig'i ishlatiladi.
+
+WSL2 da `bash -n` Git kuzatuvidagi 14 ta shell faylidan o'tdi. `shellcheck` mavjud emas edi.
+`test_backup_safety.py` (sintetik fayllar va Docker stub'i) va `test_backup_scripts.py` (haqiqiy PostgreSQL va
+tiklash konteynerlari) birgalikda **98 testdan o'tdi** (195.38 s). Integratsiya testlari vaqtinchalik Compose
+loyihasida alohida port va volume bilan bajarildi. Test tugagach, shu loyiha resurslari o'chirildi.
