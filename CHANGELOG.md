@@ -9,6 +9,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 **Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`.
 
 ### Added
+- Stage 12c B1 (backup integrity, `docs/backup.md`): one backup = one directory `aegis-<id>/` with dump, globals, `tables.tsv`
+  (rows + SHA-256 of every table's data, read back from the dump), `privileges.txt` (owner/ACL/role fingerprint) and a `MANIFEST`
+  (`aegis-backup/1`: id, UTC time, git commit + dirty flag, PostgreSQL version + image id, alembic revision, sizes, SHA-256);
+  built in `.tmp-aegis-<id>/`, verified, published by one atomic rename; `flock` against concurrent runs; `make backup-verify`
+  and `make backup-status` (VALID / STALE / CORRUPTED / INCOMPLETE / LEGACY_UNVERIFIED / NO_BACKUP, distinct exit codes);
+  `BACKUP_KEEP_MIN`, `BACKUP_MAX_AGE_HOURS`; `backend/tests/test_backup_scripts.py` (real PostgreSQL, real restore containers).
 - Stage 12b assistant (prompt p9): deterministic knowledge/action intent (`deploy/rules/assistant_intent.yml`), knowledge questions
   answered only from approved notes, `insufficient_data` vs `cannot_do`, generalised profanity list; dev and closed v2 learning sets.
   The closed v2 run **did not pass** (ON: draft/retired 3/4, citations 8/10; thesis 11 §13.4).
@@ -27,6 +33,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `experiments/plans/hardening-smoke.yml`: one fault identical to `web_cpu_100` of the baseline (regression smoke).
 
 ### Changed
+- `make restore-test` (12c B1) restores into a disposable, network-less PostgreSQL container (same image id, own volume, limits,
+  removed on success and failure) instead of a temporary database in the live cluster; it verifies checksums first, restores
+  roles with `ON_ERROR_STOP` and the database with `pg_restore --create --exit-on-error`, and compares data, ownership, ACLs
+  and roles with the manifest instead of the live database. Retention keeps the newest `BACKUP_KEEP_MIN` valid sets whatever
+  their age and never deletes legacy files, sets without a manifest or other directories.
 - Containers of our own image (backend, analyzer, responder, migrate) and the assistant model servers run as a non-root user,
   with a read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, and memory/CPU/pids limits; the database starts as
   uid 999 under the same restrictions. Exceptions (testbed nodes) and their reasons: `docs/security.md`.
@@ -34,6 +45,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `.env` is mode 600. Default `DASHBOARD_URL` is `https://localhost:8443`.
 
 ### Fixed
+- Restore (12c B1): the 12a restore-test and the documented manual restore used `pg_restore -d <existing db>`, which drops the
+  database-level ACL (`REVOKE TEMPORARY … FROM PUBLIC` of migration 0015, the roles' `CONNECT`); both now use `--create`.
+  The documented commands expanded `$POSTGRES_USER` in the host shell (empty); they now run inside the container.
 - Security (review of 12b): the SECURITY DEFINER partition functions could run a caller's temporary type as the owner (migration 0015); `make test-roles` could silently run as the owner; an empty knowledge block no longer blocks proposals.
 - Dashboard KPIs are pinned to the Stage 7 static baseline runs instead of "the newest baseline" (the WSL2 re-run, adaptive on, had replaced `recall_subtle_static`).
 
