@@ -19,6 +19,17 @@ MAX_SAMPLES_PER_REQUEST = 1000
 MIB = 1024**2
 
 
+def _encodable(sample: Sample) -> bool:
+    # A Linux mount path can be decoded by Python with surrogate escapes. SQLite and the
+    # HTTP peer both require valid UTF-8, so reject it before it can invalidate a collection.
+    try:
+        sample.metric.encode()
+        sample.label.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 class SampleBuffer:
     """One writer per queue. IDs survive restart and are never reused for a later sample."""
 
@@ -202,6 +213,7 @@ class SampleBuffer:
             and 0 < len(sample.metric) <= 100
             and len(sample.label) <= 255
             and math.isfinite(sample.value)
+            and _encodable(sample)
         ]
         invalid = len(samples) - len(valid)
         extra_trim = 0

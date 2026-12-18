@@ -131,12 +131,13 @@ def test_invalid_samples_are_counted_without_blocking_valid_rows(
                 Sample(ts, "cpu.percent", "", float("nan")),
                 Sample(ts, "net.rx_bps", "", float("inf")),
                 Sample(ts, "disk.used_percent", "x" * 256, 4.0),
+                Sample(ts, "disk.used_percent", "\udcff", 4.0),
                 good,
             ]
         )
         assert buf.peek_chunk()[1] == [good]
-        assert buf.invalid == 3
-        assert "invalid_total=3" in caplog.text
+        assert buf.invalid == 4
+        assert "invalid_total=4" in caplog.text
     finally:
         buf.close()
 
