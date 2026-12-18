@@ -5,7 +5,7 @@ Tizim beshta asosiy komponentdan iborat. Hozirgi holat (Stage 3): backend + baza
 ## 1. Agent
 Har bir serverda ishlaydigan Python (psutil) agenti. Har 15 soniyada CPU, RAM, disk, tarmoq va
 xizmatlar holatini yig'ib, HTTPS + token orqali backendga yuboradi (push). Konteynerda CPU/RAM
-cgroup v2 dan olinadi. Backend yetib bo'lmasa xotirada (≤ 1 soat) buferlaydi. Qarang:
+cgroup v2 dan olinadi. Backend yetib bo'lmasa diskdagi SQLite WAL navbatida buferlaydi (standart yosh chegarasi 1 soat). Qarang:
 `agent/README.md`, ADR 0003.
 
 ## 2. Backend + PostgreSQL
