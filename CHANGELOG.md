@@ -46,6 +46,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `.env` is mode 600. Default `DASHBOARD_URL` is `https://localhost:8443`.
 
 ### Fixed
+- Stage 12c B1.1: backup retention verifies database identity and preserves sets on ambiguous metadata or read failures.
+  Isolated restores check catalog completeness, exercise all audit write guards, and clean up resources owned by the run.
 - Restore (12c B1): the 12a restore-test and the documented manual restore used `pg_restore -d <existing db>`, which drops the
   database-level ACL (`REVOKE TEMPORARY … FROM PUBLIC` of migration 0015, the roles' `CONNECT`); both now use `--create`.
   The documented commands expanded `$POSTGRES_USER` in the host shell (empty); they now run inside the container.

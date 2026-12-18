@@ -1,20 +1,26 @@
-# Zaxira nusxa va tiklash (Stage 12a; yaxlitlik va izolyatsiyalangan tiklash — Stage 12c B1)
+# Zaxira nusxa va tiklash (Stage 12a; yaxlitlik va izolyatsiyalangan tiklash — Stage 12c B1 va B1.1)
 
 Zaxiraga olinadigan yagona holat — PostgreSQL bazasi (metrikalar, ogohlantirishlar, insidentlar, amallar, audit, foydalanuvchilar,
 yordamchi suhbatlari va bilimlari) va klaster rollari. Konfiguratsiya (`deploy/`, `.env`), sertifikatlar (`deploy/certs/`) va modellar
 bazada emas va **zaxiraga kirmaydi**: `.env` ni alohida, xavfsiz joyda saqlang.
 
 ## Buyruqlar
-| Buyruq | Nima qiladi | Chiqish kodi |
-|---|---|---|
-| `make backup` | Bitta to'liq, tekshirilgan **zaxira to'plami** yaratadi: `BACKUP_DIR/aegis-<id>/` (standart `backups/`). Keyin retention. | 0 OK, 1 xato, 2 sozlama xato, 75 boshqa zaxira ishlayapti |
-| `make backup-verify [BACKUP_SET=<id yoki papka>]` | To'plamni bazaga tegmasdan tekshiradi: manifest, fayllar ro'yxati, hajm, SHA-256, ruxsatlar, ichki moslik; dump mundarijasini tarmoqsiz bir martalik konteynerda `pg_restore --list` bilan o'qiydi. Standart: eng yangi to'plam. | 0 tasdiqlandi, 1 buzilgan/kesilgan/yo'q/nomuvofiq, 3 zaxira yo'q, 4 eski (legacy) format |
-| `make backup-status` | `BACKUP_DIR` holati, faqat fayllarni o'qiydi (bazaga ham, konteynerga ham tegmaydi). | 0 VALID, 3 NO_BACKUP, 4 STALE, 5 CORRUPTED, 6 INCOMPLETE, 7 LEGACY_UNVERIFIED, 8 UNSAFE |
-| `make restore-test [BACKUP_SET=...]` | Tasdiqlangan to'plamni **jonli stekdan butunlay ajratilgan** bir martalik PostgreSQL konteyneriga tiklaydi, ma'lumot, egalik, ACL va rollarni manifest bilan solishtiradi, konteyner va volume'ni o'chiradi. Standart: eng yangi VALID to'plam. | 0 hammasi o'tdi, 1 tekshiruv/qadam xato, 3 zaxira yo'q, 4 tasdiqlanmagan yoki legacy |
 
-Sozlamalar (`.env` yoki muhit): `BACKUP_DIR`, `BACKUP_KEEP_DAYS` (14), `BACKUP_KEEP_MIN` (3), `BACKUP_MAX_AGE_HOURS` (26),
-`RESTORE_TEST_MEMORY` (768m), `RESTORE_TEST_CPUS` (2), `RESTORE_TEST_TIMEOUT` (180 s). `BACKUP_DATABASE` faqat testlar uchun
-(standart: db konteynerining `POSTGRES_DB`).
+| Buyruq | Nima qiladi | Skriptning chiqish kodi |
+|---|---|---|
+| `make backup` | `BACKUP_DIR/aegis-<id>/` da tekshirilgan to'plam yaratadi (standart `backups/`), keyin retention ishlaydi. | 0 OK, 1 zaxira xatosi, 2 sozlama yoki katalog xato, 4 to'plam e'lon qilindi, retention to'xtadi yoki qisman bajarildi, 75 qulf band |
+| `make backup-verify [BACKUP_SET=<id yoki papka>]` | Fayllar, manifest va ichki moslikni tekshiradi. Dump mundarijasini tarmoqsiz konteynerda `pg_restore --list` bilan o'qiydi. | 0 tasdiqlandi, 1 tekshiruv xatosi, 2 parametr xato yoki baza tanlanmagan, 3 zaxira yo'q, 4 legacy |
+| `make backup-status` | `BACKUP_DIR` holatini fayllardan aniqlaydi. | 0 VALID, 2 parametr xato yoki baza tanlanmagan, 3 NO_BACKUP, 4 STALE, 5 CORRUPTED, 6 INCOMPLETE, 7 LEGACY_UNVERIFIED, 8 UNSAFE, 9 INVALID, 10 UNREADABLE |
+| `make restore-test [BACKUP_SET=...]` | To'plamni alohida PostgreSQL konteyneriga tiklaydi va tiklangan holatni to'plam bilan solishtiradi. | 0 hammasi o'tdi, 1 tekshiruv yoki bajarish xatosi, 2 parametr xato yoki baza tanlanmagan, 3 zaxira yo'q, 4 tasdiqlanmagan yoki legacy |
+
+Jadvaldagi kodlar `scripts/*.sh` ni bevosita ishga tushirganda qaytadi. `make` muvaffaqiyatsiz retsept uchun 2 qaytaradi.
+
+Sozlamalar (`.env` yoki muhit): `BACKUP_DIR`, `BACKUP_KEEP_DAYS` (14), `BACKUP_KEEP_MIN` (3), `BACKUP_MAX_AGE_HOURS` (26).
+Tiklash chegaralari muhitdan olinadi: `RESTORE_TEST_MEMORY` (768m), `RESTORE_TEST_CPUS` (2), `RESTORE_TEST_TIMEOUT` (180 s).
+`BACKUP_DATABASE` ni muhit orqali bering. Zaxira olishda standart qiymat db konteynerining `POSTGRES_DB` qiymati.
+Boshqa bazaga alohida `BACKUP_DIR` kerak. Bir katalogda bir nechta bazaning to'plamlari bo'lsa, avtomatik tanlov uchun
+`BACKUP_DATABASE` ni ko'rsating. `backup-verify` tanlangan bazaning eng yangi to'plamini tekshiradi,
+`restore-test` esa eng yangi VALID to'plamidan boshlaydi va tiklashdan oldin uni to'liq tekshiradi.
 
 Fayllarda parol xeshlari (`users`, rollar) bor: `backups/` `.gitignore` da, uni hech qachon commit qilmang va shifrlanmagan holda
 boshqa mashinaga nusxalamang.
@@ -54,13 +60,17 @@ konteynerining aniq image id'si), `alembic_revision`, `timezone`, `service_roles
    hech qaysi holatda yarim zaxira `aegis-<id>/` ko'rinishida paydo bo'lmaydi.
 
 ### Retention
-Faqat yangi to'plam muvaffaqiyatli e'lon qilingandan keyin ishlaydi (xato bergan zaxira hech narsani o'chirmaydi). Eng yangi
-`BACKUP_KEEP_MIN` ta **VALID** to'plam yoshidan qat'i nazar saqlanadi; qolgan to'plamlar (VALID yoki CORRUPTED) `id` dagi vaqtdan
-hisoblab `BACKUP_KEEP_DAYS` kundan eski bo'lsa o'chiriladi — CORRUPTED faqat **mazmuni** buzilgan bo'lsa (fayl yo'q, hajm, SHA-256,
-manifest). Mazmuni butun, lekin ruxsati keng yoki ortiqcha fayli bor to'plam (UNSAFE: masalan, nusxalashda rejim o'zgargan) o'chirilmaydi,
-faqat xabar beriladi. Manifestsiz papkalar, eski formatdagi fayllar va boshqa har qanday narsa
-(masalan, `safety-*` papkalar) **hech qachon** avtomatik o'chirilmaydi. Yosh fayl `mtime` idan emas, `id` dan olinadi (nusxalash
-vaqtni o'zgartirmaydi).
+
+Yangi to'plam e'lon qilingach, skript avval o'chirish rejasini tuzadi. Faqat manifest va SHA-256 bilan tekshirilgan
+`privileges.txt` bir xil bazani ko'rsatgan to'plamlar rejaga kiradi. Shu bazaning eng yangi
+`BACKUP_KEEP_MIN` ta VALID to'plami saqlanadi. Qolgan VALID to'plamlar va zarari hajm, fayl ro'yxati
+yoki SHA-256 orqali tasdiqlangan CORRUPTED to'plamlar `BACKUP_KEEP_DAYS` muddatidan o'tganda o'chiriladi. Yosh UTC
+identifikatordan olinadi.
+
+Bazasi tasdiqlanmagan, INVALID, UNSAFE, manifestsiz va legacy to'plamlar saqlanadi. O'qish yoki katalogni ro'yxatlash xatosida
+retention o'chirishdan oldin 4 bilan to'xtaydi. O'chirish qisman bajarilsa ham skript 4 qaytaradi. Ikkala holatda yangi
+e'lon qilingan to'plam saqlanadi. Uzilgan zaxiraning vaqtinchalik papkasi alohida tozalanadi. Buning uchun aniq
+`.tmp-aegis-<id>` nomi, mos PID fayli va egasi tekshiriladi.
 
 ## Tekshirish va holat
 `backup-verify` va `backup-status` dagi holatlar:
@@ -69,8 +79,10 @@ vaqtni o'zgartirmaydi).
 |---|---|
 | VALID | manifest to'g'ri, 4 fayl bor, hajm va SHA-256 mos, ruxsatlar `600`, ortiqcha fayl yo'q, `tables.tsv` manifest bilan mos |
 | STALE | eng yangi VALID to'plam `BACKUP_MAX_AGE_HOURS` dan eski (zaxira ishlamay qolgan) |
-| CORRUPTED | manifest bor, lekin biror fayl yo'q / kesilgan / o'zgargan, manifest buzilgan yoki ichki nomuvofiqlik bor |
-| UNSAFE | mazmun butun (SHA-256 mos), lekin ruxsat `600`/`400` emas yoki papkada ortiqcha fayl bor: VALID emas, lekin retention uni o'chirmaydi |
+| CORRUPTED | ro'yxatdagi fayl yo'qligi yoki hajmi / SHA-256 qiymati farq qilishi tasdiqlangan |
+| UNSAFE | fayl turi, egasi, ruxsati yoki katalog tarkibi talabga mos kelmaydi |
+| INVALID | manifest yoki to'plam metama'lumoti noto'g'ri yoxud o'zaro mos kelmaydi |
+| UNREADABLE | fayl yoki katalogni to'liq tekshirish imkoni bo'lmadi |
 | INCOMPLETE | manifestsiz papka yoki uzilgan zaxira qoldig'i (eng yangi yozuv bo'lgani uchun eskiroq VALID to'plam bo'lsa ham umumiy holat INCOMPLETE bo'ladi, keyingi `make backup` uni tozalaguncha; ro'yxatda VALID to'plam ham ko'rinadi) |
 | RUNNING | hozir yozilayotgan zaxira (umumiy holatga ta'sir qilmaydi) |
 | LEGACY_UNVERIFIED | 12a formatidagi `aegis-<sana>.dump` (+ globals): manifest yo'q, yaxlitligi **noma'lum**; hech qachon VALID deb ko'rsatilmaydi |
@@ -105,10 +117,11 @@ bu bosqichda yo'q.
    - mutlaq invariantlar (`scripts/sql/restore-checks.sql`): servis rollari superuser/createrole/createdb/replication/bypassrls emas, hech
      qanday rol a'zosi emas, hech narsaga ega emas, bazada CREATE/TEMPORARY va `public` da CREATE yo'q; PUBLIC'da TEMPORARY yo'q (ACL
      NULL emas); ikkala partitsiya funksiyasi SECURITY DEFINER va `search_path=pg_catalog, public, pg_temp`; PUBLIC EXECUTE yo'q;
-     `audit_logs` trigger'lari yoqilgan va TRUNCATE/UPDATE ni haqiqatan rad etadi; assistent roli read-only va hech narsaga yoza
+     `audit_logs` trigger'lari yoqilgan va TRUNCATE, UPDATE va DELETE amallarini haqiqatan rad etadi; assistent roli read-only va hech narsaga yoza
      olmaydi; parol/agent-token xeshlarini analyzer, responder, assistent o'qiy olmaydi (link-kod xeshini — analyzer va assistent);
+   - majburiy tekshiruvlarning har biri aynan bir marta natija qaytarishi shart;
    - har servis roli uchun alohida sessiyada `SET ROLE` + `CREATE TEMP TABLE` → "permission denied" (0015, funksional).
-6. **Tozalash:** konteyner va volume muvaffaqiyatda ham, xatoda ham (trap) o'chiriladi va qolmaganligi tekshiriladi. SIGKILL'da trap
+6. **Tozalash:** trap shu tiklash yaratgan konteyner ID sini va egalik yorlig'i tasdiqlangan volume'ni o'chiradi. SIGKILL'da trap
    ishlamaydi: keyingi restore-test qolgan resurslar haqida ogohlantiradi (o'zi o'chirmaydi — boshqa test ishlayotgan bo'lishi mumkin);
    ko'rish: `docker ps -a --filter label=aegis.restore-test=1`, `docker volume ls --filter label=aegis.restore-test=1`, o'chirish:
    `docker rm -f -v <nom>`, `docker volume rm <nom>`. Tiklangan jadvallar matni solishtirish paytida `BACKUP_DIR/.restore-work.*` da
@@ -145,17 +158,24 @@ Eski semantika isboti (shu to'plam, alohida bir martalik konteyner): mavjud baza
 **Diqqat:** bu tartib jonli bazani o'chiradi. Jonli bazada sinab ko'rilmagan; uning `--create`/ACL qismi `make restore-test` da
 izolyatsiyada isbotlangan. Avval `make restore-test BACKUP_SET=<id>` ni o'sha to'plamda ishga tushiring.
 ```
-make backup-verify BACKUP_SET=<id>
+(
+set -e
+id='<id>'
+set_dir="$PWD/backups/aegis-$id"
+target_database="$(docker compose --env-file .env -f deploy/docker-compose.yml exec -T db sh -c 'printf %s "$POSTGRES_DB"')"
+test -n "$target_database"
+BACKUP_DATABASE="$target_database" make backup-verify BACKUP_SET="$set_dir"
 docker compose --env-file .env -f deploy/docker-compose.yml stop backend analyzer responder proxy
 # rollar: mavjud rol uchun "already exists" zararsiz, ALTER ROLE qatorlari atributlarni tiklaydi
 docker compose --env-file .env -f deploy/docker-compose.yml exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres' \
-  < backups/aegis-<id>/aegis-globals-<id>.sql
+  < "$set_dir/aegis-globals-$id.sql"
 docker compose --env-file .env -f deploy/docker-compose.yml exec -T db sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
 docker compose --env-file .env -f deploy/docker-compose.yml exec -T db sh -c \
-  'pg_restore -U "$POSTGRES_USER" -d postgres --create --exit-on-error' < backups/aegis-<id>/aegis-<id>.dump
+  'pg_restore -U "$POSTGRES_USER" -d postgres --create --exit-on-error' < "$set_dir/aegis-$id.dump"
 make up            # migrate: alembic (o'zgarish yo'q) + `roles sync`: rol parollari yana .env dagidek
+)
 ```
-Keyin `/api/v1/health`, panel va `make backup-status`. (Eski hujjatdagi `$POSTGRES_USER` host shell'da kengayardi va bo'sh edi;
+Zaxira boshqa katalogda bo'lsa, `set_dir` ni moslang. Keyin `/api/v1/health`, panel va `make backup-status`. (Eski hujjatdagi `$POSTGRES_USER` host shell'da kengayardi va bo'sh edi;
 endi buyruqlar konteyner ichida `sh -c '…'` bilan.)
 
 ## Orqaga moslik
