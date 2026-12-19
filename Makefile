@@ -29,6 +29,7 @@ test:
 	$(UV) pytest -v -rs --cov=app --cov-report=term --cov-report=xml
 	$(MAKE) test-roles
 	$(UV_AGENT) pytest -v --cov=aegis_agent --cov-report=term --cov-report=xml
+	PYTHONPATH="$(CURDIR)/backend:$(CURDIR)/agent" $(UV) pytest -c pyproject.toml -q ../experiments/load/test_measurement.py
 	$(MAKE) frontend-test
 
 # Operator CLI (Stage 12b): one-shot container with the owner's credentials, e.g. make cli ARGS="servers list"

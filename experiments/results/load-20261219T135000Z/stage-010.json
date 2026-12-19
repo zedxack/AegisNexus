@@ -1,0 +1,861 @@
+{
+  "virtual": 10,
+  "total": 13,
+  "begin": "2026-12-19T14:00:02.887102+00:00",
+  "end": "2026-12-19T14:10:02.889085+00:00",
+  "elapsed_s": 600.002,
+  "boundary": null,
+  "ingest": {
+    "n": 520,
+    "errors": 0,
+    "ms": {
+      "p50": 27.139,
+      "p95": 65.178,
+      "p99": 150.747
+    }
+  },
+  "real_ingest": {
+    "n": 120,
+    "errors": 0,
+    "ms": {
+      "p50": 29.797,
+      "p95": 92.025,
+      "p99": 206.85
+    }
+  },
+  "virtual_ingest": {
+    "n": 400,
+    "errors": 0,
+    "ms": {
+      "p50": 25.805,
+      "p95": 62.102,
+      "p99": 99.76
+    }
+  },
+  "dashboard": {
+    "n": 40,
+    "errors": 0,
+    "ms": {
+      "p50": 115.293,
+      "p95": 197.292,
+      "p99": 462.634
+    }
+  },
+  "cycle_ms": {
+    "p50": 257.747,
+    "p95": 636.59,
+    "p99": 716.96
+  },
+  "cycles": 40,
+  "pg_growth_bytes": 1441792,
+  "min_available_mib": 5587.9,
+  "real_points": 1920,
+  "virtual_points": 5200,
+  "real_missing": 0,
+  "virtual_missing": 0,
+  "fault_at": "2026-12-19T14:02:33+00:00",
+  "detected_at": "2026-12-19T14:04:08.574351+00:00",
+  "mttd_s": 95.574,
+  "resources": [
+    {
+      "elapsed_s": 0.2,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.34,
+          "ram_mib": 85.07,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 60.79,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 3.54,
+          "ram_mib": 83.41,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 15.11,
+      "services": {
+        "backend": {
+          "cpu_pct": 0.88,
+          "ram_mib": 85.6,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 14.87,
+          "ram_mib": 61.11,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 5.42,
+          "ram_mib": 83.4,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 30.1,
+      "services": {
+        "backend": {
+          "cpu_pct": 2.02,
+          "ram_mib": 85.68,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 17.72,
+          "ram_mib": 61.83,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 1.03,
+          "ram_mib": 83.22,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 45.08,
+      "services": {
+        "backend": {
+          "cpu_pct": 0.89,
+          "ram_mib": 85.52,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 61.17,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.22,
+          "ram_mib": 83.74,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 60.07,
+      "services": {
+        "backend": {
+          "cpu_pct": 5.78,
+          "ram_mib": 89.96,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 15.43,
+          "ram_mib": 61.59,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.06,
+          "ram_mib": 83.58,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 75.62,
+      "services": {
+        "backend": {
+          "cpu_pct": 3.24,
+          "ram_mib": 85.43,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 12.72,
+          "ram_mib": 61.84,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 6.47,
+          "ram_mib": 83.53,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 90.09,
+      "services": {
+        "backend": {
+          "cpu_pct": 2.96,
+          "ram_mib": 85.49,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 61.84,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.47,
+          "ram_mib": 83.52,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 105.1,
+      "services": {
+        "backend": {
+          "cpu_pct": 2.32,
+          "ram_mib": 85.57,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 11.93,
+          "ram_mib": 66.3,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.13,
+          "ram_mib": 83.59,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 120.12,
+      "services": {
+        "backend": {
+          "cpu_pct": 3.65,
+          "ram_mib": 85.68,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.33,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.03,
+          "ram_mib": 83.59,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 135.1,
+      "services": {
+        "backend": {
+          "cpu_pct": 12.98,
+          "ram_mib": 88.74,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.48,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 14.1,
+          "ram_mib": 83.82,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 150.19,
+      "services": {
+        "backend": {
+          "cpu_pct": 4.46,
+          "ram_mib": 86.26,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.52,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 18.44,
+          "ram_mib": 83.99,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 165.12,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.99,
+          "ram_mib": 86.38,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.6,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.4,
+          "ram_mib": 83.82,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 180.14,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.59,
+          "ram_mib": 86.41,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.62,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.45,
+          "ram_mib": 83.97,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 195.11,
+      "services": {
+        "backend": {
+          "cpu_pct": 0.79,
+          "ram_mib": 86.48,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.21,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.23,
+          "ram_mib": 83.95,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 210.09,
+      "services": {
+        "backend": {
+          "cpu_pct": 50.22,
+          "ram_mib": 86.43,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.56,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.36,
+          "ram_mib": 84.0,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 225.15,
+      "services": {
+        "backend": {
+          "cpu_pct": 0.14,
+          "ram_mib": 86.11,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.58,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.38,
+          "ram_mib": 84.26,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 240.2,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.34,
+          "ram_mib": 86.64,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 24.14,
+          "ram_mib": 62.54,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 2.66,
+          "ram_mib": 84.33,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 255.1,
+      "services": {
+        "backend": {
+          "cpu_pct": 0.8,
+          "ram_mib": 86.25,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.58,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.17,
+          "ram_mib": 84.12,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 270.13,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.36,
+          "ram_mib": 86.34,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 57.88,
+          "ram_mib": 77.47,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 2.82,
+          "ram_mib": 84.46,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 285.09,
+      "services": {
+        "backend": {
+          "cpu_pct": 55.1,
+          "ram_mib": 86.85,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.71,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 13.55,
+          "ram_mib": 85.14,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 300.14,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.63,
+          "ram_mib": 86.45,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.75,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 19.32,
+          "ram_mib": 84.25,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 315.11,
+      "services": {
+        "backend": {
+          "cpu_pct": 2.55,
+          "ram_mib": 86.48,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.78,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 13.36,
+          "ram_mib": 84.57,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 330.09,
+      "services": {
+        "backend": {
+          "cpu_pct": 0.25,
+          "ram_mib": 86.52,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.82,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.87,
+          "ram_mib": 84.3,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 345.1,
+      "services": {
+        "backend": {
+          "cpu_pct": 0.24,
+          "ram_mib": 86.82,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.82,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.74,
+          "ram_mib": 84.39,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 360.14,
+      "services": {
+        "backend": {
+          "cpu_pct": 2.07,
+          "ram_mib": 86.62,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.87,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.12,
+          "ram_mib": 84.42,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 375.12,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.7,
+          "ram_mib": 86.67,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.54,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.03,
+          "ram_mib": 84.45,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 390.1,
+      "services": {
+        "backend": {
+          "cpu_pct": 9.72,
+          "ram_mib": 88.94,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.79,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.04,
+          "ram_mib": 84.5,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 405.13,
+      "services": {
+        "backend": {
+          "cpu_pct": 3.11,
+          "ram_mib": 86.77,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.56,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.23,
+          "ram_mib": 84.52,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 420.18,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.73,
+          "ram_mib": 87.05,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.86,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 8.38,
+          "ram_mib": 84.54,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 435.22,
+      "services": {
+        "backend": {
+          "cpu_pct": 0.9,
+          "ram_mib": 86.87,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 41.95,
+          "ram_mib": 62.61,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 15.12,
+          "ram_mib": 84.95,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 450.1,
+      "services": {
+        "backend": {
+          "cpu_pct": 2.24,
+          "ram_mib": 87.36,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.88,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.18,
+          "ram_mib": 84.86,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 465.11,
+      "services": {
+        "backend": {
+          "cpu_pct": 0.86,
+          "ram_mib": 87.18,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 31.19,
+          "ram_mib": 72.29,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 16.6,
+          "ram_mib": 84.71,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 480.1,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.16,
+          "ram_mib": 87.23,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.89,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.35,
+          "ram_mib": 86.01,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 495.12,
+      "services": {
+        "backend": {
+          "cpu_pct": 2.03,
+          "ram_mib": 87.55,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.66,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.2,
+          "ram_mib": 84.79,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 510.12,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.67,
+          "ram_mib": 87.1,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.95,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.19,
+          "ram_mib": 84.8,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 525.14,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.61,
+          "ram_mib": 87.89,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.68,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.24,
+          "ram_mib": 84.82,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 540.13,
+      "services": {
+        "backend": {
+          "cpu_pct": 41.7,
+          "ram_mib": 87.49,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.94,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.2,
+          "ram_mib": 85.15,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 555.11,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.69,
+          "ram_mib": 87.23,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.7,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 0.03,
+          "ram_mib": 84.73,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 570.12,
+      "services": {
+        "backend": {
+          "cpu_pct": 2.3,
+          "ram_mib": 87.28,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.97,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 8.66,
+          "ram_mib": 85.0,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    },
+    {
+      "elapsed_s": 585.18,
+      "services": {
+        "backend": {
+          "cpu_pct": 1.74,
+          "ram_mib": 87.3,
+          "ram_limit_mib": 1024.0
+        },
+        "analyzer": {
+          "cpu_pct": 0.0,
+          "ram_mib": 62.71,
+          "ram_limit_mib": 768.0
+        },
+        "db": {
+          "cpu_pct": 14.0,
+          "ram_mib": 85.08,
+          "ram_limit_mib": 2048.0
+        }
+      }
+    }
+  ]
+}
