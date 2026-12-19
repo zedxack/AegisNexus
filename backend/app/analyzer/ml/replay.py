@@ -16,8 +16,9 @@ from fnmatch import fnmatchcase
 from app.analyzer.adaptive.replay import ReplayAlert
 from app.analyzer.adaptive.run import RunTracker
 from app.analyzer.ml.config import AnomalyConfig, ForecastConfig, MlConfig
-from app.analyzer.ml.detect import anomaly_scores, forecast_series
+from app.analyzer.ml.detect import anomaly_scores
 from app.analyzer.ml.features import build_frame
+from app.analyzer.ml.forecast import forecast_series
 from app.analyzer.ml.model import LoadedModel
 from app.analyzer.ml.runner import ANOMALY_METRIC
 

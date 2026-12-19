@@ -9,6 +9,8 @@
 services:
   analyzer:
     environment:
+      # Keep the original Stage 7/9 arm semantics: forecast ran only with ML.
+      FORECAST_ENABLED: ${ML_ENABLED:-false}
       TELEGRAM_BOT_TOKEN: ""
       TELEGRAM_CHAT_ID: ""
   responder:

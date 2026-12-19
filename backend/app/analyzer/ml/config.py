@@ -132,8 +132,14 @@ class MlConfig(BaseModel):
         return self
 
 
-def load_config(path: Path, reserved: frozenset[str] = frozenset()) -> MlConfig:
-    """`reserved`: keys of static (and adaptive) rules; ML keys must not collide with them."""
+def load_config(
+    path: Path,
+    reserved: frozenset[str] = frozenset(),
+    *,
+    anomaly: bool = True,
+    forecast: bool = True,
+) -> MlConfig:
+    """Validate the requested detectors and their keys against the static/adaptive rules."""
     try:
         raw = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as e:
@@ -141,7 +147,14 @@ def load_config(path: Path, reserved: frozenset[str] = frozenset()) -> MlConfig:
     if not isinstance(raw, dict) or "ml" not in raw:
         raise MlConfigError(f"{path}: top-level key `ml:` is missing")
     try:
-        cfg = MlConfig.model_validate(raw["ml"])
+        data = raw["ml"]
+        if isinstance(data, dict):
+            data = data.copy()
+            if not anomaly:
+                data.pop("anomaly", None)
+            if not forecast:
+                data.pop("forecast", None)
+        cfg = MlConfig.model_validate(data)
     except ValidationError as e:
         raise MlConfigError(f"invalid ML config {path}:\n{e}") from e
     for d in (cfg.anomaly, cfg.forecast):

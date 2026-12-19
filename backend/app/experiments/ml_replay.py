@@ -22,8 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.analyzer.adaptive.replay import ReplayAlert
 from app.analyzer.ml.config import ForecastConfig, MlConfig
-from app.analyzer.ml.detect import forecast_series
 from app.analyzer.ml.features import SIGNAL_METRICS
+from app.analyzer.ml.forecast import forecast_series
 from app.analyzer.ml.model import LoadedModel, load_model
 from app.analyzer.ml.replay import replay_ml
 from app.core.config import Settings

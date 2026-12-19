@@ -14,6 +14,10 @@ from datetime import datetime
 
 import numpy as np
 
+from app.analyzer.ml.config import ForecastConfig
+
+Series = Sequence[tuple[datetime, float]]
+
 MAX_POINTS = 120  # the pairwise step is O(n^2): longer windows are thinned evenly
 NO_ETA = float("inf")
 
@@ -57,3 +61,33 @@ def theil_sen(series: Sequence[tuple[datetime, float]]) -> Trend | None:
     slope = float(np.median(slopes))
     level = float(np.median(y - slope * t))  # fitted value at t = 0, i.e. the last sample time
     return Trend(slope, level, float((slopes > 0).mean()), n0)
+
+
+def forecast_eta(trend: Trend | None, cfg: ForecastConfig) -> float:
+    """Predicted seconds to cfg.limit_percent, or NO_ETA when the series does not qualify as a
+    real, sustained rise (too few points, too slow, too low, or not monotonic enough)."""
+    if trend is None or trend.n < cfg.min_points:
+        return NO_ETA
+    if (
+        trend.slope_pph < cfg.min_slope_pph
+        or trend.level < cfg.min_used_percent
+        or trend.positive_fraction < cfg.min_positive_fraction
+    ):
+        return NO_ETA
+    return trend.eta_seconds(cfg.limit_percent)
+
+
+def forecast_series(
+    series: Series, cfg: ForecastConfig, last: int | None = None
+) -> list[tuple[datetime, float, Trend | None]]:
+    """(ts, eta seconds or inf, trend) for the windows ending at the last `last` samples."""
+    n = len(series)
+    out: list[tuple[datetime, float, Trend | None]] = []
+    lo = 0
+    for e in range(0 if last is None else max(0, n - last), n):
+        t_end = series[e][0].timestamp()
+        while series[lo][0].timestamp() <= t_end - cfg.window_seconds:
+            lo += 1
+        trend = theil_sen(series[lo : e + 1])
+        out.append((series[e][0], forecast_eta(trend, cfg), trend))
+    return out

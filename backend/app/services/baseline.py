@@ -18,8 +18,6 @@ from app.analyzer.adaptive.config import AdaptiveConfigError, EwmaDetector, load
 from app.analyzer.adaptive.detectors import RESID_MIN_N, SeriesState, bucket_of, signature
 from app.analyzer.ml.config import ForecastConfig, MlConfigError
 from app.analyzer.ml.config import load_config as load_ml_config
-from app.analyzer.ml.detect import forecast_eta
-from app.analyzer.ml.forecast import NO_ETA, theil_sen
 from app.core.config import Settings
 
 
@@ -44,12 +42,14 @@ def ewma_detector_for(settings: Settings, metric: str) -> EwmaDetector | None:
 @lru_cache(maxsize=4)
 def _forecast_cfg(path: Path, mtime: float) -> ForecastConfig | None:
     try:
-        return load_ml_config(path).forecast
+        return load_ml_config(path, anomaly=False).forecast
     except MlConfigError:
         return None
 
 
 def forecast_config(settings: Settings) -> ForecastConfig | None:
+    if not settings.forecast_enabled:
+        return None
     path = settings.ml_file
     if not path.exists():
         return None
@@ -120,6 +120,8 @@ def forecast_json(
     """Theil-Sen trend over the trailing `window_seconds` of `samples` (ascending)."""
     if not samples:
         return None
+    from app.analyzer.ml.forecast import NO_ETA, forecast_eta, theil_sen
+
     t_end = samples[-1][0].timestamp()
     window = [(t, v) for t, v in samples if t.timestamp() > t_end - cfg.window_seconds]
     trend = theil_sen(window)

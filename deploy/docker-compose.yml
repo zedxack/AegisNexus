@@ -116,6 +116,7 @@ services:
       # RULES_FILE: the static thresholds shown on the dashboard gauges (series `thresholds`).
       RULES_FILE: /etc/aegis/rules/static.yml
       ADAPTIVE_FILE: /etc/aegis/rules/adaptive.yml
+      FORECAST_ENABLED: ${FORECAST_ENABLED:-true}
       ML_FILE: /etc/aegis/rules/ml.yml
       EXPERIMENTS_RESULTS_DIR: /var/lib/aegis/experiments
       AUTOREMEDIATION_ENABLED: ${AUTOREMEDIATION_ENABLED:-true}
@@ -213,8 +214,9 @@ services:
       # Adaptive detectors (ADR 0008). ADAPTIVE_ENABLED=false => static rules only.
       ADAPTIVE_FILE: /etc/aegis/rules/adaptive.yml
       ADAPTIVE_ENABLED: ${ADAPTIVE_ENABLED:-true}
-      # ML detectors (ADR 0009): off by default. Models: python -m app.analyzer.ml train (host).
+      # ADR 0009: Isolation Forest off, disk forecast on by default.
       ML_ENABLED: ${ML_ENABLED:-false}
+      FORECAST_ENABLED: ${FORECAST_ENABLED:-true}
       ML_FILE: /etc/aegis/rules/ml.yml
       ML_MODEL_DIR: /var/lib/aegis/ml
       ML_MODEL_VERSION: ${ML_MODEL_VERSION:-}
