@@ -245,3 +245,30 @@ berilmadi. Ajratilgan Compose backend bilan agent pytest to'plamidagi 106 test o
 (146.85 s). SQLite testlari jarayonni to'satdan o'chirish, qator va disk chegaralari,
 checkpoint bloklanishi va yuborish vaqtida navbat boshi siljishini ham tekshirdi.
 Sozlamalar `agent/README.md` da.
+
+### 7.4 Stage 12c B4: disk to'lishi prognozi
+
+Theil-Sen prognozi alohida `FORECAST_ENABLED=true` sozlamasi bilan ishga tushadi.
+`ML_ENABLED=false` bo'lganda ham NumPy bilan disk o'sishini hisoblaydi. Bu rejimda
+scikit-learn yuklanmaydi. `deploy/rules/ml.yml` sozlamalari saqlandi. Deterministik
+regressiya testi o'zgarmas kirishdagi 90 oynadan chiqqan 71 ta prognozning ETA va o'sish
+qiymatlarini avvalgi yo'l bilan bit darajasida solishtirdi. Ajratilgan PostgreSQL bilan
+detektor, Dashboard API va Sardor vositalari bo'yicha 85 ta test o'tdi (68,30 s).
+
+**WSL2 testbed sinovi (n = 1, 2026-12-19, UTC).** Ajratilgan Compose'da
+`ML_ENABLED=false` va `FORECAST_ENABLED=true` bilan `scripts/fault.sh`
+`web-01` dagi 32 MiB `/data` tmpfs diskini 510 s davomida 72 KiB/s tezlikda
+to'ldirdi. Agent har 15 s da namuna yubordi.
+
+| O'lchov | Natija |
+|---|---:|
+| `disk_forecast` alerti boshlangan vaqt | 04:50:14.583 |
+| Disk 95 % yoki undan yuqori bo'lgan birinchi namuna | 04:52:08.728 |
+| Alertdan shu namunagacha oldindan ogohlantirish vaqti | 114,15 s |
+| Alert paytida hisoblangan 95 % chegarasigacha vaqt | 104,82 s |
+
+Dashboard brauzerda shu incidentning prognoz alertini ko'rsatdi. Sardorning
+`list_alerts` vositasi shu alertni `/data` belgisi bilan topdi. Birinchi model
+so'rovi 180 s limitga yetdi. Uzunroq timeout bilan qayta so'rov 129,9 s da yakunlandi.
+Sardor hodisani manbaga havola bilan qaytardi va dalil maydonida 104,8 s ni ko'rsatdi.
+Javob matnida disk yo'li keltirilmadi.

@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 **Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`.
 
 ### Added
+- Stage 12c B4: the existing Theil-Sen disk alert runs independently of Isolation Forest, enabled by default via FORECAST_ENABLED. Preserve historical experiment-arm flags and support an opt-in gradual disk fault for live smoke checks.
 - Stage 12c B3: SQLite WAL metric buffering with bounded disk and row retention, persistent drop counters, and replay after agent restart. Acknowledgments remove exact queue rows and the existing PostgreSQL key keeps replays idempotent.
 - Stage 12c B2: native age keys, ciphertext-only backup publication on a separate mounted filesystem, readback SHA-256, scoped retention, and an isolated offsite restore drill. See the disaster recovery steps in `docs/backup.md`.
 - Stage 12c B1 (backup integrity, `docs/backup.md`): one backup = one directory `aegis-<id>/` with dump, globals, `tables.tsv`
