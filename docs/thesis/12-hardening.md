@@ -285,8 +285,9 @@ vaqtinchalik Compose loyihasida (`aegis_l1` bazasi, o'z portlari va tarmog'i) o'
 `experiments/load/report.py` yaratgan hisobot hamda grafiklar `experiments/results/load-20261219T135000Z/` da
 saqlangan. Stekda haqiqiy Caddy (HTTPS + mahalliy CA), backend, PostgreSQL 18, analyzer, responder, fon
 yuklamasi (`loadgen`) va 3 ta haqiqiy testbed agenti (`web-01`, `db-01`, `file-01`) ishladi. Sinov paytida
-avto-tuzatish (`AUTOREMEDIATION_ENABLED=false`), assistent (`ASSISTANT_ENABLED=false`, asosiy `assistant-llm`
-konteyneri vaqtincha to'xtatilgan) va Telegram o'chirilgan edi.
+avto-tuzatish (`AUTOREMEDIATION_ENABLED=false`), assistent (`ASSISTANT_ENABLED=false`; agar ishlab turgan bo'lsa,
+asosiy `assistant-llm` konteyneri vaqtincha to'xtatiladi, uning dastlabki holati JSON da qayd etilmagan) va Telegram
+o'chirilgan edi.
 
 To'rtta ketma-ket 600 soniyalik bosqich o'lchandi: 3 ta haqiqiy agentga 0, 10, 50 va 100 ta simulyatsiya
 qilingan agent (`sim-001`..`sim-100`) qo'shildi. Har bir simulyatsiya agent alohida token bilan har 15 s da
@@ -341,7 +342,7 @@ sarfi, shuningdek 103 serverdan yuqori yuklama chegarasi.
 ishladi: jami `6 880` ingest so'rovi va `160` Dashboard API so'rovida `0` xato qayd etildi, yig'ilgan `90 880`
 metrika nuqtasining barchasi bazada tasdiqlandi (`0.00%` yo'qotish). Ingest medianasi (`p50`) `22.2–28.7 ms`
 oralig'ida qoldi, biroq 103 serverda dum kechikishi (`p99`) `738.2 ms` gacha oshdi. Yuklama ortishi eng kuchli
-`analyzer` siklida (`p95`: `383.3 → 2 629.8 ms`, CPU `p95` 53–103 serverda `91%` atrofida, sikl soni 40 dan
+`analyzer` siklida (`p95`: `383.3 → 2 629.8 ms`, CPU `p95` 53–103 serverda `91%` atrofida, sikl soni 39–40 dan
 36 ga kamaydi) va Dashboard `overview` javob vaqtida (`p95`: `139.4 → 886.3 ms`) namoyon bo'ldi. Shunga qaramay,
 analyzer sikli 15 s oralig'idan ancha past qoldi va `web-01` CPU nosozligi barcha bosqichlarda `86.9–95.6 s`
 ichida aniqlandi. Xotira sarfi konteyner limitlarining 15% idan oshmadi (`backend` 112.8 MiB, `analyzer` 108.8 MiB,
@@ -357,8 +358,9 @@ ga o'sdi.
   navbati (B3) va buyruqlar polling'ini bajarmadi (to'liq agent sikli faqat 3 ta haqiqiy tugunda ishladi).
 * **Qisqa bosqich va n = 1:** har bosqich 600 s davom etdi va bitta CPU nosozligi berildi (MTTD uchun n = 1,
   statistik ishonch oralig'i yo'q); ko'p soatlik o'sish, partitsiya almashishi va autovacuum ta'siri o'lchanmadi.
-* **O'chirilgan servislar:** sinovda avto-tuzatish, assistent (`assistant-llm`), ML detektori va Telegram o'chiq
-  bo'lgan; ular yoqilganda qo'shimcha yuk paydo bo'ladi.
+* **O'chirilgan servislar:** sinovda avto-tuzatish, assistent (`ASSISTANT_ENABLED=false`), ML detektori va Telegram
+  o'chiq bo'lgan; ular yoqilganda qo'shimcha yuk paydo bo'ladi.
 * **Namuna oralig'i va sxema:** `docker stats` 15 s oralig'ida olindi (qisqa cho'qqilar tushib qolishi mumkin);
-  natija fayllari `90e3645` commit'idan oldin boshlangan jarayondan yozilgani uchun `cycle_errors` va
-  `quality_issues` maydonlari qayd etilmagan.
+  natija fayllari `90e3645` commit'idan oldin boshlangan jarayondan yozilgani uchun `cycle_errors`, `quality_issues`,
+  `longest_cycle_gap_s` va `virtual_unsent_batches` maydonlari qayd etilmagan hamda `>1%` xato chegarasi faqat
+  ingest va dashboard so'rovlarida tekshirilgan (`analyzer` sikl xatolari bu ishga tushirishda o'lchanmagan).
