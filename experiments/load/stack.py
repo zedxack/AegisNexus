@@ -23,7 +23,17 @@ async def command(*args, env=None):
     proc = await asyncio.create_subprocess_exec(
         *args, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
-    output, _ = await proc.communicate()
+    try:
+        output, _ = await proc.communicate()
+    except asyncio.CancelledError:
+        if proc.returncode is None:
+            proc.terminate()
+            try:
+                await asyncio.wait_for(proc.wait(), 3)
+            except TimeoutError:
+                proc.kill()
+                await proc.wait()
+        raise
     if proc.returncode:
         # Compose/SQL diagnostics may contain credentials. Report only command and exit status.
         raise RuntimeError(f"{args[0]} {args[1]} exited {proc.returncode}")

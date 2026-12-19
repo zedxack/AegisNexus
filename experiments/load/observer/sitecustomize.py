@@ -63,9 +63,13 @@ def observe_analyzer():
 
     async def timed_cycle(*args, **kwargs):
         start = time.monotonic()
-        result = await original_cycle(*args, **kwargs)
-        emit({"kind": "cycle", "ms": 1000 * (time.monotonic() - start)})
-        return result
+        ok = False
+        try:
+            result = await original_cycle(*args, **kwargs)
+            ok = True
+            return result
+        finally:
+            emit({"kind": "cycle", "ok": ok, "ms": 1000 * (time.monotonic() - start)})
 
     engine.run_cycle = timed_cycle
 

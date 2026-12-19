@@ -27,12 +27,13 @@ vaqtlari 15 soniyalik oraliq bo'ylab teng taqsimlanadi. Har javobda qabul qiling
 dublikat va rad etilgan nuqtalar soni tekshiriladi. Virtual yuk faqat metrika yuborishni
 qamraydi. Uchta haqiqiy agent odatdagi buyruq so'rovlarini ham yuboradi.
 
-Dastur har bir bosqichda yangi `web-01 cpu` nosozligini 150 soniyaga beradi. Qabul
-yoki dashboard xato ulushi bosqich boshidan 1% dan oshsa, WSL `MemAvailable` 512 MiB
+Dastur har bir bosqichda yangi `web-01 cpu` nosozligini 150 soniyaga beradi. Qabul,
+dashboard yoki analyzer xato ulushi bosqich boshidan 1% dan oshsa, WSL `MemAvailable` 512 MiB
 dan pastlasa yoki kuzatilgan konteyner o'z RAM limitining 95% idan oshsa, keyingi
 yuk berilmaydi. Bajarilgan qism natijaga yoziladi. Har bosqich oxirida yig'ilgan
 nuqtalarning `(hostname, ts, metric, label)` kalitlari bazadan qayta o'qiladi.
-Yopilishda `cleanup` aynan shu tajriba belgisi va virtual rolga ega `sim-NNN`
+So'nggi yig'imga ikki soniya yetkazish vaqti beriladi. Kuzatuv yetishmasa, natija
+qisman yoziladi va keyingi bosqich boshlanmaydi. Yopilishda `cleanup` aynan shu tajriba belgisi va virtual rolga ega `sim-NNN`
 yozuvlarini tranzaksiyada o'chiradi. Uchta testbed nomi saqlangani tekshiriladi.
 Keyin vaqtinchalik Compose loyihasi va volume'lari olib tashlanadi.
 

@@ -1,6 +1,7 @@
 """Measure one fixed 10-minute plateau in the isolated stack."""
 
 import asyncio
+import itertools
 import json
 import os
 import re
@@ -79,7 +80,7 @@ class Traces:
             f.close()
 
 
-async def fault(web):
+async def fault(web, injection):
     if not re.fullmatch(r"aegisl1[0-9a-f]{12}-nodes", web):
         raise ValueError("fault requires an isolated L1 testbed")
     proc = await asyncio.create_subprocess_exec(
@@ -92,25 +93,40 @@ async def fault(web):
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:
-        out, _ = await proc.communicate()
-        if proc.returncode:
+        async for line in proc.stdout:
+            if line.startswith(b"start_utc="):
+                injection["start"] = datetime.fromisoformat(
+                    line.strip().split(b"=", 1)[1].decode()
+                )
+        if await proc.wait() or "start" not in injection:
             raise RuntimeError("testbed CPU fault failed")
-        start = re.search(rb"^start_utc=(\S+)", out, re.MULTILINE)
-        return datetime.fromisoformat(start[1].decode())
     finally:
         if proc.returncode is None:
+            # Terminating fault.sh alone can leave its foreground docker exec burning CPU.
+            # This disposable node is about to be torn down because the ramp was cancelled.
             proc.terminate()
-            await proc.wait()
+            try:
+                await command("docker", "stop", "--time", "2", web + "-web-01-1")
+            finally:
+                try:
+                    await asyncio.wait_for(proc.wait(), 3)
+                except TimeoutError:
+                    proc.kill()
+                    await proc.wait()
 
 
-def stop_reason(free, stats, ingest, dashboard):
+def stop_reason(free, stats, ingest, dashboard, cycles=()):
     if free < 512:
         return "WSL MemAvailable < 512 MiB"
     if stats and any(
         v["ram_mib"] > 0.95 * v["ram_limit_mib"] for v in stats[-1]["services"].values()
     ):
         return "container memory > 95% of limit"
-    for name, attempts in (("ingest", ingest), ("dashboard", dashboard)):
+    for name, attempts in (
+        ("ingest", ingest),
+        ("dashboard", dashboard),
+        ("analyzer", cycles),
+    ):
         if sum(not ok for ok, _ in attempts) * 100 > len(attempts):
             return f"{name} errors > 1%"
     return None
@@ -129,6 +145,8 @@ async def phase(scope, client, agent_client, tokens):
     begin = datetime.now(UTC)
     end = start + 600
     ledger, attempts, real_attempts, cycles, dashboard, stats = {}, [], [], [], [], []
+    cycle_ends = []
+    injection = {}
     fault_task = None
     boundary = None
     min_free = available_mib()
@@ -136,7 +154,8 @@ async def phase(scope, client, agent_client, tokens):
     def drain():
         for host, row in traces.records():
             if row["kind"] == "cycle":
-                cycles.append(row["ms"])
+                cycles.append((row["ok"], row["ms"]))
+                cycle_ends.append(row["at"])
             elif row["kind"] == "ingest":
                 real_attempts.append((row["ok"], row["ms"]))
             elif row["kind"] == "collect":
@@ -178,7 +197,9 @@ async def phase(scope, client, agent_client, tokens):
                 if task.done():
                     task.result()
             min_free = min(min_free, available_mib())
-            boundary = stop_reason(min_free, stats, real_attempts + attempts, dashboard)
+            boundary = stop_reason(
+                min_free, stats, real_attempts + attempts, dashboard, cycles
+            )
             if boundary:
                 break
             if fault_task is None and time.monotonic() >= start + 150:
@@ -187,7 +208,7 @@ async def phase(scope, client, agent_client, tokens):
                     "WHERE s.hostname='web-01' AND rule_key='cpu_high' AND state='firing'"
                 ):
                     raise RuntimeError("web-01 already has a firing cpu_high")
-                fault_task = asyncio.create_task(fault(web))
+                fault_task = asyncio.create_task(fault(web, injection))
             if fault_task and fault_task.done():
                 fault_task.result()
             await asyncio.sleep(min(1, max(0, end - time.monotonic())))
@@ -196,13 +217,16 @@ async def phase(scope, client, agent_client, tokens):
         drain()
         if not boundary:
             await asyncio.gather(*senders, monitor)
+            min_free = min(min_free, available_mib())
             boundary = stop_reason(
-                min(min_free, available_mib()),
+                min_free,
                 stats,
                 real_attempts + attempts,
                 dashboard,
+                cycles,
             )
-        fault_start = await fault_task if fault_task and not boundary else None
+        if fault_task and not boundary:
+            await fault_task
     finally:
         for t in [monitor, *senders, *([fault_task] if fault_task else [])]:
             if not t.done():
@@ -214,6 +238,7 @@ async def phase(scope, client, agent_client, tokens):
             return_exceptions=True,
         )
         traces.close()
+    fault_start = injection.get("start")
     size_after = await db.fetchval(size_sql)
     # Allow the last real collection to finish its HTTP transaction before reconciliation.
     await asyncio.sleep(2)
@@ -226,6 +251,8 @@ async def phase(scope, client, agent_client, tokens):
     stored = {(r["hostname"], r["ts"], r["metric"], r["label"]) for r in rows}
     real_pts = virtual_pts = real_lost = virtual_lost = 0
     for (host, ts), keys in ledger.items():
+        if not begin <= ts <= finish:
+            continue
         missing = sum((host, ts, m, l) not in stored for m, l in keys)
         if host in REAL:
             real_pts += len(keys)
@@ -240,18 +267,18 @@ async def phase(scope, client, agent_client, tokens):
             "WHERE s.hostname='web-01' AND a.rule_key='cpu_high' "
             "AND a.started_at BETWEEN $1 AND $2",
             fault_start,
-            fault_start + timedelta(seconds=180),
+            min(finish, fault_start + timedelta(seconds=180)),
         )
     both = real_attempts + attempts
     batches = Counter(host for host, ts in ledger)
-    if not boundary and (
-        any(batches[h] < 39 for h in REAL)
-        or any(batches[h] != 40 for h in tokens)
-        or not cycles
-        or not real_attempts
-        or not stats
-    ):
-        raise RuntimeError("incomplete plateau measurements")
+    observations = [begin.timestamp(), *cycle_ends, finish.timestamp()]
+    longest_cycle_gap = max(b - a for a, b in itertools.pairwise(observations))
+    issues = []
+    if not boundary:
+        if any(batches[h] < 39 for h in REAL) or any(batches[h] != 40 for h in tokens):
+            issues.append("collection cadence incomplete")
+        if not cycles or not real_attempts or not stats:
+            issues.append("missing observer measurements")
 
     def calls(data):
         return {
@@ -271,7 +298,13 @@ async def phase(scope, client, agent_client, tokens):
         "real_ingest": calls(real_attempts),
         "virtual_ingest": calls(attempts),
         "dashboard": calls(dashboard),
-        "cycle_ms": quantiles(cycles),
+        "cycle_ms": quantiles([ms for ok, ms in cycles if ok]),
+        "quality_issues": issues,
+        "longest_cycle_gap_s": round(longest_cycle_gap, 3),
+        "cycle_errors": sum(not ok for ok, _ in cycles),
+        "virtual_unsent_batches": (40 * n - sum(batches[h] for h in tokens))
+        if not boundary
+        else None,
         "cycles": len(cycles),
         "pg_growth_bytes": size_after - size_before,
         "min_available_mib": round(min_free, 1),

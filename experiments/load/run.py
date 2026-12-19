@@ -57,7 +57,7 @@ async def measure(scope, targets=(0, 10, 50, 100)):
                     f"boundary={result['boundary']}",
                     flush=True,
                 )
-                if result["boundary"]:
+                if result["boundary"] or result["quality_issues"]:
                     break
     finally:
         removed = await cleanup(db, marker)

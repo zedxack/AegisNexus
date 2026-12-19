@@ -126,6 +126,11 @@ def render(folder):
                     f"**Chegara** — {s['total']} server, {s['elapsed_s']:.1f} s. {s['boundary']}.",
                 ]
             )
+    for s in stages:
+        for issue in s.get("quality_issues", []):
+            lines.append(
+                f"**To'liq o'lchanmagan bosqich** — {s['total']} server, {issue}."
+            )
     lines.extend(
         [
             "",

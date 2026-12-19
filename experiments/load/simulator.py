@@ -81,6 +81,13 @@ async def send_node(
     due = start + (index - 1) * 15 / count
     while due < deadline:
         await asyncio.sleep(max(0, due - time.monotonic()))
+        woke = time.monotonic()
+        if woke >= deadline:
+            break
+        # Skip elapsed slots after host suspension; never replay them in a burst.
+        skipped = max(0, int((woke - due) // 15))
+        tick += skipped
+        due += 15 * skipped
         now = datetime.now(UTC)
         batch = samples(index, tick, now.isoformat())
         ledger[(name, now)] = {(s["metric"], s["label"]) for s in batch}
