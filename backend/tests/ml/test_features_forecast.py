@@ -1,14 +1,16 @@
 """Feature pipeline + Theil-Sen forecast (pure functions)."""
 
+import hashlib
+import json
 import random
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 
-from app.analyzer.ml.config import ForecastConfig
-from app.analyzer.ml.detect import forecast_eta, forecast_series
+from app.analyzer.ml.config import ForecastConfig, load_config
 from app.analyzer.ml.features import FEATURE_NAMES, SIGNALS, build_frame, window_features
-from app.analyzer.ml.forecast import NO_ETA, theil_sen
+from app.analyzer.ml.forecast import NO_ETA, forecast_eta, forecast_series, theil_sen
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -139,3 +141,31 @@ def test_forecast_series_eta_shrinks_and_error_is_small_on_a_clean_ramp() -> Non
     assert ev and all(
         abs((t + timedelta(seconds=eta) - truth).total_seconds()) < 1 for t, eta in ev
     )
+
+
+def test_standalone_forecast_matches_pre_split_exactly() -> None:
+    path = Path(__file__).resolve().parents[3] / "deploy/rules/ml.yml"
+    cfg = load_config(path, anomaly=False).forecast
+    assert cfg is not None
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    series = [
+        (start + timedelta(seconds=15 * i), 30.0 + i / 2 + (5.0 if i % 13 == 0 else 0.0))
+        for i in range(90)
+    ]
+    values = forecast_series(series, cfg)
+    assert len(values) == 90
+    assert sum(eta != NO_ETA for _, eta, _ in values) == 71
+    # Captured before the split from 510c9bb with the same synthetic input and checked-in
+    # rule config. Hex floats compare every ETA and fitted trend without rounding.
+    payload = [
+        (
+            ts.isoformat(),
+            eta.hex(),
+            (trend.slope_pps.hex(), trend.level.hex(), trend.positive_fraction.hex(), trend.n)
+            if trend
+            else None,
+        )
+        for ts, eta, trend in values
+    ]
+    digest = hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()
+    assert digest == "8855716bec9495840982b6ba42982da60db087361c79cafac79da94347223270"

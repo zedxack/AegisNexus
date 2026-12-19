@@ -3,7 +3,7 @@
 #
 #   cpu           busy loop (one core; the node is limited to 0.5 CPU => cpu.percent ~100)
 #   mem           allocates + touches memory up to ~93% of the container's cgroup limit
-#   disk          fills the 32 MB tmpfs /data (reported as disk.used_percent label /data) to 100%
+#   disk          fills the 32 MB tmpfs /data immediately, or gradually with ramp_kib_per_sec=N
 #   stop-service  kills the node's service (nginx / postgres / httpd), restarts it afterwards
 #
 # Held-out kinds (Stage 9; payloads come from backend/app/experiments/faultcode.py, needs `uv`):
@@ -13,6 +13,7 @@
 #   mem-sawtooth  repeated leak (to high_percent over 80 % of period_seconds) and release
 #   optional parameters: scripts/fault.sh web-01 cpu-mem 120 cpu_percent=25 mem_percent=50
 #
+# FAULT_TESTBED_PROJECT selects an isolated Compose testbed (default: aegisnexus-testbed).
 # Everything runs INSIDE the testbed container and cleans up after itself (also on Ctrl-C /
 # kill of this script): burner killed, fill file deleted, service restarted.
 # Prints start/end timestamps in UTC.  Needs `make testbed-up`.
@@ -36,17 +37,30 @@ case $node in
 esac
 case $kind in cpu | mem | disk | stop-service | cpu-mem | disk-io | net-burst | mem-sawtooth) ;; *) usage ;; esac
 case $kind in
-  cpu | mem | disk | stop-service) [[ ${#extra[@]} -eq 0 ]] || usage ;;
+  cpu | mem | stop-service) [[ ${#extra[@]} -eq 0 ]] || usage ;;
+  disk)
+    ramp=0
+    if ((${#extra[@]})); then
+      [[ ${#extra[@]} -eq 1 && ${extra[0]} =~ ^ramp_kib_per_sec=([1-9][0-9]{0,3})$ ]] || usage
+      ramp=${BASH_REMATCH[1]}
+      ((ramp <= 1024)) || usage
+    fi
+    ;;
 esac
 
-c="aegisnexus-testbed-${node}-1"
+project=${FAULT_TESTBED_PROJECT:-aegisnexus-testbed}
+[[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || usage
+c="${project}-${node}-1"
 [[ $(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null) == true ]] || {
   echo "error: container $c is not running (make testbed-up)" >&2
   exit 1
 }
 dx() { docker exec "$c" "$@"; }
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-MARK=aegis-fault   # appears in the command line of every injected process (pkill -f)
+MARK=aegis-fault   # appears in the command line of legacy injected processes (pkill -f)
+if [[ $kind == disk ]] && ((ramp)); then
+  MARK="aegis-forecast-ramp-$(</proc/sys/kernel/random/uuid)"
+fi
 
 service_running() { dx sh -c "ps -o stat=,comm= | awk '\$1 !~ /^Z/ && \$2 == \"$service\" {f=1} END {exit !f}'"; }
 
@@ -58,8 +72,8 @@ cleanup() {
       dx rm -f /var/tmp/aegis-fault-io.bin 2>/dev/null || true
       ;;
     disk)
-      dx pkill -f "$MARK" 2>/dev/null || true # the python holder survives a killed docker-exec client
-      dx rm -f /data/aegis-fault.fill 2>/dev/null || true
+      dx pkill -f "$MARK" 2>/dev/null || true # the holder can survive a killed docker-exec client
+      if ((!ramp)); then dx rm -f /data/aegis-fault.fill 2>/dev/null || true; fi
       ;;
     stop-service)
       if ! service_running 2>/dev/null; then
@@ -95,7 +109,40 @@ time.sleep($secs)
 " || true
     ;;
   disk)
-    dx sh -c "dd if=/dev/zero of=/data/aegis-fault.fill bs=1M 2>/dev/null; df -m /data | tail -1; python -c 'import sys, time; time.sleep(int(sys.argv[1]))' $secs $MARK" || true
+    if ((ramp)); then
+      dx python -c '
+import errno
+import signal
+import sys
+import tempfile
+import time
+
+def terminate(_signum, _frame):
+    raise SystemExit(143)
+
+signal.signal(signal.SIGTERM, terminate)
+with open("/proc/mounts") as mounts:
+    if not any(fields[1:3] == ["/data", "tmpfs"] for fields in (line.split() for line in mounts)):
+        raise SystemExit("disk ramp requires the testbed /data tmpfs")
+duration, rate = map(int, sys.argv[1:3])
+block = bytes(rate * 1024)
+end = time.monotonic() + duration
+with tempfile.NamedTemporaryFile(dir="/data", prefix=".aegis-forecast-", buffering=0) as out:
+    while time.monotonic() < end:
+        tick = time.monotonic()
+        try:
+            if out.write(block) < len(block):
+                break
+        except OSError as error:
+            if error.errno != errno.ENOSPC:
+                raise
+            break
+        time.sleep(max(0, min(end, tick + 1) - time.monotonic()))
+    time.sleep(max(0, end - time.monotonic()))
+' "$secs" "$ramp" "$MARK"
+    else
+      dx sh -c "dd if=/dev/zero of=/data/aegis-fault.fill bs=1M 2>/dev/null; df -m /data | tail -1; python -c 'import sys, time; time.sleep(int(sys.argv[1]))' $secs $MARK" || true
+    fi
     ;;
   cpu-mem | disk-io | net-burst | mem-sawtooth)
     root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

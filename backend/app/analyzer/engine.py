@@ -23,7 +23,8 @@ from app.analyzer.rules import HEARTBEAT_RULE_KEY, StaticRule
 from app.analyzer.window import should_fire, should_resolve, trailing_run
 from app.core.config import Settings
 
-if TYPE_CHECKING:  # numpy/scikit-learn are only imported when ML is enabled
+if TYPE_CHECKING:
+    from app.analyzer.ml.config import ForecastConfig
     from app.analyzer.ml.runner import MlRuntime
 
 log = logging.getLogger("aegisnexus.analyzer")
@@ -496,6 +497,7 @@ async def run_cycle(
     now: datetime | None = None,
     adaptive: "AdaptiveConfig | None" = None,
     ml: "MlRuntime | None" = None,
+    forecast: "ForecastConfig | None" = None,
 ) -> CycleResult:
     now = now or datetime.now(UTC)
     result = CycleResult()
@@ -512,6 +514,10 @@ async def run_cycle(
             from app.analyzer.ml.runner import run_ml
 
             await run_ml(conn, ml, settings, now, new_alerts, result)
+        if forecast is not None:
+            from app.analyzer.ml.forecast_runner import run_forecast
+
+            await run_forecast(conn, forecast, settings, now, new_alerts, result)
         await _evaluate_heartbeat(conn, settings, now, new_alerts, result)
         # Most severe first, so one cycle opens ONE incident at the right severity instead of
         # opening a warning and immediately escalating it.

@@ -12,15 +12,17 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.analyzer.engine import run_cycle
+from app.analyzer.engine import CycleResult, NewAlert, run_cycle
 from app.analyzer.ml import model as mdl
-from app.analyzer.ml.config import AnomalyConfig, ForecastConfig, MlConfig
+from app.analyzer.ml.config import AnomalyConfig, ForecastConfig, MlConfig, MlConfigError
 from app.analyzer.ml.features import (
     FEATURE_NAMES,
     FEATURE_SPEC_VERSION,
     build_frame,
     window_features,
 )
+from app.analyzer.ml.forecast_runner import run_forecast
+from app.analyzer.ml.loader import load_detectors
 from app.analyzer.ml.model import LoadedModel
 from app.analyzer.ml.replay import replay_ml
 from app.analyzer.ml.runner import MlRuntime
@@ -83,7 +85,6 @@ async def test_forecast_alert_fires_on_a_ramp_resolves_when_flat_and_equals_repl
     engine: AsyncEngine,
 ) -> None:
     cfg = fcfg()
-    rt = MlRuntime(MlConfig(forecast=cfg), None)
     end = datetime.now(UTC).replace(microsecond=0)
     n = 90
     t0 = end - timedelta(seconds=STEP * (n - 1))
@@ -100,7 +101,7 @@ async def test_forecast_alert_fires_on_a_ramp_resolves_when_flat_and_equals_repl
         series.append((ts, v))
         await put(engine, sid, ts, [("disk.used_percent", "/data", v),
                                     ("disk.used_percent", "/", 14.0)])  # fmt: skip
-        await run_cycle(engine, [], SETTINGS, now=ts, ml=rt)
+        await run_cycle(engine, [], SETTINGS, now=ts, forecast=cfg)
     rows = await alerts(engine, "forecast")
     assert len(rows) == 1 and rows[0].label == "/data"  # '/' is flat: never alerts
     assert "file-01 /data" in rows[0].message and rows[0].incident_id is not None
@@ -113,6 +114,47 @@ async def test_forecast_alert_fires_on_a_ramp_resolves_when_flat_and_equals_repl
     assert [(a.label, a.started_at, a.resolved_at) for a in got] == [
         (r.label, r.started_at, r.resolved_at) for r in rows
     ]
+
+
+async def test_failed_forecast_savepoint_does_not_publish_rolled_back_alerts(
+    engine: AsyncEngine,
+) -> None:
+    end = datetime.now(UTC)
+    async with engine.begin() as conn:
+        server_id = await make_server(conn, "web-01")
+    for i in range(40):
+        await put(
+            engine,
+            server_id,
+            end - timedelta(seconds=STEP * (39 - i)),
+            [("disk.used_percent", "/first", 30.0 + i), ("disk.used_percent", "/reject", 30.0 + i)],
+        )
+    result = CycleResult(fired=1)
+    new_alerts: list[NewAlert] = []
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("""
+            CREATE FUNCTION pg_temp.reject_forecast() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NEW.label = '/reject' THEN RAISE EXCEPTION 'forecast test rollback'; END IF;
+                RETURN NEW;
+            END $$;
+        """)
+        )
+        await conn.execute(
+            text("""
+            CREATE TRIGGER reject_forecast BEFORE INSERT ON alerts
+            FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_forecast();
+        """)
+        )
+        try:
+            await run_forecast(conn, fcfg(), SETTINGS, end, new_alerts, result)
+            assert not new_alerts
+            assert result.fired == 1 and result.resolved == 0
+            assert (await conn.execute(text("SELECT count(*) FROM alerts"))).scalar_one() == 0
+        finally:
+            await conn.execute(text("DROP TRIGGER reject_forecast ON alerts"))
+            await conn.execute(text("DROP FUNCTION pg_temp.reject_forecast()"))
 
 
 def synthetic_model(host: str) -> LoadedModel:
@@ -197,15 +239,50 @@ def test_ml_alerts_may_only_trigger_read_only_playbooks() -> None:
     assert safe == {"collect_diagnostics"}  # kill/cleanup/restart never run on an ML alert
 
 
-def test_ml_disabled_never_imports_numpy_or_sklearn() -> None:
-    code = (
-        "import sys, app.analyzer.__main__, app.analyzer.engine\n"
-        "bad = {'sklearn', 'numpy'} & set(sys.modules)\n"
-        "assert not bad, sorted(bad)"
+def test_statistical_imports_follow_enabled_detectors() -> None:
+    code = """
+import sys
+from pathlib import Path
+import app.analyzer.__main__
+from app.analyzer.ml.loader import load_detectors
+from app.core.config import Settings
+
+settings = Settings(ml_enabled=False, forecast_enabled=False, ml_file=Path("unused"))
+assert load_detectors(settings, frozenset()) == (None, None)
+assert not {"numpy", "sklearn"} & set(sys.modules)
+settings = settings.model_copy(
+    update={"forecast_enabled": True, "ml_file": Path("../deploy/rules/ml.yml")}
+)
+ml, forecast = load_detectors(settings, frozenset())
+assert ml is None and forecast is not None
+from app.analyzer.ml.forecast_runner import run_forecast
+assert run_forecast and "numpy" in sys.modules and "sklearn" not in sys.modules
+import app.services.baseline
+assert "sklearn" not in sys.modules
+"""
+    r = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).resolve().parents[2],
     )
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                       cwd=Path(__file__).resolve().parents[2])  # fmt: skip
     assert r.returncode == 0, r.stderr
+
+
+def test_invalid_disabled_anomaly_config_does_not_block_forecast(tmp_path: Path) -> None:
+    path = tmp_path / "ml.yml"
+    path.write_text("ml:\n  anomaly: invalid\n  forecast:\n    message_uz: '{label}'\n")
+    settings = SETTINGS.model_copy(
+        update={
+            "ml_file": path,
+            "ml_enabled": False,
+            "forecast_enabled": True,
+        }
+    )
+    ml, forecast = load_detectors(settings, frozenset())
+    assert ml is None and forecast is not None
+    with pytest.raises(MlConfigError, match="anomaly"):
+        load_detectors(settings.model_copy(update={"ml_enabled": True}), frozenset())
 
 
 # ----------------------------------------------------------------- training guards

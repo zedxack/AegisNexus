@@ -1,4 +1,5 @@
-"""ML detection (Stage 9, ADR 0009): Isolation Forest on per-node window features + a robust
-(Theil-Sen) disk-full forecast. Off by default (ML_ENABLED=false); numpy/scikit-learn are imported
-lazily, only when ML is enabled or a CLI command needs them.
+"""Statistical detection (ADR 0009): independent Isolation Forest and Theil-Sen detectors.
+
+The live analyzer imports numerical libraries when a detector needs them. Forecast uses numpy
+only. Isolation Forest uses numpy and scikit-learn.
 """
