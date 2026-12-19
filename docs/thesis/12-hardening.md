@@ -339,7 +339,7 @@ MTTR va avto-tuzatish amallari, `proxy` (Caddy) / `responder` / `loadgen` / test
 sarfi, shuningdek 103 serverdan yuqori yuklama chegarasi.
 
 **Xulosa.** Tizim 103 tagacha agent (3 haqiqiy + 100 simulyatsiya) yuklamasida 10 daqiqa davomida barqaror
-ishladi: jami `6 880` ingest so'rovi va `160` Dashboard API so'rovida `0` xato qayd etildi, yig'ilgan `90 880`
+ishladi. To'rtta bosqich bo'yicha jami `6 880` ingest so'rovi va `160` Dashboard API so'rovida `0` xato qayd etildi, yig'ilgan `90 880`
 metrika nuqtasining barchasi bazada tasdiqlandi (`0.00%` yo'qotish). Ingest medianasi (`p50`) `22.2–28.7 ms`
 oralig'ida qoldi, biroq 103 serverda dum kechikishi (`p99`) `738.2 ms` gacha oshdi. Yuklama ortishi eng kuchli
 `analyzer` siklida (`p95`: `383.3 → 2 629.8 ms`, CPU `p95` 53–103 serverda `91%` atrofida, sikl soni 39–40 dan
@@ -349,7 +349,15 @@ ichida aniqlandi. Xotira sarfi konteyner limitlarining 15% idan oshmadi (`backen
 `db` 115.1 MiB), WSL bo'sh xotirasi kamida `5 545.1 MiB` bo'ldi; PostgreSQL 103 serverda 10 daqiqada `9.66 MiB`
 ga o'sdi.
 
+Sinovda to'yinish chegarasiga yetilmadi. 103 agentda eng ko'p CPU ulushini analyzer ishlatdi.
+Alohida serverlarga ko'chirilganda tarmoq kechikishi, agentlarning buyruq so'rovlari va
+baza diskining tezligi natijani o'zgartirishi mumkin. Bu sinovdan u muhit uchun agentlar soni kelib chiqmaydi.
+
 **Cheklovlar.**
+* **Testbed nginx:** B3 dagi `47490bc` o'zgarishi `web-01` nginx vaqtinchalik fayllarini
+  `/run/nginx` ostiga yo'naltirgan. Testbed'da `/run` tmpfs bo'lgani uchun bu yozuvlar
+  ishlab chiqarish serveridagi disk I/O yukini ifodalamaydi. Bu farqning kechikishga
+  ta'siri alohida o'lchanmagan.
 * **Bitta noutbuk va WSL2:** barcha servislar, 3 ta testbed tuguni va simulyator bitta noutbukdagi Windows 10 +
   WSL2 VM ichida umumiy protsessor va lokal tarmoqda ishladi; real tarmoq kechikishi, TLS marshrutlash va
   alohida xost izolyatsiyasi sinovdan o'tmadi.
