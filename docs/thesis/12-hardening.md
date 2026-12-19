@@ -272,3 +272,93 @@ Dashboard brauzerda shu incidentning prognoz alertini ko'rsatdi. Sardorning
 so'rovi 180 s limitga yetdi. Uzunroq timeout bilan qayta so'rov 129,9 s da yakunlandi.
 Sardor hodisani manbaga havola bilan qaytardi va dalil maydonida 104,8 s ni ko'rsatdi.
 Javob matnida disk yo'li keltirilmadi.
+
+## 8. Yuklama sinovi (L1)
+
+**Maqsad.** 3 dan 103 tagacha agent ulanishida HTTPS orqali metrika qabul qilish (`POST /api/v1/ingest/metrics`),
+`analyzer` sikli, Dashboard API (`GET /api/v1/overview`), PostgreSQL hajm o'sishi va `web-01` CPU nosozligini
+aniqlash vaqti (MTTD) qanday o'zgarishini o'lchash hamda xavfsizlik chegaralari (xato ulushi >1%,
+WSL `MemAvailable < 512 MiB`, konteyner RAM >95%) buziladimi-yo'qmi tekshirish.
+
+**Usul.** Sinov 2026-12-19 kuni 13:50:00–14:30:07 UTC oralig'ida `experiments/load/run.py` orqali ajratilgan
+vaqtinchalik Compose loyihasida (`aegis_l1` bazasi, o'z portlari va tarmog'i) o'tkazildi; xom natijalar va
+`experiments/load/report.py` yaratgan hisobot hamda grafiklar `experiments/results/load-20261219T135000Z/` da
+saqlangan. Stekda haqiqiy Caddy (HTTPS + mahalliy CA), backend, PostgreSQL 18, analyzer, responder, fon
+yuklamasi (`loadgen`) va 3 ta haqiqiy testbed agenti (`web-01`, `db-01`, `file-01`) ishladi. Sinov paytida
+avto-tuzatish (`AUTOREMEDIATION_ENABLED=false`), assistent (`ASSISTANT_ENABLED=false`, asosiy `assistant-llm`
+konteyneri vaqtincha to'xtatilgan) va Telegram o'chirilgan edi.
+
+To'rtta ketma-ket 600 soniyalik bosqich o'lchandi: 3 ta haqiqiy agentga 0, 10, 50 va 100 ta simulyatsiya
+qilingan agent (`sim-001`..`sim-100`) qo'shildi. Har bir simulyatsiya agent alohida token bilan har 15 s da
+13 ta metrika nuqtasini HTTPS orqali yubordi (start vaqtlari 15 s oralig'ida tekis taqsimlandi). Har bosqichning
+150-soniyasida `web-01` da 150 s davom etuvchi CPU nosozligi berildi (`scripts/fault.sh`); MTTD nosozlik
+boshlanishidan yangi `cpu_high` alertining `started_at` vaqtigacha hisoblandi (har bosqichda n = 1). Har 15 s da
+viewer sessiyasi bilan `GET /api/v1/overview` (40 so'rov/bosqich) va `docker stats --no-stream` (`backend`,
+`analyzer`, `db`; 40 namuna/bosqich) qayd etildi. Har bosqich oxirida 2 s yetkazish kutishidan so'ng yig'ilgan
+barcha noyob `(hostname, ts, metric, label)` kalitlari PostgreSQL `metric_samples` jadvali bilan solishtirildi.
+
+### 8.1 Asosiy natijalar
+
+| Bosqich | Agentlar (haqiqiy + sim. = jami) | Davomiylik (s) | Ingest so'rov / xato | Yig'ilgan / bazada topilgan nuqta | Yo'qotish (%) | Ingest p50 / p95 / p99 (ms) | MTTD (s, n=1) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `stage-000` | 3 + 0 = 3 | 600.0 | 120 / 0 | 1 920 / 1 920 | 0.00 | 28.7 / 95.0 / 152.1 | 86.9 |
+| `stage-010` | 3 + 10 = 13 | 600.0 | 520 / 0 | 7 120 / 7 120 | 0.00 | 27.1 / 65.2 / 150.7 | 95.6 |
+| `stage-050` | 3 + 50 = 53 | 600.0 | 2 120 / 0 | 27 920 / 27 920 | 0.00 | 22.2 / 48.4 / 243.3 | 94.6 |
+| `stage-100` | 3 + 100 = 103 | 600.0 | 4 120 / 0 | 53 920 / 53 920 | 0.00 | 22.7 / 103.2 / 738.2 | 90.1 |
+
+Izohlar:
+* Haqiqiy 3 ta agent har bosqichda `120` so'rov va `1 920` nuqta, simulyatsiya agentlar esa mos ravishda
+  `0 / 400 / 2 000 / 4 000` so'rov va `0 / 5 200 / 26 000 / 52 000` nuqta yuborgan (`real_missing = 0`,
+  `virtual_missing = 0`). Alohida `expected_points` (nazariy kutilgan nuqta) maydoni JSON fayllarida **o'lchanmagan**.
+* Barcha 4 bosqichda xavfsizlik chegarasi ishga tushmagan (`boundary = null`).
+* 103 serverda haqiqiy 3 agent ingest kechikishi `p50/p95/p99 = 32.7 / 95.9 / 199.2 ms`, 100 ta simulyatsiya
+  agentniki esa `22.4 / 104.5 / 740.0 ms` bo'ldi.
+
+### 8.2 Analyzer, Dashboard API va baza o'sishi
+
+| Serverlar | Analyzer sikli p50 / p95 / p99 (ms) | Sikl soni | Dashboard API p50 / p95 / p99 (ms) | API so'rov / xato | PostgreSQL o'sishi (MiB) | Min. bo'sh WSL RAM (MiB) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 142.6 / 383.3 / 520.0 | 39 | 65.1 / 139.4 / 143.4 | 40 / 0 | 0.69 | 5 565.8 |
+| 13 | 257.7 / 636.6 / 717.0 | 40 | 115.3 / 197.3 / 462.6 | 40 / 0 | 1.38 | 5 587.9 |
+| 53 | 665.7 / 939.3 / 1 721.1 | 38 | 254.0 / 374.9 / 576.7 | 40 / 0 | 5.36 | 5 574.3 |
+| 103 | 1 327.1 / 2 629.8 / 3 234.1 | 36 | 540.8 / 886.3 / 982.6 | 40 / 0 | 9.66 | 5 545.1 |
+
+### 8.3 Konteyner resurslari (`docker stats`, 40 namuna/bosqich)
+
+| Serverlar | `backend` CPU p95 / maks (%) | `backend` RAM p95 / maks (MiB) | `analyzer` CPU p95 / maks (%) | `analyzer` RAM p95 / maks (MiB) | `db` CPU p95 / maks (%) | `db` RAM p95 / maks (MiB) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 15.5 / 48.1 | 89.8 / 97.0 | 59.8 / 98.4 | 64.0 / 105.6 | 14.6 / 19.3 | 83.2 / 85.5 |
+| 13 | 42.1 / 55.1 | 88.8 / 90.0 | 31.7 / 57.9 | 66.6 / 77.5 | 16.7 / 19.3 | 85.1 / 86.0 |
+| 53 | 59.8 / 78.8 | 97.3 / 98.6 | 91.4 / 99.4 | 82.6 / 105.7 | 18.0 / 20.7 | 94.8 / 99.8 |
+| 103 | 61.7 / 67.4 | 111.2 / 112.8 | 91.2 / 96.5 | 84.6 / 108.8 | 19.3 / 26.0 | 111.1 / 115.1 |
+
+Konteyner xotira limitlari: `backend` `1 024 MiB`, `analyzer` `768 MiB`, `db` `2 048 MiB` (CPU % — bitta yadroga
+nisbatan). Quyidagilar ushbu natija fayllarida **o'lchanmagan**: `analyzer` sikl xatolari (`cycle_errors`),
+MTTR va avto-tuzatish amallari, `proxy` (Caddy) / `responder` / `loadgen` / testbed tugunlarining CPU va RAM
+sarfi, shuningdek 103 serverdan yuqori yuklama chegarasi.
+
+**Xulosa.** Tizim 103 tagacha agent (3 haqiqiy + 100 simulyatsiya) yuklamasida 10 daqiqa davomida barqaror
+ishladi: jami `6 880` ingest so'rovi va `160` Dashboard API so'rovida `0` xato qayd etildi, yig'ilgan `90 880`
+metrika nuqtasining barchasi bazada tasdiqlandi (`0.00%` yo'qotish). Ingest medianasi (`p50`) `22.2–28.7 ms`
+oralig'ida qoldi, biroq 103 serverda dum kechikishi (`p99`) `738.2 ms` gacha oshdi. Yuklama ortishi eng kuchli
+`analyzer` siklida (`p95`: `383.3 → 2 629.8 ms`, CPU `p95` 53–103 serverda `91%` atrofida, sikl soni 40 dan
+36 ga kamaydi) va Dashboard `overview` javob vaqtida (`p95`: `139.4 → 886.3 ms`) namoyon bo'ldi. Shunga qaramay,
+analyzer sikli 15 s oralig'idan ancha past qoldi va `web-01` CPU nosozligi barcha bosqichlarda `86.9–95.6 s`
+ichida aniqlandi. Xotira sarfi konteyner limitlarining 15% idan oshmadi (`backend` 112.8 MiB, `analyzer` 108.8 MiB,
+`db` 115.1 MiB), WSL bo'sh xotirasi kamida `5 545.1 MiB` bo'ldi; PostgreSQL 103 serverda 10 daqiqada `9.66 MiB`
+ga o'sdi.
+
+**Cheklovlar.**
+* **Bitta noutbuk va WSL2:** barcha servislar, 3 ta testbed tuguni va simulyator bitta noutbukdagi Windows 10 +
+  WSL2 VM ichida umumiy protsessor va lokal tarmoqda ishladi; real tarmoq kechikishi, TLS marshrutlash va
+  alohida xost izolyatsiyasi sinovdan o'tmadi.
+* **Simulyatsiya agentlar:** 100 ta virtual tugun bitta Python `asyncio` jarayonida umumiy HTTP ulanish hovuzi
+  orqali faqat normal qiymatli metrika POST so'rovlarini yubordi; ular `psutil` o'lchovi, SQLite WAL disk
+  navbati (B3) va buyruqlar polling'ini bajarmadi (to'liq agent sikli faqat 3 ta haqiqiy tugunda ishladi).
+* **Qisqa bosqich va n = 1:** har bosqich 600 s davom etdi va bitta CPU nosozligi berildi (MTTD uchun n = 1,
+  statistik ishonch oralig'i yo'q); ko'p soatlik o'sish, partitsiya almashishi va autovacuum ta'siri o'lchanmadi.
+* **O'chirilgan servislar:** sinovda avto-tuzatish, assistent (`assistant-llm`), ML detektori va Telegram o'chiq
+  bo'lgan; ular yoqilganda qo'shimcha yuk paydo bo'ladi.
+* **Namuna oralig'i va sxema:** `docker stats` 15 s oralig'ida olindi (qisqa cho'qqilar tushib qolishi mumkin);
+  natija fayllari `90e3645` commit'idan oldin boshlangan jarayondan yozilgani uchun `cycle_errors` va
+  `quality_issues` maydonlari qayd etilmagan.
