@@ -24,12 +24,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.assistant import guard, proposals
+from app.assistant import guard, intent, proposals
 from app.assistant.format import Block
 from app.assistant.llm import LlmClient
 from app.assistant.orchestrator import Event, Orchestrator, Outcome
 from app.assistant.proposals import Actor
-from app.assistant.tools import ProposeAction, ToolContext, assistant_engine, load_enums
+from app.assistant.tools import Enums, ProposeAction, ToolContext, assistant_engine, load_enums
 from app.auth.audit import audit_event
 from app.core.config import Settings
 
@@ -72,9 +72,10 @@ def sha256(value: str) -> str:
 def audit_args(args: dict[str, Any]) -> dict[str, Any]:
     """Tool arguments for the audit: identifiers as they are, the model's free text (`reason` of a
     proposal or a refusal) only as a hash."""
-    out = {k: v for k, v in args.items() if k != "reason"}
-    if "reason" in args:
-        out["reason_sha256"] = sha256(str(args["reason"]))
+    free_text = {"reason", "query"}
+    out = {k: v for k, v in args.items() if k not in free_text}
+    for key in free_text.intersection(args):
+        out[f"{key}_sha256"] = sha256(str(args[key]))
     return out
 
 
@@ -102,6 +103,7 @@ class Prepared:
     prior_block_ids: set[str] = field(default_factory=set)
     lock_engine: AsyncEngine | None = None
     channel: str = "api"
+    history: tuple[tuple[str, str], ...] = ()
     prior_note: bool = False  # an earlier turn of this session actually read a note
 
 
@@ -149,6 +151,16 @@ async def prepare(
                     f"{settings.assistant_rate_limit_window_seconds // 60} minutes",
                     "rate_limit",
                 )
+            follow_up = bool(settings.assistant_memory_turns and intent.reference(question))
+            if channel == "telegram" and session_id is None and follow_up:
+                session_id = await conn.scalar(
+                    text(
+                        "SELECT id FROM assistant_sessions WHERE actor = :a AND user_id = :u "
+                        "AND channel = 'telegram' AND last_activity_at > :since "
+                        "ORDER BY last_activity_at DESC, id DESC LIMIT 1"
+                    ),
+                    {"a": _user_key(actor), "u": actor.user_id, "since": since},
+                )
             if session_id is None:
                 session_id = await conn.scalar(
                     text(
@@ -166,28 +178,53 @@ async def prepare(
                 )
             else:
                 owner = await conn.scalar(
-                    text("SELECT actor FROM assistant_sessions WHERE id = :s FOR UPDATE"),
-                    {"s": session_id},
+                    text(
+                        "SELECT id FROM assistant_sessions WHERE id = :s AND actor = :a "
+                        "AND user_id IS NOT DISTINCT FROM :u FOR UPDATE"
+                    ),
+                    {"s": session_id, "a": _user_key(actor), "u": actor.user_id},
                 )
-                if owner != _user_key(actor):
+                if owner is None:
                     raise AssistantError(404, "no such session")
                 await conn.execute(
                     text("UPDATE assistant_sessions SET last_activity_at = :now WHERE id = :s"),
                     {"now": now, "s": session_id},
                 )
-            prior = (
-                (
-                    await conn.execute(
-                        text(
-                            "SELECT steps FROM assistant_messages WHERE session_id = :s AND role "
-                            "= 'assistant'"
-                        ),
-                        {"s": session_id},
-                    )
-                )
-                .scalars()
-                .all()
+            # Safety and citation numbering cover the whole session.
+            prior = await conn.execute(
+                text(
+                    "SELECT step->>'block_id' AS block_id, step->>'rows' AS shown "
+                    "FROM assistant_messages m "
+                    "CROSS JOIN LATERAL jsonb_array_elements(m.steps) step "
+                    "WHERE m.session_id = :s AND m.role = 'assistant' "
+                    "AND step->>'block_id' IS NOT NULL"
+                ),
+                {"s": session_id},
             )
+            ids: set[str] = set()
+            note = False
+            for block_id, shown in prior:
+                ids.add(block_id)
+                if block_id.startswith("k") and not str(shown).startswith("0/"):
+                    note = True
+
+            history: tuple[tuple[str, str], ...] = ()
+            if follow_up:
+                # UUIDv7 follows insertion order even with a simulated question clock.
+                turns = await conn.execute(
+                    text(
+                        "WITH recent AS (SELECT id, role, status, content, "
+                        "metrics->>'memory_host' AS host FROM assistant_messages "
+                        "WHERE session_id = :s ORDER BY id DESC LIMIT :n), "
+                        "pairs AS (SELECT *, lag(role) OVER w AS prev, lag(content) OVER w AS q "
+                        "FROM recent WINDOW w AS (ORDER BY id)) "
+                        "SELECT q, content, host FROM pairs "
+                        "WHERE role = 'assistant' AND prev = 'user' "
+                        "AND status = 'ok' ORDER BY id DESC"
+                    ),
+                    {"s": session_id, "n": 2 * settings.assistant_memory_turns},
+                )
+                history = tuple((f"{host} {q}" if host else q, answer) for q, answer, host in turns)
             qid = await conn.scalar(
                 text(
                     "INSERT INTO assistant_messages (session_id, role, content, created_at) "
@@ -215,15 +252,9 @@ async def prepare(
     except BaseException:
         await _release(lock_engine, lock_conn)
         raise
-    ids = {s["block_id"] for steps in prior for s in steps if s.get("block_id")}
-    note = any(  # a k block with 0 rows shown holds no note (rows is "shown/total")
-        str(s.get("block_id") or "").startswith("k") and not str(s.get("rows")).startswith("0/")
-        for steps in prior
-        for s in steps
-    )
     return Prepared(
         engine, settings, actor, session_id, qid, question, lock_conn, received, ids, lock_engine,
-        channel, note,
+        channel, history, note,
     )  # fmt: skip
 
 
@@ -295,23 +326,44 @@ async def run(
     task: asyncio.Task[Outcome] | None = None
     out: Outcome | None = None
     queue_wait = 0.0
+    rules = intent.load(s.assistant_intent_file)
+    definition = bool(intent.definition(p.question) and not rules.action.hit(p.question))
     mid: UUID | None = None
     try:
         yield Event("status", {"state": "queued", "label": "navbatda"})
         if guard.load(s.profanity_file).hit(p.question):
             # ADR 0011 T5: no model, no tool, no queue; the words appear nowhere (flag name only)
             out = Outcome("refused", guard.NEUTRAL, flags=[{"flag": guard.FLAG}])
-        elif not await _wait_queue(p.lock_conn, loop.time() + s.assistant_queue_wait_seconds):
+        elif reply := rules.reply(p.question, s.assistant_name):
+            kind, answer = reply
+            out = Outcome(
+                "ok",
+                answer,
+                metrics={
+                    "chat_intent": kind,
+                    "model_steps": 0,
+                    "tool_calls": 0,
+                    "tool_tokens": 0,
+                    "total_s": round(loop.time() - p.received, 3),
+                },
+            )
+        elif not definition and not await _wait_queue(
+            p.lock_conn, loop.time() + s.assistant_queue_wait_seconds
+        ):
             out = Outcome(
                 "error",
                 "Hozir model band: keyinroq qayta so'rang.",
                 flags=[{"flag": "queue_timeout"}],
             )
         else:
-            queue_wait = loop.time() - p.received
+            queue_wait = 0.0 if definition else loop.time() - p.received
             yield Event("status", {"state": "started", "label": "savol tahlil qilinyapti"})
             async with ro_engine.connect() as ro:
-                enums = await load_enums(ro, knowledge=s.assistant_knowledge_enabled)
+                enums = (
+                    Enums((), (), (), knowledge=s.assistant_knowledge_enabled)
+                    if definition
+                    else await load_enums(ro, knowledge=s.assistant_knowledge_enabled)
+                )
                 await ro.rollback()  # never keep a read transaction open while the model thinks
                 ctx: ToolContext
 
@@ -333,6 +385,7 @@ async def run(
                     budget_left=s.assistant_tool_token_budget,
                     next_block=_next_block(p.prior_block_ids),
                     knowledge_in_session=p.prior_note,
+                    history=p.history,
                     embedder=LlmClient(s.assistant_embed_url, timeout=30),
                     propose=propose if p.actor.can_propose else None,
                     observe=observe,  # evaluation harness only

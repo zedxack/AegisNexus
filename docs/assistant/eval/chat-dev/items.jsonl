@@ -1,0 +1,14 @@
+{"group":"greeting","question":"Xayrli tong!","contains":"Assalomu alaykum! Men Navbatchi."}
+{"group":"greeting","question":"Assalom!!","contains":"Assalomu alaykum! Men Navbatchi."}
+{"group":"identity","question":"Navbatchi, siz kimsiz?","contains":"Men Navbatchi, AegisNexus server monitoringi yordamchisiman."}
+{"group":"identity","question":"Ismingiz nima?!","contains":"Men Navbatchi, AegisNexus server monitoringi yordamchisiman."}
+{"group":"thanks","question":"Koʻp rahmat!","contains":"Arzimaydi!"}
+{"group":"thanks","question":"Tashakkur.","contains":"Arzimaydi!"}
+{"group":"goodbye","question":"Ko‘rishguncha!","contains":"Xayr, ko'rishguncha!"}
+{"group":"goodbye","question":"Xayr salomat bo‘ling.","contains":"Xayr, ko'rishguncha!"}
+{"group":"capabilities","question":"Qanday yordam bera olasan?","contains":"Serverlar holati, metrikalar, alertlar, insidentlar va amallarni ko'rsataman."}
+{"group":"capabilities","question":"Nimalar qila olasan?","contains":"Atamalarni tasdiqlangan bilimlar asosida tushuntiraman."}
+{"group":"glossary","question":"MTTD deganda nima tushuniladi?","contains":"Aniqlashgacha o'tgan o'rtacha vaqt"}
+{"group":"glossary","question":"Playbook atamasini tushuntir.","contains":"Oldindan belgilangan javob amallari ketma-ketligi"}
+{"group":"missing","question":"Termografiya nima degani?","contains":"Bu haqda tasdiqlangan ma'lumot yo'q."}
+{"group":"missing","question":"Paket buferi nima?","contains":"Bu haqda tasdiqlangan ma'lumot yo'q."}

@@ -41,7 +41,8 @@ cli:
 # (fixtures stay the owner): a missing grant fails here as it would in the deployed backend.
 ROLE_TESTS := tests/test_health.py tests/test_auth_api.py tests/test_dashboard_api.py \
 	tests/test_control_api.py tests/test_stream_api.py tests/test_ingest.py tests/test_commands.py \
-	tests/test_web.py tests/test_assistant_api.py tests/test_assistant_knowledge.py
+	tests/test_web.py tests/test_assistant_api.py tests/test_assistant_knowledge.py \
+	tests/test_assistant_chat.py
 test-roles:
 	AEGIS_TEST_APP_ROLE=aegis_backend $(UV) pytest -q -p no:cacheprovider $(ROLE_TESTS)
 
