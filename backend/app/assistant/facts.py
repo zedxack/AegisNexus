@@ -33,6 +33,7 @@ from app.assistant.tools import (
 )
 
 BRIEF_WORDS = ("brif", "brief", "kunlik hisobot", "kunlik xulosa")
+TODAY_STATUS = re.compile(r"bugungi (?:umumiy )?(?:holat|vaziyat) (?:nima|qanday)")
 POSTMORTEM = re.compile(r"post-?mortem")
 DAY = re.compile(r"(?<!\d)(20\d\d-\d\d-\d\d)(?!\d)")
 INCIDENT = re.compile(
@@ -96,7 +97,7 @@ def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     if POSTMORTEM.search(q):
         ids = list(dict.fromkeys(INCIDENT.findall(q)))
         return Spec("postmortem", incident=ids[0]) if len(ids) == 1 else None
-    if not any(w in q for w in BRIEF_WORDS):
+    if not any(w in q for w in BRIEF_WORDS) and not TODAY_STATUS.fullmatch(q.strip(" ?!.")):
         return None
     days = list(dict.fromkeys(DAY.findall(q)))
     if len(days) > 1 or any(w in q + " " for w in NOT_ONE_DAY):

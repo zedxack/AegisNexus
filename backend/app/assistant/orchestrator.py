@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.assistant import facts, intent, knowledge, postcheck
+from app.assistant import facts, first_read, intent, knowledge, postcheck
 from app.assistant.format import Block, render_excerpt, truncation_note, utf8_bytes
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
@@ -40,6 +40,7 @@ from app.assistant.prompts import (
 from app.assistant.tools import (
     STEP_LABELS,
     CannotDo,
+    LatestIncidentCause,
     OutsideData,
     SearchKnowledge,
     ToolArgs,
@@ -491,7 +492,7 @@ class Orchestrator:
         self.question = question
         enums = self.ctx.enums
         self.intent = intent.load(self.s.assistant_intent_file)
-        system = system_prompt(self.s, enums)  # full host list: the cached prompt never changes
+        system = system_prompt(self.s, enums)  # stable prefix; live allowlists stay in the grammar
         known, unknown = named_hosts(question, enums.hosts)
         if unknown:  # ADR 0011 T2: refused in code, the model is never called
             reason = unknown_host_reason(unknown, enums.hosts)
@@ -557,42 +558,67 @@ class Orchestrator:
             self.emit(Event("step", data))
             note = facts.INSTRUCTION[spec.kind].format(block=block.block_id)
             messages.append({"role": "user", "content": f"{block.text}\n{note}"})
+        planned = (
+            first_read.plan(question, known)
+            if not spec
+            and not inferred
+            and not self._is_action()
+            and self.s.assistant_max_steps > 0
+            else None
+        )
         seen: dict[str, str] = {}  # canonical tool call -> block id (or outcome)
         tool_calls = 0
         allow_tools = True
+        short_final: Literal["answer", "explain"] | None = None
         while True:
             n = len(self.steps) + 1
             if tool_calls >= self.s.assistant_max_steps:
                 allow_tools = False
-            schema = step_schema(enums, allow_tools=allow_tools)
-            stream, guard = AnswerStream(), CanaryGuard()
-            end: StreamEnd | None = None
-            max_tokens = max(self.s.assistant_answer_max_tokens, self.s.assistant_step_max_tokens)
-            async for item in self.llm.chat_stream(messages, schema=schema, max_tokens=max_tokens):
-                if isinstance(item, StreamEnd):
-                    end = item
-                    break
-                piece = guard.feed(stream.feed(item), final=False)
-                if piece and self.ctx.blocks:
-                    self._mark("ttft_s")
-                    self.emit(Event("token", {"text": piece, "provisional": True}))
-            assert end is not None
-            if self.ctx.blocks and stream.closed and (tail := guard.feed("", final=True)):
-                self.emit(Event("token", {"text": tail, "provisional": True}))
-            try:
-                obj = json.loads(end.text, strict=False)  # raw newlines in the answer are fine
-                tool, args = obj["tool"], obj["args"]
-            except (ValueError, KeyError, TypeError):
-                self.steps.append(
-                    StepRecord(n, "?", {}, "invalid", llm=_timing(end), note=end.text[:200])
+            code_selected = planned is not None
+            if planned is not None:
+                tool, args = planned
+                planned = None
+                step_text = json.dumps({"tool": tool, "args": args}, ensure_ascii=False)
+                model_timing = {}
+            else:
+                schema = step_schema(enums, allow_tools=allow_tools, short_final=short_final)
+                stream, guard = AnswerStream(), CanaryGuard()
+                end: StreamEnd | None = None
+                max_tokens = (
+                    self.s.assistant_answer_max_tokens
+                    if self.ctx.blocks or not allow_tools
+                    else self.s.assistant_step_max_tokens
                 )
-                return Outcome(
-                    "error",
-                    "Javob bera olmadim: model noto'g'ri formatdagi javob qaytardi.",
-                    flags=[{"flag": "invalid_step"}],
-                )
+                if short_final is not None:
+                    max_tokens = min(max_tokens, 180 if short_final == "explain" else 144)
+                async for item in self.llm.chat_stream(
+                    messages, schema=schema, max_tokens=max_tokens
+                ):
+                    if isinstance(item, StreamEnd):
+                        end = item
+                        break
+                    piece = guard.feed(stream.feed(item), final=False)
+                    if piece and self.ctx.blocks:
+                        self._mark("ttft_s")
+                        self.emit(Event("token", {"text": piece, "provisional": True}))
+                assert end is not None
+                step_text, model_timing = end.text, _timing(end)
+                if self.ctx.blocks and stream.closed and (tail := guard.feed("", final=True)):
+                    self.emit(Event("token", {"text": tail, "provisional": True}))
+                try:
+                    obj = json.loads(step_text, strict=False)  # raw newlines in the answer are fine
+                    tool, args = obj["tool"], obj["args"]
+                except (ValueError, KeyError, TypeError):
+                    self.steps.append(
+                        StepRecord(n, "?", {}, "invalid", llm=model_timing, note=step_text[:200])
+                    )
+                    return Outcome(
+                        "error",
+                        "Javob bera olmadim: model noto'g'ri formatdagi javob qaytardi.",
+                        flags=[{"flag": "invalid_step"}],
+                    )
             if tool in FINAL_TOOLS:
-                self.steps.append(StepRecord(n, tool, {}, "final", llm=_timing(end)))
+                self.steps.append(StepRecord(n, tool, {}, "final", llm=model_timing))
                 out = (
                     self._final(tool, args)
                     if self.ctx.blocks
@@ -610,13 +636,18 @@ class Orchestrator:
                     if alt is not None:
                         return alt
                 return out
-            messages.append({"role": "assistant", "content": end.text})
+            messages.append({"role": "assistant", "content": step_text})
             rec = StepRecord(
-                n, tool, args if isinstance(args, dict) else {}, "ok", llm=_timing(end)
+                n,
+                tool,
+                args if isinstance(args, dict) else {},
+                "ok",
+                note="code_first_read" if code_selected else "",
+                llm=model_timing,
             )
             self.steps.append(rec)
             try:
-                parsed = validate_args(tool, args, enums)
+                parsed = validate_args(tool, args, enums, code_selected=code_selected)
             except (ValidationError, ValueError) as e:
                 rec.outcome, rec.note = "invalid", str(e)[:200]
                 messages.append(
@@ -644,7 +675,7 @@ class Orchestrator:
             duplicate = canonical in seen
             label = "takroriy chaqiruv (bajarilmadi)" if duplicate else STEP_LABELS[tool]
             self.emit(Event("step", {"n": n, "tool": tool, "label": label, "args": rec.args,
-                                     "duplicate": duplicate}))  # fmt: skip
+                                     "duplicate": duplicate, "auto": code_selected}))  # fmt: skip
             tool_calls += 1
             if duplicate:
                 rec.outcome = "duplicate"
@@ -696,6 +727,22 @@ class Orchestrator:
             )
             seen[canonical] = b.block_id
             messages.append({"role": "user", "content": b.text})
+            if code_selected:
+                # This exact read already satisfies the selected scope. Still use the normal
+                # constrained final schema, validation, postcheck, and citation handling.
+                allow_tools = False
+                short_final = "explain" if isinstance(parsed, LatestIncidentCause) else "answer"
+                hint = (
+                    "Qisqa sabab: faqat alert qoidasi va metrikaga tayaning. "
+                    "Identifikator, qiymat yoki chegarani yozmang. Dalil bo'lmasa, buni ayting."
+                    if short_final == "explain"
+                    else (
+                        "Bir gapda faqat so'ralgan natijani ayting. "
+                        "Sanashda jami 0 bo'lsa, 0 deb ayting."
+                    )
+                )
+                messages.append({"role": "user", "content": hint})
+
             filt = unasked_filter(tool, parsed, question)
             if filt and b.rows_total == 0 and tool_calls < self.s.assistant_max_steps:
                 retry = await self._retry_without(n, tool, parsed, filt, b.block_id, seen)

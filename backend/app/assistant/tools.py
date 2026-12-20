@@ -142,6 +142,14 @@ def _host(v: str | None, info: ValidationInfo) -> str | None:
     return v
 
 
+class OnlineServers(ToolArgs):
+    online_only: Literal[True]
+
+
+class LatestIncidentCause(ToolArgs):
+    latest_cause: Literal[True]
+
+
 class GetServerStatus(ToolArgs):
     hostname: str
     _h = field_validator("hostname")(_host)
@@ -462,8 +470,13 @@ ARG_MODELS: dict[str, type[ToolArgs]] = {
 }
 
 
-def validate_args(tool: str, args: Any, enums: Enums) -> ToolArgs:
+def validate_args(tool: str, args: Any, enums: Enums, *, code_selected: bool = False) -> ToolArgs:
     """Server-side re-validation of model output (ValueError / ValidationError on failure)."""
+    if code_selected and isinstance(args, dict):
+        if tool == "get_server_status" and "online_only" in args:
+            return OnlineServers.model_validate(args)
+        if tool == "get_incident" and "latest_cause" in args:
+            return LatestIncidentCause.model_validate(args)
     model = ARG_MODELS.get(tool)
     if model is None:
         raise ValueError(f"unknown tool {tool!r}")
@@ -642,7 +655,18 @@ def _fmt(times: list[datetime | None]) -> str:
     return time_context(times)[0]
 
 
-async def get_server_status(ctx: ToolContext, a: GetServerStatus) -> ToolResult:
+async def _online_servers(ctx: ToolContext) -> ToolResult:
+    hosts = await ctx.conn.scalars(
+        text("SELECT hostname FROM servers WHERE is_active AND status = 'online' ORDER BY hostname")
+    )
+    return await _emit(
+        ctx, "get_server_status", {"holat": "online"}, "host", [row(h) for h in hosts], []
+    )
+
+
+async def get_server_status(ctx: ToolContext, a: GetServerStatus | OnlineServers) -> ToolResult:
+    if isinstance(a, OnlineServers):
+        return await _online_servers(ctx)
     srv = (
         await ctx.conn.execute(
             text(
@@ -955,7 +979,48 @@ async def list_actions(ctx: ToolContext, a: ListActions) -> ToolResult:
     )  # fmt: skip
 
 
-async def get_incident(ctx: ToolContext, a: GetIncident) -> ToolResult:
+async def _latest_incident_cause(ctx: ToolContext) -> ToolResult:
+    # The exact latest-cause question needs incident identity and alert evidence. Keep
+    # action history and the audit timeline on the ordinary incident-details path.
+    incident = (
+        await ctx.conn.execute(
+            text(
+                "SELECT i.id, s.hostname, i.root_cause FROM incidents i "
+                "JOIN servers s ON s.id = i.server_id WHERE i.detected_at <= :now "
+                "ORDER BY i.detected_at DESC, i.id DESC LIMIT 1"
+            ),
+            {"now": ctx.now},
+        )
+    ).one_or_none()
+    if incident is None:
+        return await _emit(ctx, "get_incident", {"oxirgi": True}, "id|host|sabab", [], [])
+    alerts = (
+        await ctx.conn.execute(
+            text(
+                "SELECT rule_key, metric, label, detector, severity "
+                "FROM alerts WHERE incident_id = :id ORDER BY started_at DESC, id DESC"
+            ),
+            {"id": incident.id},
+        )
+    ).all()
+    rows = [row(a.rule_key, a.metric, a.label, a.detector, a.severity) for a in alerts]
+    return await _emit(
+        ctx,
+        "get_incident",
+        {
+            "incident_id": ref("i", incident.id),
+            "host": incident.hostname,
+            "sabab": incident.root_cause,
+        },
+        "qoida|metrika|obyekt|detektor|daraja",
+        rows,
+        [],
+    )
+
+
+async def get_incident(ctx: ToolContext, a: GetIncident | LatestIncidentCause) -> ToolResult:
+    if isinstance(a, LatestIncidentCause):
+        return await _latest_incident_cause(ctx)
     iid = await resolve_id(ctx.conn, "i", a.incident_id)
     inc = (
         await ctx.conn.execute(
