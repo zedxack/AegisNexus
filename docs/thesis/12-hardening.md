@@ -372,3 +372,49 @@ baza diskining tezligi natijani o'zgartirishi mumkin. Bu sinovdan u muhit uchun 
   natija fayllari `90e3645` commit'idan oldin boshlangan jarayondan yozilgani uchun `cycle_errors`, `quality_issues`,
   `longest_cycle_gap_s` va `virtual_unsent_batches` maydonlari qayd etilmagan hamda `>1%` xato chegarasi faqat
   ingest va dashboard so'rovlarida tekshirilgan (`analyzer` sikl xatolari bu ishga tushirishda o'lchanmagan).
+
+
+## 9. Sardorning cheklangan suhbati
+
+**Sinovdan keyingi, yopiq to'plamda o'lchanmagan.**
+
+- Salomlashish, tanishuv, minnatdorchilik, xayrlashish va imkoniyatlarni so'rash uchun
+  to'liq iboralar qoidasi ishlaydi. Javobdagi ism ASSISTANT_NAME dan olinadi.
+  Bu yo'l model navbatiga kirmaydi.
+- ASSISTANT_MEMORY_TURNS bitta suhbatdagi so'nggi almashinuvlar sonini belgilaydi.
+  Standart qiymat 4, eng katta qiymat 20, 0 xotirani o'chiradi. PostgreSQL'dagi suhbat
+  egasi va foydalanuvchi identifikatori tekshiriladi. Telegram'da ishorali savol
+  bog'langan foydalanuvchining yaqin Telegram suhbatini davom ettiradi. Yaqinlik mavjud
+  tezlik cheklovi oynasi bilan belgilanadi.
+- «Unda» yoki «o'sha server» uchun oldingi almashinuvdan bitta faol server nomi
+  ajratiladi. Noaniq ishora server nomini so'raydi. Modelga oldingi javoblar va
+  iqtiboslar o'rniga ko'pi bilan 64 UTF-8 baytli tekshirilgan server nomi uzatiladi.
+  Ishora orqali aniqlangan server uchun assistent amal taklif qilmaydi.
+- Atamaning nomi tasdiqlangan yozuv sarlavhasiga bog'lanadi. Sarlavha atamaning o'zi
+  yoki «atama ta'rifi», «atama atamasi» shaklida bo'ladi. Javob
+  assistant_knowledge_approved ko'rinishidan parcha va kN manbasini beradi. Qoralama,
+  bekor qilingan yozuv yoki topilmagan atama uchun ma'lumot yetishmasligi qaytariladi.
+- Bilim qidiruvida mavzu, server va metrika embedding reytingidan oldin tekshiriladi.
+  Mavzular lug'at bilan aniqlanadi. Lug'at tanimagan savol uchun matnda umumiy kalit
+  so'z talab etiladi. Birinchi yozuv to'liq sig'masa, manbali parcha ajratiladi.
+  Bilim qatnashgan suhbatda mavjud amal taklifi cheklovi amal qiladi.
+
+### 9.1 Dev o'lchovi
+
+14 ta yangi savol chat-dev to'plamida tekshirildi. O'lchov test mijozining API so'rovini
+yuborishidan SSE javobi to'liq kelguncha davom etdi. Sinov haqiqiy PostgreSQL va
+egalik tekshiruvi bilan o'tdi. Model navbati qulflandi, model manzili yopiq portga
+qaratildi. Matn, tasdiqlangan manba va ma'lumot yetishmasligi belgisi tekshirildi.
+
+| Savol turi | To'g'ri / jami | Median, ms | Eng uzoq, ms |
+|---|---:|---:|---:|
+| Salomlashish | 2 / 2 | 145.0 | 202.4 |
+| Tanishuv | 2 / 2 | 101.8 | 105.2 |
+| Minnatdorchilik | 2 / 2 | 95.4 | 95.5 |
+| Xayrlashish | 2 / 2 | 94.3 | 95.5 |
+| Imkoniyatlar | 2 / 2 | 101.9 | 102.6 |
+| Tasdiqlangan ta'rif | 2 / 2 | 205.2 | 240.4 |
+| Ta'rif mavjud emas | 2 / 2 | 127.5 | 130.2 |
+
+Bu kichik dev tanlanmasi. Natijalar real foydalanuvchi trafigi, tarmoq kechikishi yoki
+yopiq sinov aniqligini baholamaydi.
