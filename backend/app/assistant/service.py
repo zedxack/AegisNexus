@@ -21,15 +21,16 @@ from uuid import UUID
 
 import anyio
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.assistant import guard, intent, proposals
 from app.assistant.format import Block
 from app.assistant.llm import LlmClient
-from app.assistant.orchestrator import Event, Orchestrator, Outcome
+from app.assistant.orchestrator import Event, Orchestrator, Outcome, glossary_answer
 from app.assistant.proposals import Actor
-from app.assistant.tools import Enums, ProposeAction, ToolContext, assistant_engine, load_enums
+from app.assistant.tools import ProposeAction, ToolContext, assistant_engine, load_enums
 from app.auth.audit import audit_event
 from app.core.config import Settings
 
@@ -151,7 +152,7 @@ async def prepare(
                     f"{settings.assistant_rate_limit_window_seconds // 60} minutes",
                     "rate_limit",
                 )
-            follow_up = bool(settings.assistant_memory_turns and intent.reference(question))
+            follow_up = bool(settings.assistant_memory_turns and intent.uses_history(question))
             if channel == "telegram" and session_id is None and follow_up:
                 session_id = await conn.scalar(
                     text(
@@ -327,7 +328,7 @@ async def run(
     out: Outcome | None = None
     queue_wait = 0.0
     rules = intent.load(s.assistant_intent_file)
-    definition = intent.definition(p.question) is not None
+    term = intent.definition(p.question) if s.assistant_knowledge_enabled else None
     mid: UUID | None = None
     try:
         yield Event("status", {"state": "queued", "label": "navbatda"})
@@ -347,7 +348,19 @@ async def run(
                     "total_s": round(loop.time() - p.received, 3),
                 },
             )
-        elif not definition and not await _wait_queue(
+        elif term:
+            try:
+                async with ro_engine.connect() as ro:
+                    out = await glossary_answer(
+                        ro, term, _next_block(p.prior_block_ids), s.assistant_tool_token_budget
+                    )
+            except DBAPIError:
+                log.warning("assistant glossary lookup unavailable")
+            if out is not None:
+                out.metrics["total_s"] = round(loop.time() - p.received, 3)
+        # Only a real glossary answer can bypass the model queue. A candidate
+        # which missed uses the same queue, enums and timeout as any other turn.
+        if out is None and not await _wait_queue(
             p.lock_conn, loop.time() + s.assistant_queue_wait_seconds
         ):
             out = Outcome(
@@ -355,15 +368,11 @@ async def run(
                 "Hozir model band: keyinroq qayta so'rang.",
                 flags=[{"flag": "queue_timeout"}],
             )
-        else:
-            queue_wait = 0.0 if definition else loop.time() - p.received
+        if out is None:
+            queue_wait = loop.time() - p.received
             yield Event("status", {"state": "started", "label": "savol tahlil qilinyapti"})
             async with ro_engine.connect() as ro:
-                enums = (
-                    Enums((), (), (), knowledge=s.assistant_knowledge_enabled)
-                    if definition
-                    else await load_enums(ro, knowledge=s.assistant_knowledge_enabled)
-                )
+                enums = await load_enums(ro, knowledge=s.assistant_knowledge_enabled)
                 await ro.rollback()  # never keep a read transaction open while the model thinks
                 ctx: ToolContext
 

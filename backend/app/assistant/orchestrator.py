@@ -23,6 +23,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.assistant import facts, intent, knowledge, postcheck
 from app.assistant.format import Block, render_excerpt, truncation_note, utf8_bytes
@@ -195,16 +196,20 @@ def named_hosts(question: str, hosts: tuple[str, ...]) -> tuple[list[str], list[
     return known, unknown
 
 
-def previous_host(history: tuple[tuple[str, str], ...], hosts: tuple[str, ...]) -> str | None:
-    """Carry across a single registered hostname. Stop at ambiguity."""
+def previous_host(
+    history: tuple[tuple[str, str], ...], hosts: tuple[str, ...]
+) -> tuple[str | None, bool]:
+    """Resolved host and ambiguity. A stale name stops the search without restoring an older one."""
     for question, answer in history:
         for value in (question, answer):
             known, unknown = named_hosts(value, hosts)
-            if unknown or len(known) > 1:
-                return None
+            if len(known) + len(unknown) > 1:
+                return None, True
+            if unknown:
+                return None, False
             if known:
-                return known[0]
-    return None
+                return known[0], False
+    return None, False
 
 
 def unknown_host_reason(unknown: list[str], hosts: tuple[str, ...]) -> str:
@@ -339,6 +344,56 @@ class Outcome:
     metrics: dict[str, Any] = field(default_factory=dict)
 
 
+async def glossary_answer(
+    conn: AsyncConnection, term: str, next_block: int, budget: int
+) -> Outcome | None:
+    """Quote a budgeted approved note. A miss leaves the normal runner untouched."""
+    found = await knowledge.glossary(conn, term)
+    if not found:
+        return None
+    block_id = f"k{next_block}"
+    block, excerpt = await render_excerpt(
+        block_id,
+        {"tool": "search_knowledge", "ustunlar": "id|sarlavha|matn"},
+        found.body,
+        lambda body: row(found.id, found.title, body),
+        budget,
+        utf8_bytes,
+    )
+    if block is None:
+        return None
+    answer = f"{excerpt}\n\nManba — {found.title} ({block_id})."
+    checked = postcheck.check(answer, [block_id], {block_id}, [block.text])
+    if checked.rejected:
+        return Outcome("error", checked.answer, flags=checked.flags)
+    flags: list[dict[str, Any]] = [
+        {"flag": "glossary"},
+        {"flag": "knowledge_used", "blocks": [block_id]},
+    ]
+    if block.excerpt:
+        flags.append({"flag": "knowledge_excerpt", "blocks": [block_id]})
+    return Outcome(
+        "ok",
+        answer,
+        [block_id],
+        flags,
+        steps=[
+            StepRecord(
+                1,
+                "search_knowledge",
+                {"query": term},
+                "ok",
+                block_id,
+                "1/1",
+                block.tokens,
+                "glossary",
+            )
+        ],
+        blocks=[block],
+        metrics={"model_steps": 0, "tool_calls": 1, "tool_tokens": block.tokens},
+    )
+
+
 def _timing(end: StreamEnd) -> dict[str, Any]:
     t = end.timings
     return {
@@ -429,8 +484,6 @@ class Orchestrator:
         self.question = question
         enums = self.ctx.enums
         self.intent = intent.load(self.s.assistant_intent_file)
-        if term := intent.definition(question):
-            return await self._definition(term)
         system = system_prompt(self.s, enums)  # full host list: the cached prompt never changes
         known, unknown = named_hosts(question, enums.hosts)
         if unknown:  # ADR 0011 T2: refused in code, the model is never called
@@ -442,15 +495,16 @@ class Orchestrator:
                                      "args": {"reason": reason}, "duplicate": False,
                                      "auto": True}))  # fmt: skip
             return self._refusal(reason, [{"flag": "unknown_host", "hosts": unknown}])
-        if not known and intent.reference(question) and not EVERY_HOST.search(question.lower()):
-            host = previous_host(self.ctx.history, enums.hosts)
-            # Only one validated identifier adds tokens to this turn.
-            if not host or len(host.encode()) > 64:
+        if not known and intent.uses_history(question) and not EVERY_HOST.search(question.lower()):
+            host, ambiguous = previous_host(self.ctx.history, enums.hosts)
+            if ambiguous:
                 return Outcome("ok", "Qaysi serverni nazarda tutdingiz?", insufficient_data=True)
-            self.ctx.propose = None  # an inferred target is read-only
-            self.question = question = f"{host} {question}"
-            known = [host]
-            self.metrics.update(memory_used=True, memory_host=host)
+            # Only one validated identifier adds tokens to this turn.
+            if host and len(host.encode()) <= 64:
+                self.ctx.propose = None  # an inferred target is read-only
+                self.question = question = f"{host} {question}"
+                known = [host]
+                self.metrics.update(memory_used=True, memory_host=host)
         self.ctx.question = question
         if known:  # the grammar (and the re-validation) offer only the hosts the question names
             enums = replace(enums, hosts=tuple(known))
@@ -783,47 +837,6 @@ class Orchestrator:
                 out.answer = f"{out.answer}\n(Eslatma: {'; '.join(self.filter_notes)}.)"
                 out.flags.append({"flag": "unasked_filter_retry"})
         return out
-
-    async def _definition(self, term: str) -> Outcome:
-        """Quote a bounded excerpt and cite its source without sending it to the model."""
-        rec = StepRecord(1, "search_knowledge", {"query": term}, "ok", note="glossary")
-        self.steps.append(rec)
-        flag: dict[str, Any] = {"flag": "glossary"}
-        if self.ctx.enums.knowledge:
-            found = await knowledge.glossary(self.ctx.conn, term)
-            if found:
-                block_id = f"k{self.ctx.next_block}"
-                block, excerpt = await render_excerpt(
-                    block_id,
-                    {"tool": "search_knowledge", "ustunlar": "id|sarlavha|matn"},
-                    found.body,
-                    lambda body: row(found.id, found.title, body),
-                    self.ctx.budget_left,
-                    utf8_bytes,
-                )
-                if block:
-                    answer = f"{excerpt}\n\nManba — {found.title} ({block_id})."
-                    checked = postcheck.check(answer, [block_id], {block_id}, [block.text])
-                    if checked.rejected:
-                        return Outcome("error", checked.answer, flags=checked.flags)
-                    self.ctx.blocks.append(block)
-                    rec.block_id, rec.rows, rec.tokens = block_id, "1/1", block.tokens
-                    return Outcome(
-                        "ok",
-                        answer,
-                        [block_id],
-                        [
-                            flag,
-                            {"flag": "knowledge_used", "blocks": [block_id]},
-                            *(
-                                [{"flag": "knowledge_excerpt", "blocks": [block_id]}]
-                                if block.excerpt
-                                else []
-                            ),
-                        ],
-                    )
-        rec.outcome = "not_found"
-        return Outcome("ok", intent.NO_APPROVED, flags=[flag], insufficient_data=True)
 
     async def _knowledge_only(self, enums: Any, *, fallback: bool = False) -> Outcome | None:
         """12b: a knowledge question is answered ONLY from approved notes. search_knowledge runs

@@ -40,6 +40,7 @@ from app.assistant.format import (
     render_excerpt,
     time_context,
     ts,
+    utf8_bytes,
 )
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.core.config import Settings
@@ -1149,7 +1150,10 @@ async def search_knowledge(
     block_id = f"k{ctx.next_block}"
     header = {"tool": "search_knowledge", "ustunlar": "sarlavha|matn|oxshashlik"}
     rows = [row(f.title, f.body, f"{f.cosine:.2f}") for f in found]
-    block = await render_block(block_id, header, rows, ctx.budget_left, ctx.count)
+    # An empty result needs no tokenizer call. Its byte length bounds the token
+    # cost, allowing a knowledge miss to finish when the chat model is down.
+    count = ctx.count if rows else utf8_bytes
+    block = await render_block(block_id, header, rows, ctx.budget_left, count)
     if found and (block is None or block.rows_shown == 0):
         for note in found:
             # Begin at the earliest relevant sentence. Keep the text after it

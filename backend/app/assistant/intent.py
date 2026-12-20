@@ -115,8 +115,8 @@ def _phrase(value: str) -> str:
     return " ".join(normalise(value).strip(" !?.,:;").split())
 
 
-# The expression is deliberately independent of the YAML. A missing chat rule
-# must never turn a glossary request into an open-domain model question.
+# This recognises candidates for an exact approved glossary lookup.
+# The wording alone cannot decide the route.
 _DEFINITION = re.compile(
     r"(?P<term>.+?)\s+(?:nima(?: degani)?|deganda nima tushuniladi|atamasini tushuntir)"
 )
@@ -129,6 +129,19 @@ _REFERENCE = re.compile(
 
 def reference(question: str) -> bool:
     return _REFERENCE.search(normalise(question)) is not None
+
+
+_SERVER_WORD = r"(?:server|host|node)\w*"
+_SERVER_SELECTION = re.compile(
+    rf"\b(?:qaysi|barcha|har bir)\s+{_SERVER_WORD}\b"
+    rf"|\b{_SERVER_WORD}\s+(?:qaysi|ro'yxat)\w*\b"
+    rf"|\b(?:eng|ro'yxat\w*)\b[^?.!]*\b{_SERVER_WORD}\b"
+    r"|\bqaysi biri\b"
+)
+
+
+def uses_history(question: str) -> bool:
+    return reference(question) and not _SERVER_SELECTION.search(normalise(question))
 
 
 def definition(question: str) -> str | None:

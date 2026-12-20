@@ -9,6 +9,19 @@
 {"group":"capabilities","question":"Qanday yordam bera olasan?","contains":"Serverlar holati, metrikalar, alertlar, insidentlar va amallarni ko'rsataman."}
 {"group":"capabilities","question":"Nimalar qila olasan?","contains":"Atamalarni tasdiqlangan bilimlar asosida tushuntiraman."}
 {"group":"glossary","question":"MTTD deganda nima tushuniladi?","contains":"Aniqlashgacha o'tgan o'rtacha vaqt"}
-{"group":"glossary","question":"Playbook atamasini tushuntir.","contains":"Oldindan belgilangan javob amallari ketma-ketligi"}
-{"group":"missing","question":"Kill switch nima degani?","contains":"Bu haqda tasdiqlangan ma'lumot yo'q."}
-{"group":"missing","question":"Paket buferi nima?","contains":"Bu haqda tasdiqlangan ma'lumot yo'q."}
+{"group":"long_glossary","question":"Playbook atamasini tushuntir.","contains":"Oldindan belgilangan javob amallari ketma-ketligi"}
+{"group":"missing","question":"Kill switch nima degani?"}
+{"group":"missing","question":"Paket buferi nima?"}
+{"group":"long_glossary","question":"Eskalasiyalash atamasini tushuntir.","contains":"Insidentni navbatdagi mas'ulga o'tkazish"}
+{"group":"live","question":"Oxirgi insident sababi nima?"}
+{"group":"live","question":"Ochiq insidentlar soni nima?"}
+{"group":"live","question":"Bugungi holat nima?"}
+{"group":"live","question":"Alertlar sababi nima?"}
+{"group":"selection","question":"Eng ko'p alert bergan server qaysi va uning CPU si qancha?"}
+{"group":"memory_seed","question":"db-01 egasi kim?"}
+{"group":"memory","question":"Unda navbatchi kim?","host":"db-01"}
+{"group":"memory","question":"O'sha serverning egasi kim?","host":"db-01"}
+{"group":"memory","question":"Uning xizmat oynasi qachon?","host":"db-01"}
+{"group":"memory","question":"Unga kim mas'ul?","host":"db-01"}
+{"group":"topic_mismatch","question":"web-01 protsessori normalmi?","note_title":"web-01 RAM normal holat","note_body":"web-01 RAM uchun normal holat."}
+{"group":"topic_mismatch","question":"db-01 zaxira nusxasi necha kun saqlanadi?","note_title":"db-01 TLS sertifikati","note_body":"db-01 sertifikati yetti kun saqlanadi."}

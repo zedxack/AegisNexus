@@ -1,9 +1,11 @@
 """Stage 12c: the real API and Postgres, including a reproducible development measurement."""
 
 import json
+import os
 import statistics
 import time
 from collections import defaultdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,55 +28,11 @@ from tests.test_assistant_knowledge import _knowledge
 DEV = Path(__file__).resolve().parents[2] / "docs/assistant/eval/chat-dev/items.jsonl"
 
 
-@pytest.mark.usefixtures("enabled")
-async def test_chat_dev(
-    api: httpx.AsyncClient, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
-):
-    monkeypatch.setenv("ASSISTANT_NAME", "Navbatchi")
-    monkeypatch.setenv("ASSISTANT_RATE_LIMIT_COUNT", "10")
-    monkeypatch.setenv("ASSISTANT_KNOWLEDGE_ENABLED", "true")
-    monkeypatch.setenv("ASSISTANT_TOOL_TOKEN_BUDGET", "600")
-    get_settings.cache_clear()
-    await _knowledge(engine, "MTTD", "Aniqlashgacha o'tgan o'rtacha vaqt.", "approved")
-    body = "Oldindan belgilangan javob amallari ketma-ketligi. " + "Tartib tafsiloti. " * 40
-    await _knowledge(engine, "Playbook ta'rifi", body, "approved")
-    await _knowledge(engine, "Kill switch", "Bu hali qoralama.", "draft")
-    await _knowledge(engine, "Paket buferi", "Bu matn eskirgan.", "retired")
-    _, headers = await logged_in(engine, api, "viewer")
+def dev_items() -> list[dict[str, Any]]:
+    return [json.loads(line) for line in DEV.read_text().splitlines()]
 
-    results: dict[str, list[tuple[bool, float]]] = defaultdict(list)
-    async with engine.begin() as lock:
-        await lock.execute(
-            text("SELECT pg_advisory_xact_lock(:c, :k)"), {"c": LOCK_CLASS, "k": GLOBAL_KEY}
-        )
-        # Stay below the configured per-user quota by using two distinct authenticated users.
-        for n, line in enumerate(DEV.read_text().splitlines()):
-            if n == 8:
-                _, headers = await logged_in(engine, api, "viewer")
-            item = json.loads(line)
-            start = time.perf_counter()
-            response = await api.post(
-                f"{BASE}/ask", json={"question": item["question"]}, headers=headers
-            )
-            elapsed = (time.perf_counter() - start) * 1000
-            assert response.status_code == 200
-            done = events(response.text)[-1][1]
-            group = item["group"]
-            correct = (
-                done["status"] == "ok"
-                and item["contains"] in done["answer"]
-                and done["metrics"]["model_steps"] == 0
-                and done["insufficient_data"] == (group == "missing")
-                and bool(done["citations"]) == (group == "glossary")
-            )
-            if group == "glossary":
-                correct &= "\n\nManba" in done["answer"] and "k1" in done["blocks"]
-                assert 0 < done["steps"][0]["tokens"] <= 600
-            if item["question"].startswith("Playbook"):
-                assert any(f["flag"] == "knowledge_excerpt" for f in done["flags"])
-                assert done["steps"][0]["rows"] == "1/1"
-            results[group].append((correct, elapsed))
 
+def measure(results: dict[str, list[tuple[bool, float]]]) -> None:
     print("group correct/total median_ms max_ms")
     for group, samples in results.items():
         durations = [ms for _, ms in samples]
@@ -82,7 +40,112 @@ async def test_chat_dev(
             f"{group} {sum(ok for ok, _ in samples)}/{len(samples)} "
             f"{statistics.median(durations):.1f} {max(durations):.1f}"
         )
-    assert all(ok and ms <= 2000 for samples in results.values() for ok, ms in samples)
+    assert all(ok for samples in results.values() for ok, _ in samples), results
+
+
+def flags(done: dict[str, Any]) -> set[str]:
+    return {flag["flag"] for flag in done["flags"]}
+
+
+def routed_to_model(done: dict[str, Any]) -> bool:
+    return (
+        "llm_unavailable" in flags(done)
+        and "prompt_version" in done["metrics"]
+        and "glossary" not in flags(done)
+    )
+
+
+@pytest.mark.usefixtures("enabled")
+async def test_chat_dev(
+    api: httpx.AsyncClient, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ASSISTANT_NAME", "Navbatchi")
+    monkeypatch.setenv("ASSISTANT_RATE_LIMIT_COUNT", "50")
+    monkeypatch.setenv("ASSISTANT_KNOWLEDGE_ENABLED", "true")
+    monkeypatch.setenv("ASSISTANT_MEMORY_TURNS", "4")
+    monkeypatch.setenv("ASSISTANT_TOOL_TOKEN_BUDGET", "600")
+    get_settings.cache_clear()
+    await seed(engine)
+    await _knowledge(engine, "MTTD", "Aniqlashgacha o'tgan o'rtacha vaqt.", "approved")
+    filler = "Tartib tafsiloti. " * 40
+    await _knowledge(
+        engine,
+        "Playbook ta'rifi",
+        "Oldindan belgilangan javob amallari ketma-ketligi. " + filler,
+        "approved",
+    )
+    await _knowledge(
+        engine,
+        "Eskalasiyalash ta'rifi",
+        "Insidentni navbatdagi mas'ulga o'tkazish. " + filler,
+        "approved",
+    )
+    await _knowledge(engine, "Kill switch", "Bu hali qoralama.", "draft")
+    await _knowledge(engine, "Paket buferi", "Bu matn eskirgan.", "retired")
+    _, headers = await logged_in(engine, api, "viewer")
+
+    results: dict[str, list[tuple[bool, float]]] = defaultdict(list)
+    items = dev_items()
+    async with engine.begin() as lock:
+        await lock.execute(
+            text("SELECT pg_advisory_xact_lock(:c, :k)"), {"c": LOCK_CLASS, "k": GLOBAL_KEY}
+        )
+        for item in (i for i in items if "contains" in i):
+            start = time.perf_counter()
+            done = await ask(api, headers, question=item["question"])
+            elapsed = (time.perf_counter() - start) * 1000
+            group = item["group"]
+            glossary = group in {"glossary", "long_glossary"}
+            correct = (
+                done["status"] == "ok"
+                and item["contains"] in done["answer"]
+                and done["metrics"]["model_steps"] == 0
+                and not done["insufficient_data"]
+                and bool(done["citations"]) == glossary
+                and elapsed <= 2000
+            )
+            if glossary:
+                correct &= "\n\nManba" in done["answer"] and "k1" in done["blocks"]
+                assert 0 < done["steps"][0]["tokens"] <= 600
+            if group == "long_glossary":
+                correct &= "knowledge_excerpt" in flags(done) and done["steps"][0]["rows"] == "1/1"
+            results[group].append((correct, elapsed))
+
+        # A glossary miss must acquire the ordinary queue before calling the model.
+        for item in (i for i in items if i["group"] in {"missing", "live"}):
+            done = await ask(api, headers, question=item["question"])
+            assert flags(done) == {"queue_timeout"} and not done["steps"], item["question"]
+
+    session_id = None
+    for item in (i for i in items if "contains" not in i and i["group"] != "topic_mismatch"):
+        group, question = item["group"], item["question"]
+        start = time.perf_counter()
+        if group in {"memory", "memory_seed"}:
+            done = await ask(api, headers, question=question, session_id=session_id)
+            session_id = done["session_id"]
+            correct = (
+                done["status"] == "ok"
+                and done["insufficient_data"]
+                and "knowledge_intent" in flags(done)
+                and done["metrics"].get("memory_host") == item.get("host")
+            )
+        else:
+            done = await ask(api, headers, question=question)
+            correct = routed_to_model(done) and "memory_host" not in done["metrics"]
+        results[group].append((correct, (time.perf_counter() - start) * 1000))
+
+    # Give selection a conflicting history and check that it still owns its scope.
+    for item in (i for i in items if i["group"] == "selection"):
+        start = time.perf_counter()
+        done = await ask(api, headers, question=item["question"], session_id=session_id)
+        results["selection"].append(
+            (
+                routed_to_model(done) and "memory_host" not in done["metrics"],
+                (time.perf_counter() - start) * 1000,
+            )
+        )
+
+    measure(results)
 
 
 async def ask(api: httpx.AsyncClient, headers: dict[str, str], **body: Any) -> dict[str, Any]:
@@ -115,9 +178,16 @@ async def test_memory_is_bounded_and_scoped(
     assert follow["metrics"]["memory_used"] is True
     assert follow["flags"][0]["flag"] == "llm_unavailable"
     after_limit = await ask(api, headers, question="Unda disk bo\u2018shmi?", session_id=sid)
-    assert after_limit["insufficient_data"] and "Qaysi server" in after_limit["answer"]
+    assert routed_to_model(after_limit) and "memory_host" not in after_limit["metrics"]
     new_session = await ask(api, headers, question="U ishlayaptimi?")
-    assert new_session["insufficient_data"] and "Qaysi server" in new_session["answer"]
+    assert routed_to_model(new_session) and "memory_host" not in new_session["metrics"]
+
+    multi = await ask(api, headers, question="web-01 va db-01 holati qanday?")
+    ambiguous = await ask(
+        api, headers, question="Unda disk bo'shmi?", session_id=multi["session_id"]
+    )
+    assert ambiguous["insufficient_data"] and "Qaysi server" in ambiguous["answer"]
+    assert "memory_host" not in ambiguous["metrics"]
 
     _, other_headers = await logged_in(engine, api, "viewer")
     response = await api.post(
@@ -166,7 +236,7 @@ def test_only_the_current_subject_can_supply_knowledge() -> None:
         "web-01 PostgreSQL TLS sertifikati har oy yangilanadi.",
         hosts,
     )
-    assert previous_host((("web-01 va db-01", ""), ("web-01", "")), hosts) is None
+    assert previous_host((("web-01 va db-01", ""), ("web-01", "")), hosts) == (None, True)
 
 
 async def test_oversized_first_of_two_notes_yields_a_nonempty_budgeted_excerpt() -> None:
@@ -272,3 +342,92 @@ async def test_failed_turn_does_not_restore_an_older_server(
     assert failed["status"] == "error"
     follow = await ask(api, headers, question="Unda disk qancha?", session_id=sid)
     assert follow["metrics"]["memory_host"] == "db-01"
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [
+        "Eng ko'p alert bergan server qaysi va uning CPU si qancha?",
+        "Qaysi server ishlamayapti va uning alertlari qanday?",
+        "Barcha serverlarni uning alertlari bilan solishtir.",
+        "Har bir serverning alertlarini va uning CPU sini ayt.",
+        "Serverlar ro'yxati va uning metrikalari.",
+    ],
+)
+def test_selection_supersedes_history(selection: str) -> None:
+    assert intent.reference(selection)
+    assert not intent.uses_history(selection)
+    assert intent.uses_history("Unda qaysi alertlar bor?")
+
+
+@pytest.mark.usefixtures("enabled")
+@pytest.mark.assistant_model
+async def test_chat_dev_topic_mismatches(
+    api: httpx.AsyncClient, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.assistant.llm import LlmClient
+
+    url = os.environ.get("AEGIS_CHAT_DEV_EMBED_URL")
+    if not url or not await LlmClient(url).health():
+        pytest.skip("set AEGIS_CHAT_DEV_EMBED_URL to the real embedding server")
+    monkeypatch.setenv("ASSISTANT_EMBED_URL", url)
+    monkeypatch.setenv("ASSISTANT_KNOWLEDGE_ENABLED", "true")
+    get_settings.cache_clear()
+    await seed(engine)
+    items = [i for i in dev_items() if i["group"] == "topic_mismatch"]
+    client = LlmClient(url)
+    for item in items:
+        title, body = item["note_title"], item["note_body"]
+        (vector,) = await client.embed([f"search_document: {title}. {body}"])
+        await _knowledge(engine, title, body, "approved", vector)
+
+    _, headers = await logged_in(engine, api, "viewer")
+    results: dict[str, list[tuple[bool, float]]] = defaultdict(list)
+    for item in items:
+        start = time.perf_counter()
+        done = await ask(api, headers, question=item["question"])
+        result = (
+            done["status"] == "ok"
+            and done["insufficient_data"]
+            and not done["citations"]
+            and "knowledge_intent" in flags(done)
+            and done["metrics"]["model_steps"] == 0
+            and done["steps"][0]["rows"] == "0/0"
+        )
+        results["topic_mismatch"].append((result, (time.perf_counter() - start) * 1000))
+    measure(results)
+
+
+@pytest.mark.usefixtures("enabled")
+@pytest.mark.assistant_model
+async def test_chat_dev_live_model(
+    api: httpx.AsyncClient, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.assistant.llm import LlmClient
+
+    url = os.environ.get("AEGIS_CHAT_DEV_LLM_URL")
+    if not url or not await LlmClient(url).health():
+        pytest.skip("set AEGIS_CHAT_DEV_LLM_URL to the real chat model")
+    monkeypatch.setenv("ASSISTANT_LLM_URL", url)
+    get_settings.cache_clear()
+    await seed(engine, datetime.now(UTC))
+    _, headers = await logged_in(engine, api, "viewer")
+    results: dict[str, list[tuple[bool, float]]] = defaultdict(list)
+    live_tools = {
+        "get_incident",
+        "list_incidents",
+        "list_alerts",
+        "get_server_status",
+        "get_metric_summary",
+    }
+    calls = 0
+    for item in (i for i in dev_items() if i["group"] == "live"):
+        start = time.perf_counter()
+        done = await ask(api, headers, question=item["question"])
+        result = "glossary" not in flags(done) and done["metrics"].get("model_steps", 0) > 0
+        tools = [step["tool"] for step in done["steps"] if step.get("block")]
+        calls += any(tool in live_tools for tool in tools)
+        print(f"live model {item['question']!r}: {done['status']}, tools={tools}")
+        results["live_model"].append((result, (time.perf_counter() - start) * 1000))
+    print(f"live tool evidence {calls}/{len(results['live_model'])}")
+    measure(results)
