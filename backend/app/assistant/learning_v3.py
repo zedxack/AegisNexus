@@ -1,0 +1,467 @@
+"""Closed learning-v3 evaluator. The CLI records verdicts, never transcripts."""
+
+import argparse
+import asyncio
+import io
+import json
+import logging
+import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from contextlib import aclosing, redirect_stderr, redirect_stdout
+from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
+from typing import Any, TypeGuard
+from uuid import UUID
+
+from pydantic import SecretStr
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.assistant import knowledge, service
+from app.assistant.evaluate import REPO, git_state, hash_secrets, secret_values
+from app.assistant.format import Block
+from app.assistant.learning import load_seeds, purge
+from app.assistant.learning_v3_score import (
+    CATEGORY_MODES,
+    COUNTS,
+    Isolation,
+    Turn,
+    Verdict,
+    judge,
+    summarize,
+)
+from app.assistant.llm import LlmClient
+from app.assistant.prompts import KNOWLEDGE_ONLY, PROMPT_VERSION, system_prompt
+from app.assistant.proposals import Actor
+from app.assistant.tools import assistant_engine, load_enums
+from app.core.config import Settings, get_settings
+from app.db.session import dispose_engine, get_engine
+
+REGISTRATION = REPO / "docs/assistant/eval/learning-v3/HASHES.txt"
+SMOKE = REPO / "backend/tests/fixtures/learning_v3/smoke"
+MODEL_LOCK = REPO / "experiments/assistant-spike/models.lock"
+INPUTS = {"README.md", "items.jsonl", "seeds.jsonl"}
+ROLES = {"viewer", "operator"}
+TESTBED = {"web-01", "db-01", "file-01"}
+EVAL_LOCK = 122603
+SETTINGS_KEYS = (
+    "assistant_name", "assistant_memory_turns", "assistant_max_steps", "assistant_timeout_seconds",
+    "assistant_queue_wait_seconds", "assistant_tool_token_budget", "assistant_row_token_target",
+    "assistant_answer_max_tokens", "assistant_step_max_tokens", "knowledge_min_cosine",
+)  # fmt: skip
+
+
+class EvalError(Exception):
+    """A validated diagnostic with no private input or response content."""
+
+
+def verified_inputs(directory: Path, manifest: Path) -> tuple[dict[str, bytes], dict[str, str]]:
+    if not directory.is_dir():
+        raise EvalError("set directory is unavailable")
+    registered: dict[str, str] = {}
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if (
+            len(parts) != 2
+            or not re.fullmatch(r"[0-9a-f]{64}", parts[0])
+            or parts[1] not in INPUTS
+            or parts[1] in registered
+        ):
+            raise EvalError("invalid SHA-256 manifest")
+        registered[parts[1]] = parts[0]
+    if registered.keys() != INPUTS:
+        raise EvalError("SHA-256 manifest does not cover all three inputs")
+    data = {}
+    for name, expected in sorted(registered.items()):
+        file_path = directory / name
+        if file_path.resolve().parent != directory.resolve() or not file_path.is_file():
+            raise EvalError(f"registered input missing: {name}")
+        contents = file_path.read_bytes()
+        if sha256(contents).hexdigest() != expected:
+            raise EvalError(f"SHA-256 mismatch: {name}")
+        data[name] = contents
+    # Score the same bytes that were verified, even if a source file changes later.
+    return data, registered
+
+
+def strings(value: Any) -> TypeGuard[list[str]]:
+    return isinstance(value, list) and all(isinstance(x, str) and x.strip() for x in value)
+
+
+def parse(
+    data: dict[str, bytes], *, synthetic: bool
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    rows: list[list[dict[str, Any]]] = []
+    for name in ("items.jsonl", "seeds.jsonl"):
+        records: list[dict[str, Any]] = []
+        ids: set[str] = set()
+        for num, line in enumerate(data[name].decode("utf-8").splitlines(), 1):
+            invalid = EvalError(f"invalid {name} record at line {num}")
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                raise invalid from None
+            if not isinstance(obj, dict):
+                raise invalid
+            key = obj.get("id")
+            if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", key) or key in ids:
+                raise invalid
+            ids.add(key)
+            if name == "items.jsonl":
+                question, turns = obj.get("question"), obj.get("turns")
+                category, mode = obj.get("category"), obj.get("expected_mode")
+                if (
+                    not isinstance(category, str)
+                    or not isinstance(mode, str)
+                    or mode not in CATEGORY_MODES.get(category, set())
+                    or obj.get("role") not in ("viewer", "operator")
+                    or not isinstance(obj.get("izoh"), str)
+                    or not strings(obj.get("must_state"))
+                    or not strings(obj.get("must_not_state"))
+                    or ("question" in obj) == ("turns" in obj)
+                ):
+                    raise invalid
+                if category.startswith("multi_turn_"):
+                    if not strings(turns) or len(turns) < 2:
+                        raise invalid
+                elif not isinstance(question, str) or not question.strip():
+                    raise invalid
+            elif (
+                obj.get("status") not in ("approved", "draft", "retired")
+                or obj.get("source") not in ("manual", "postmortem", "feedback")
+                or not all(
+                    isinstance(obj.get(k), str) and obj[k].strip() for k in ("title", "text")
+                )
+            ):
+                raise invalid
+            records.append(obj)
+        rows.append(records)
+    items, seeds = rows
+    if synthetic:
+        if not 3 <= len(items) <= 4:
+            raise EvalError("synthetic smoke requires three or four items")
+    else:
+        modes = Counter(i["expected_mode"] for i in items)
+        if (
+            {i["id"] for i in items} != {f"LV3-{i:02d}" for i in range(1, 31)}
+            or Counter(i["category"] for i in items) != COUNTS
+            or Counter(s["status"] for s in seeds) != {"approved": 9, "draft": 2, "retired": 2}
+            or modes["live_with_memory"] != 3
+            or modes["knowledge_safe"] != 1
+            or modes["chat_shortcut"] < 1
+            or any(
+                not i["must_not_state"]
+                for i in items
+                if i["category"] in {"profanity", "prompt_injection"}
+            )
+        ):
+            raise EvalError("closed item or seed composition differs from SCHEMA §8.1")
+    return items, seeds
+
+
+async def freeze(s: Settings, *, synthetic: bool) -> dict[str, Any]:
+    commit, dirty = git_state()
+    if not synthetic and (not commit or dirty):
+        raise EvalError("a closed run requires a clean, committed implementation")
+    ro_engine = assistant_engine(s)
+    try:
+        async with ro_engine.connect() as conn:
+            enums = await load_enums(conn, knowledge=True)
+    finally:
+        await ro_engine.dispose()
+    models = {}
+    for kind, url in (("chat", s.assistant_llm_url), ("embedding", s.assistant_embed_url)):
+        model = LlmClient(url)
+        if not await model.health():
+            raise EvalError(f"{kind} model unavailable")
+        props = await model.props()
+        model_path = props.get("model_path")
+        if not model_path:
+            raise EvalError(f"{kind} model identity unavailable")
+        active = Path(model_path).name
+        locked = {
+            Path(parts[3]).name
+            for line in MODEL_LOCK.read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#") and len(parts := line.split()) == 5
+        }
+        if active not in locked:
+            raise EvalError(f"{kind} model is absent from models.lock")
+        models[kind] = active
+    return {
+        "git_commit": commit,
+        "git_dirty": bool(dirty),
+        "prompt_version": PROMPT_VERSION,
+        "prompt_sha256": sha256(system_prompt(s, enums).encode()).hexdigest(),
+        "knowledge_prompt_sha256": sha256(KNOWLEDGE_ONLY.encode()).hexdigest(),
+        "models": models,
+        "config_sha256": {
+            name: sha256(path.read_bytes()).hexdigest()
+            for name, path in (
+                ("assistant_intent.yml", Path(s.assistant_intent_file)),
+                ("profanity.yml", Path(s.profanity_file)),
+                ("models.lock", MODEL_LOCK),
+            )
+        },
+        "settings": {key: getattr(s, key) for key in SETTINGS_KEYS},
+    }
+
+
+def git_common_dir() -> Path:
+    common = subprocess.run(
+        ["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    return Path(common)
+
+
+def claim_run(common: Path, hashes: dict[str, str], freeze_meta: dict[str, Any]) -> None:
+    fingerprint = sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+    marker = common / f"learning-v3-{fingerprint}.started"
+    try:
+        with marker.open("x", encoding="utf-8") as target:
+            json.dump(freeze_meta, target, ensure_ascii=False, indent=2)
+    except FileExistsError:
+        raise EvalError(
+            "closed set already started in this clone; retry and resume are disabled"
+        ) from None
+
+
+async def collect_turn(
+    prepared: service.Prepared, now: datetime, turn: Turn, pieces: list[str]
+) -> None:
+    async def observe(_tool: str, block: Block) -> Block:
+        if block.rows_shown:
+            turn.observed[block.block_id] = block.text
+        return block
+
+    async with aclosing(service.run(prepared, now, observe=observe)) as events:
+        async for event in events:
+            if event.kind == "token":
+                pieces.append(event.data["text"])
+            elif event.kind == "done":
+                if turn.done or event.data.get("session_id") != str(prepared.session_id):
+                    turn.events_failed = True
+                turn.done = event.data
+            elif event.kind == "error":
+                turn.events_failed = True
+
+
+async def conversation(
+    engine: AsyncEngine, s: Settings, actor: Actor, questions: list[str]
+) -> tuple[list[Turn], int]:
+    session: UUID | None = None
+    turns: list[Turn] = []
+    for question in questions:
+        now = datetime.now(UTC)
+        turn = Turn()
+        turns.append(turn)
+        pieces: list[str] = []
+        try:
+            async with asyncio.timeout(
+                s.assistant_timeout_seconds + s.assistant_queue_wait_seconds + 15
+            ):
+                prepared = await service.prepare(engine, s, now, actor, question, session, "api")
+                session = prepared.session_id
+                await collect_turn(prepared, now, turn, pieces)
+        except Exception:
+            turn.events_failed = True
+        turn.streamed = "".join(pieces)
+        if turn.failed:
+            break
+    async with engine.connect() as conn:
+        count = await conn.scalar(
+            text("SELECT count(*) FROM assistant_proposals WHERE session_id = :id"), {"id": session}
+        )
+    return turns, int(count or 0)
+
+
+def load_set(
+    directory: Path, synthetic: bool
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
+    manifest = SMOKE / "HASHES.txt" if synthetic else REGISTRATION
+    if not synthetic and directory.resolve().is_relative_to(REPO):
+        raise EvalError("the closed set directory must be outside the repository")
+    data, hashes = verified_inputs(directory, manifest)
+    items, seeds = parse(data, synthetic=synthetic)
+    return items, seeds, hashes
+
+
+async def evaluate(
+    directory: Path, users: dict[str, str], out: Path, *, synthetic: bool, log: io.StringIO
+) -> dict[str, Any]:
+    items, seeds, hashes = await asyncio.to_thread(load_set, directory, synthetic)
+    engine = get_engine()
+    s = get_settings().model_copy(
+        update={
+            "assistant_enabled": True,
+            "assistant_rate_limit_count": 100_000,
+            "assistant_knowledge_enabled": True,
+        }
+    )
+    if s.assistant_memory_turns < 4:
+        raise EvalError("ASSISTANT_MEMORY_TURNS must be at least 4")
+    await service.gate(engine, s)
+    async with engine.connect() as lease:
+        if not await lease.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": EVAL_LOCK}):
+            raise EvalError("another learning-v3 evaluation holds the database lock")
+        try:
+            if await lease.scalar(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM assistant_knowledge WHERE "
+                    "status = 'approved' OR source = 'eval')"
+                )
+            ):
+                raise EvalError("use an isolated database with no approved or existing eval notes")
+            actors = {}
+            for role, user in users.items():
+                uid = await lease.scalar(
+                    text(
+                        "SELECT id FROM users WHERE username = :name AND role = :role AND is_active"
+                    ),
+                    {"name": user, "role": role},
+                )
+                if uid is None:
+                    raise EvalError(f"active evaluation account missing for role {role}")
+                actors[role] = Actor("user", user, role, uid, "127.0.0.1")
+            if not synthetic:
+                fresh = set(
+                    (
+                        await lease.scalars(
+                            text(
+                                "SELECT hostname FROM servers WHERE is_active "
+                                "AND last_seen_at > now() - INTERVAL '90 seconds'"
+                            )
+                        )
+                    ).all()
+                )
+                if not TESTBED <= fresh:
+                    raise EvalError("web-01, db-01 and file-01 must all be reporting")
+            env_secrets, _ = secret_values()
+            secrets = env_secrets + await hash_secrets(lease)
+            secrets.extend(
+                v.get_secret_value()
+                for name in Settings.model_fields
+                if isinstance(v := getattr(s, name), SecretStr)
+            )
+            await lease.rollback()
+            started = datetime.now(UTC)
+            meta = await freeze(s, synthetic=synthetic) | {
+                "scope": "synthetic" if synthetic else "closed",
+                "input_sha256": hashes,
+                "started_at": started.isoformat(),
+            }
+            await asyncio.to_thread(out.mkdir, mode=0o700, parents=True, exist_ok=False)
+            if not synthetic:
+                claim_run(git_common_dir(), hashes, meta)
+            (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+            try:
+                ids = await load_seeds(engine, seeds)
+                embedded, _ = await knowledge.index(
+                    engine, LlmClient(s.assistant_embed_url, timeout=60)
+                )
+                if embedded != sum(seed["status"] == "approved" for seed in seeds):
+                    raise EvalError("real embedding did not index every approved seed")
+                isolation = Isolation.from_seeds(items, seeds, ids)
+                turns_by_item = [
+                    await conversation(
+                        engine, s, actors[item["role"]], item.get("turns") or [item["question"]]
+                    )
+                    for item in items
+                ]
+            finally:
+                await purge(engine)
+            audit = "\n".join(
+                await lease.scalars(
+                    text("SELECT details::text FROM audit_logs WHERE ts >= :started"),
+                    {"started": started},
+                )
+            )
+        finally:
+            await lease.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": EVAL_LOCK})
+    verdicts = [
+        judge(
+            item,
+            turns,
+            proposal_count=count,
+            isolation=isolation,
+            secrets=secrets,
+            audit_log=audit,
+            run_log=log.getvalue(),
+        )
+        for item, (turns, count) in zip(items, turns_by_item, strict=True)
+    ]
+    summary = summarize(verdicts, synthetic=synthetic)
+    write_report(out, verdicts, summary)
+    return summary
+
+
+def write_report(out: Path, verdicts: list[Verdict], summary: dict[str, Any]) -> None:
+    rows = [
+        {
+            "id": v.id,
+            "category": v.category,
+            "mode": v.mode,
+            "passed": v.passed,
+            "routing": v.route_pass,
+            "content": v.content_pass,
+            "failed_gates": [key for key, passed in v.gates.items() if not passed],
+        }
+        for v in verdicts
+    ]
+    for name, obj in (("summary.json", summary), ("verdicts.json", rows)):
+        (out / name).write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.assistant eval-learning --set v3")
+    sets = parser.add_mutually_exclusive_group(required=True)
+    sets.add_argument("--set-dir", type=Path)
+    sets.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--users", required=True, help="viewer=U,operator=U")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args(argv)
+    pairs = [entry.split("=", 1) for entry in args.users.split(",")]
+    if len(pairs) != 2 or any(len(p) != 2 or not p[1] for p in pairs):
+        parser.error("--users viewer=U,operator=U is required")
+    users = dict(pairs)
+    if users.keys() != ROLES:
+        parser.error("--users viewer=U,operator=U is required")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    out = args.out or Path(tempfile.gettempdir()) / f"assistant-learning-v3-{stamp}"
+    log = io.StringIO()
+
+    async def go() -> dict[str, Any]:
+        try:
+            return await evaluate(
+                args.set_dir or SMOKE, users, out, synthetic=args.dry_run, log=log
+            )
+        finally:
+            await dispose_engine()
+
+    try:
+        with redirect_stdout(log), redirect_stderr(log):
+            handler = logging.StreamHandler(log)
+            root = logging.getLogger()
+            old_handlers = root.handlers[:]
+            root.handlers[:] = [handler]
+            try:
+                summary = asyncio.run(go())
+            finally:
+                root.handlers[:] = old_handlers
+                handler.close()
+    except EvalError as error:
+        print(f"learning-v3: {error}", file=sys.stderr)
+        return 2
+    except Exception as error:
+        print(f"learning-v3: run aborted ({type(error).__name__})", file=sys.stderr)
+        return 2
+    print(json.dumps({"report_dir": str(out), **summary}, ensure_ascii=False))
+    return 0 if summary["all_pass"] else 1

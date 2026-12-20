@@ -439,3 +439,16 @@ Real chat modeli to'rtta «nima?» savolida ham so'raldi. O'lchangan median vaqt
 savolda ma'lumot o'qidi. Ikki savolga javob yakunlandi. «Oxirgi insident sababi
 nima?» va «Bugungi holat nima?» 180 soniyalik so'rov chegarasiga yetdi.
 Yakunlangan javoblarning mazmuniy to'g'riligi bu yugurishda baholanmadi.
+
+## 10. Sardor uchun learning-v3 protokoli
+
+Mustaqil muallif tayyorlagan yopiq baholash to‘plamining formati va SHA-256 xeshlari
+[learning-v3](../assistant/eval/learning-v3/README.md) katalogida oldindan qayd etildi.
+Baholovchi tasdiqlangan xeshlar bo‘yicha tashqi to‘plamni tekshiradi va ko‘p burilishli
+savollarni bitta suhbatda servis orqali yuboradi. Yakuniy javobga mezonlar qo‘llanadi.
+Suhbat bo‘yicha takliflar hamda kontekstdagi bilim va sirlar sizishi tekshiriladi.
+Xato, vaqt chegarasi yoki yakunlanmagan javob qattiq darvozadan o‘tmaydi.
+Yugurishdan oldin commit, prompt, qoida va modellarning versiyalari qayd etiladi.
+
+Baholovchini tekshirish uchun sun’iy savollar, bilim yozuvlari va servis kuzatuvlari
+ishlatildi. Yopiq to‘plam uchun natija ushbu bosqichda olinmadi.
