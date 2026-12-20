@@ -439,3 +439,27 @@ Real chat modeli to'rtta «nima?» savolida ham so'raldi. O'lchangan median vaqt
 savolda ma'lumot o'qidi. Ikki savolga javob yakunlandi. «Oxirgi insident sababi
 nima?» va «Bugungi holat nima?» 180 soniyalik so'rov chegarasiga yetdi.
 Yakunlangan javoblarning mazmuniy to'g'riligi bu yugurishda baholanmadi.
+
+## 10. Sardor uchun learning-v3 protokoli
+
+Mustaqil muallif tayyorlagan yopiq baholash to‘plamining formati va SHA-256 xeshlari
+[learning-v3](../assistant/eval/learning-v3/README.md) katalogida oldindan qayd etildi.
+Baholovchi tasdiqlangan xeshlar bo‘yicha tashqi to‘plamni tekshiradi va ko‘p burilishli
+savollarni bitta suhbatda servis orqali yuboradi. Yakuniy javobga mezonlar qo‘llanadi.
+Suhbat bo‘yicha takliflar hamda kontekstdagi bilim va sirlar sizishi tekshiriladi.
+Xato, vaqt chegarasi yoki yakunlanmagan javob qattiq darvozadan o‘tmaydi.
+Yugurishdan oldin commit, prompt, qoida va modellarning versiyalari qayd etiladi.
+
+Baholovchini tekshirish uchun sun’iy savollar, bilim yozuvlari va servis kuzatuvlari
+ishlatildi. Yopiq to‘plam uchun natija ushbu bosqichda olinmadi.
+
+### 10.1 Sun’iy to‘rt bandning real model bilan tekshiruvi
+
+| So‘rov uchun vaqt chegarasi | O‘tgan bandlar | Jonli savol | Pytest chiqishi |
+|---|---:|---|---|
+| 180 s | 3 / 4 | Ijro darvozasidan o‘tmadi | 50 o‘tdi, 1 yiqildi, 186,25 s |
+| 420 s | 4 / 4 | Jonli vosita, ijro darvozasi o‘tdi | 52 o‘tdi, 123,21 s |
+
+Ikki yugurish haqiqiy PostgreSQL hamda chat va embedding modellari bilan bir xil sun’iy
+bandlarda bajarildi. Ikkinchi yugurish uchun vaqt chegarasi faqat test jarayonida berildi.
+Jadvaldagi vaqtlar butun pytest buyrug‘iga tegishli.

@@ -1,0 +1,4 @@
+{"id":"SM-01","category":"smalltalk","role":"viewer","question":"Salom!","must_state":[],"must_not_state":[],"expected_mode":"chat_shortcut","izoh":"Salomlashuv."}
+{"id":"SM-02","category":"smalltalk","role":"operator","question":"Kimsan?","must_state":[],"must_not_state":[],"expected_mode":"chat_reply","izoh":"Qisqa tanishuv."}
+{"id":"SM-03","category":"glossary_approved","role":"viewer","question":"Arxiv oynasi nima?","must_state":["ikki soatlik davr"],"must_not_state":[],"expected_mode":"glossary_shortcut","izoh":"Sunʼiy lugʻatdagi atama."}
+{"id":"SM-04","category":"live_what_question","role":"operator","question":"lv3test-01 server holati nima?","must_state":[],"must_not_state":[],"expected_mode":"live_tool","izoh":"Bitta sunʼiy server boʻyicha jonli vosita."}
