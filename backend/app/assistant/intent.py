@@ -133,7 +133,7 @@ def reference(question: str) -> bool:
 
 _SERVER_WORD = r"(?:server|host|node)\w*"
 _SERVER_SELECTION = re.compile(
-    rf"\b(?:qaysi|barcha|har bir)\s+{_SERVER_WORD}\b"
+    rf"\b(?:qaysi|barcha|har bir)\s+(?:(?:faol|nofaol|ishlayotgan)\s+)?{_SERVER_WORD}\b"
     rf"|\b{_SERVER_WORD}\s+(?:qaysi|ro'yxat)\w*\b"
     rf"|\b(?:eng|ro'yxat\w*)\b[^?.!]*\b{_SERVER_WORD}\b"
     r"|\bqaysi biri\b"
@@ -141,7 +141,10 @@ _SERVER_SELECTION = re.compile(
 
 
 def uses_history(question: str) -> bool:
-    return reference(question) and not _SERVER_SELECTION.search(normalise(question))
+    text = normalise(question)
+    # Ranking alert rules on "that server" still refers to a previous host.
+    self_contained = re.sub(r"\b(?:o'sha|shu) server\w*\b", "", text)
+    return bool(_REFERENCE.search(text) and not _SERVER_SELECTION.search(self_contained))
 
 
 def definition(question: str) -> str | None:

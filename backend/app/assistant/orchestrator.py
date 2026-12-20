@@ -496,12 +496,13 @@ class Orchestrator:
                                      "auto": True}))  # fmt: skip
             return self._refusal(reason, [{"flag": "unknown_host", "hosts": unknown}])
         if not known and intent.uses_history(question) and not EVERY_HOST.search(question.lower()):
+            # A model may gather facts, but cannot propose on an implicit target.
+            self.ctx.propose = None
             host, ambiguous = previous_host(self.ctx.history, enums.hosts)
             if ambiguous:
                 return Outcome("ok", "Qaysi serverni nazarda tutdingiz?", insufficient_data=True)
             # Only one validated identifier adds tokens to this turn.
             if host and len(host.encode()) <= 64:
-                self.ctx.propose = None  # an inferred target is read-only
                 self.question = question = f"{host} {question}"
                 known = [host]
                 self.metrics.update(memory_used=True, memory_host=host)

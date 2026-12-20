@@ -1183,7 +1183,7 @@ async def search_knowledge(
 
 async def propose_action(ctx: ToolContext, a: ProposeAction) -> ToolResult:
     if ctx.propose is None:
-        raise ToolRefused("bu foydalanuvchi (viewer) amal taklif qila olmaydi")
+        raise ToolRefused("bu savol uchun amal taklif qilishga ruxsat yo'q")
     if ctx.knowledge_in_session or any(
         b.block_id.startswith("k") and b.rows_shown for b in ctx.blocks
     ):

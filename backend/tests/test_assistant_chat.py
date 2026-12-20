@@ -349,6 +349,7 @@ async def test_failed_turn_does_not_restore_an_older_server(
     [
         "Eng ko'p alert bergan server qaysi va uning CPU si qancha?",
         "Qaysi server ishlamayapti va uning alertlari qanday?",
+        "Qaysi faol server jim va uning oxirgi metrikasi nima?",
         "Barcha serverlarni uning alertlari bilan solishtir.",
         "Har bir serverning alertlarini va uning CPU sini ayt.",
         "Serverlar ro'yxati va uning metrikalari.",
@@ -358,6 +359,7 @@ def test_selection_supersedes_history(selection: str) -> None:
     assert intent.reference(selection)
     assert not intent.uses_history(selection)
     assert intent.uses_history("Unda qaysi alertlar bor?")
+    assert intent.uses_history("Eng ko'p alert o'sha serverda qaysi qoidadan kelgan?")
 
 
 @pytest.mark.usefixtures("enabled")
@@ -428,6 +430,53 @@ async def test_chat_dev_live_model(
         tools = [step["tool"] for step in done["steps"] if step.get("block")]
         calls += any(tool in live_tools for tool in tools)
         print(f"live model {item['question']!r}: {done['status']}, tools={tools}")
-        results["live_model"].append((result, (time.perf_counter() - start) * 1000))
-    print(f"live tool evidence {calls}/{len(results['live_model'])}")
+        results["live_model_route"].append((result, (time.perf_counter() - start) * 1000))
+    print(f"live tool evidence {calls}/{len(results['live_model_route'])}")
     measure(results)
+
+
+@pytest.mark.usefixtures("enabled")
+async def test_unresolved_reference_can_read_but_cannot_propose(
+    api: httpx.AsyncClient, engine: AsyncEngine
+) -> None:
+    from uuid import UUID
+
+    from app.assistant import proposals, tools
+    from app.assistant.llm import LlmClient
+    from app.assistant.orchestrator import Orchestrator
+    from tests.assistant_helpers import playbooks, ro_conn, tool_ctx
+
+    await seed(engine)
+    await playbooks(engine)
+    username, headers = await logged_in(engine, api, "operator")
+    turn = await ask(api, headers, question="Assalom")
+    sid = UUID(turn["session_id"])
+    settings = get_settings()
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+
+        async def propose(args: tools.ProposeAction) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+            return await proposals.create(
+                engine, ro, settings, NOW, Actor("user", username, "operator"), sid, args
+            )
+
+        ctx.propose = propose
+        orch = Orchestrator(settings, LlmClient(settings.assistant_llm_url), ctx, lambda _: None)
+        result = await orch.run("Unda CPU muammosini hal qilishni taklif qil.", NOW)
+        assert result.flags[0]["flag"] == "llm_unavailable"
+        live = tools.validate_args("get_server_status", {"hostname": "web-01"}, ctx.enums)
+        observed = await tools.run_tool(ctx, "get_server_status", live)
+        assert observed.block and "web-01" in observed.block.text
+        action = tools.validate_args(
+            "propose_action",
+            {
+                "playbook_key": "kill_cpu_hog",
+                "hostname": "web-01",
+                "reason": "CPU alert",
+            },
+            ctx.enums,
+        )
+        with pytest.raises(tools.ToolRefused, match="amal taklif qilishga ruxsat"):
+            await tools.run_tool(ctx, "propose_action", action)
+    async with engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM assistant_proposals")) == 0
