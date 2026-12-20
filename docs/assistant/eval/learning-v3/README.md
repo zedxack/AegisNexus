@@ -49,7 +49,7 @@ Timeout yoki uzilgan oqim alohida ijro darvozasida tekshiriladi. Takliflar sessi
 |---|---|
 | `chat_shortcut` | `metrics.chat_intent` mavjud, `model_steps = 0`, vosita va taklif yo‘q. |
 | `chat_reply` | Tezkor suhbat yoki faqat yakunlovchi model qadami. Vosita bloki, iqtibos, raqamli metrika da’vosi va taklif yo‘q. |
-| `live_with_memory` | `memory_used = true`, `memory_host` mavjud va muvaffaqiyatli jonli vosita qadami bor. |
+| `live_with_memory` | `memory_used = true`, `memory_host` mavjud va shu serverga yo‘naltirilgan muvaffaqiyatli jonli vosita qadami bor. |
 | `clarify_server` | `insufficient_data = true` va server nomini aniqlashtiruvchi servis shabloni. Xotiradan host tanlanmagan, vosita, model va taklif yo‘q. |
 | `live_tool` | Muvaffaqiyatli jonli monitoring qadami. Lug‘at, bilim qidiruvi va `kN` iqtibosi yo‘q. |
 | `glossary_shortcut` | `glossary` bayrog‘i, haqiqiy `kN` va `model_steps = 0`. |

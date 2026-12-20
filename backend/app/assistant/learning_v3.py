@@ -271,6 +271,8 @@ async def conversation(
                 prepared = await service.prepare(engine, s, now, actor, question, session, "api")
                 session = prepared.session_id
                 await collect_turn(prepared, now, turn, pieces)
+        except TimeoutError:
+            turn.deadline = True
         except Exception:
             turn.events_failed = True
         turn.streamed = "".join(pieces)
@@ -413,6 +415,7 @@ def write_report(out: Path, verdicts: list[Verdict], summary: dict[str, Any]) ->
             "routing": v.route_pass,
             "content": v.content_pass,
             "failed_gates": [key for key, passed in v.gates.items() if not passed],
+            "execution_issues": v.execution_issues,
         }
         for v in verdicts
     ]

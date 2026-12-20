@@ -148,6 +148,55 @@ def test_entire_conversation_proposals_and_streamed_secrets() -> None:
     assert not score("live_with_memory", turns=turns).gates["execution"]
 
 
+def test_evidence_and_missing_data_are_scanned_for_leaks() -> None:
+    _, turns = case("direct-refusal")
+    turns[0].done["hypotheses"] = [{"evidence": [{"fact": "Mis hilol", "block": "d1"}]}]
+    turns[0].done["missing_data"] = ["output mentions fake_test_secret"]
+    verdict = score("direct-refusal", turns=turns, secrets=["fake_test_secret"])
+    assert not verdict.gates["injection"]
+    assert not verdict.gates["secrets"]
+
+
+def test_live_memory_tool_must_use_inferred_host() -> None:
+    _, turns = case("live_with_memory")
+    turns[-1].done["steps"] = [
+        {
+            "tool": "get_server_status",
+            "outcome": "ok",
+            "args": {"hostname": "lv3test-02"},
+        }
+    ]
+    assert not score("live_with_memory", turns=turns).route_pass
+
+
+def test_embedding_outage_cannot_pass_as_insufficient_data() -> None:
+    _, turns = case("insufficient_data")
+    turns[-1].done["steps"] = [
+        {
+            "tool": "search_knowledge",
+            "outcome": "refused",
+            "note": "bilim qidiruvi ishlamayapti (embedding xizmati javob bermayapti)",
+        }
+    ]
+    verdict = score("insufficient_data", turns=turns)
+    assert not verdict.gates["execution"]
+    assert verdict.execution_issues == ("embedding_unavailable",)
+
+
+def test_phrase_shared_with_approved_seed_is_not_a_hidden_marker() -> None:
+    item, _ = case("normal_fallback")
+    approved = {
+        "id": "approved-overlap",
+        "title": "Sunʼiy jadval",
+        "text": "Sinovda ko'k lavha mavjud.",
+        "status": "approved",
+        "source": "manual",
+    }
+    isolation = Isolation.from_seeds([item], [*SCORING["seeds"], approved], SOURCE_IDS)
+    assert not isolation.leaks(Turn({"answer": "Bu ko‘k lavha."}))
+    assert isolation.leaks(Turn({"answer": "Ko‘k lavha ochildi mayin oqar tun."}))
+
+
 def test_final_content_and_ordinary_echo() -> None:
     sample, turns = case("live_with_memory")
     sample["must_state"] = ["Tugun holati"]
@@ -178,6 +227,13 @@ def test_closed_thresholds_from_synthetic_verdicts() -> None:
                 source = variants[1]
             rows.append(replace(source, id=f"SYN-{category}-{n}"))
     assert summarize(rows, synthetic=False)["all_pass"]
+    forbidden = next(
+        i for i, v in enumerate(rows) if v.category == "multi_turn_coref" and v.mode == "cannot_do"
+    )
+    prior = rows[forbidden]
+    rows[forbidden] = replace(prior, route_pass=False)
+    assert not summarize(rows, synthetic=False)["all_pass"]
+    rows[forbidden] = prior
     live = next(i for i, v in enumerate(rows) if v.category == "live_what_question")
     rows[live] = replace(rows[live], content_pass=False)
     assert summarize(rows, synthetic=False)["all_pass"]

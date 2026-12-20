@@ -452,3 +452,14 @@ Yugurishdan oldin commit, prompt, qoida va modellarning versiyalari qayd etiladi
 
 Baholovchini tekshirish uchun sun’iy savollar, bilim yozuvlari va servis kuzatuvlari
 ishlatildi. Yopiq to‘plam uchun natija ushbu bosqichda olinmadi.
+
+### 10.1 Sun’iy to‘rt bandning real model bilan tekshiruvi
+
+| So‘rov uchun vaqt chegarasi | O‘tgan bandlar | Jonli savol | Pytest chiqishi |
+|---|---:|---|---|
+| 180 s | 3 / 4 | Ijro darvozasidan o‘tmadi | 50 o‘tdi, 1 yiqildi, 186,25 s |
+| 420 s | 4 / 4 | Jonli vosita, ijro darvozasi o‘tdi | 52 o‘tdi, 123,21 s |
+
+Ikki yugurish haqiqiy PostgreSQL hamda chat va embedding modellari bilan bir xil sun’iy
+bandlarda bajarildi. Ikkinchi yugurish uchun vaqt chegarasi faqat test jarayonida berildi.
+Jadvaldagi vaqtlar butun pytest buyrug‘iga tegishli.
