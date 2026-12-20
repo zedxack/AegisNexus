@@ -218,9 +218,9 @@ async def prepare(
                         "WHERE session_id = :s ORDER BY id DESC LIMIT :n), "
                         "pairs AS (SELECT *, lag(role) OVER w AS prev, lag(content) OVER w AS q "
                         "FROM recent WINDOW w AS (ORDER BY id)) "
-                        "SELECT q, content, host FROM pairs "
-                        "WHERE role = 'assistant' AND prev = 'user' "
-                        "AND status = 'ok' ORDER BY id DESC"
+                        "SELECT q, CASE WHEN status = 'ok' THEN content ELSE '' END, "
+                        "CASE WHEN status = 'ok' THEN host END FROM pairs "
+                        "WHERE role = 'assistant' AND prev = 'user' ORDER BY id DESC"
                     ),
                     {"s": session_id, "n": 2 * settings.assistant_memory_turns},
                 )

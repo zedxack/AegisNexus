@@ -25,13 +25,6 @@ log = logging.getLogger(__name__)
 
 NO_APPROVED = "Bu haqda tasdiqlangan ma'lumot yo'q."
 _BROAD_TOPICS = frozenset({"normal", "procedure", "plans"})
-_SUBJECT_PATTERNS = (
-    r"\b(?:cpu|protsessor)",
-    r"\b(?:ram|xotira|memory)",
-    r"\bdisk",
-    r"\b(?:tarmoq|network|сеть|сетев)",
-    r"\b(?:latency|kechikish|задержк)",
-)
 _QUESTION_WORDS = frozenset(
     {
         "qancha",
@@ -79,6 +72,7 @@ class Matcher:
 @dataclass(frozen=True)
 class Topics:
     by_name: tuple[tuple[str, Matcher], ...]
+    subjects: tuple[Matcher, ...] = ()
 
     def of(self, value: str) -> set[str]:
         return {name for name, m in self.by_name if m.hit(value)}
@@ -89,16 +83,16 @@ class Topics:
     def note_answers(self, question: str, note: str, hosts: tuple[str, ...]) -> bool:
         """Require the requested subjects, including host and metric, on the same note."""
 
-        def subjects(value: str) -> set[str]:
+        def named_hosts(value: str) -> set[str]:
             text = value.lower()
             return {h for h in hosts if re.search(rf"(?<![\w-]){re.escape(h)}(?![\d-])", text)}
 
-        requested_hosts, note_hosts = subjects(question), subjects(note)
+        requested_hosts, note_hosts = named_hosts(question), named_hosts(note)
         topics = self.of(question)
         if requested_hosts != note_hosts or not topics <= self.of(note):
             return False
-        anchors = [p for p in _SUBJECT_PATTERNS if re.search(p, question.lower())]
-        if any(not re.search(p, note.lower()) for p in anchors):
+        anchors = [subject for subject in self.subjects if subject.hit(question)]
+        if any(not subject.hit(note) for subject in anchors):
             return False
         if topics - _BROAD_TOPICS or anchors:
             return True
@@ -190,7 +184,9 @@ def _matcher(section: object) -> Matcher:
 @lru_cache(maxsize=4)
 def _load(path: str, mtime: float) -> Intent:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    topics = (data.get("knowledge") or {}).get("topics") or {}
+    knowledge = data.get("knowledge") or {}
+    topics = knowledge.get("topics") or {}
+    subjects = tuple(_matcher(value) for value in (knowledge.get("subjects") or {}).values())
     if not isinstance(topics, dict):
         raise ValueError("knowledge.topics must be a mapping")
     by_name = tuple((str(k), _matcher(v)) for k, v in topics.items())
@@ -198,7 +194,7 @@ def _load(path: str, mtime: float) -> Intent:
         (str(kind), tuple(_phrase(x) for x in rule["match"]), str(rule["answer"]))
         for kind, rule in (data.get("chat") or {}).items()
     )
-    return Intent(Topics(by_name), _matcher(data.get("action")), chat)
+    return Intent(Topics(by_name, subjects), _matcher(data.get("action")), chat)
 
 
 _warned = False

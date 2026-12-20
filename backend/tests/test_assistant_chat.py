@@ -156,6 +156,16 @@ def test_only_the_current_subject_can_supply_knowledge() -> None:
         "web-01 da PostgreSQL uchun qayta ishga tushirish tartibi mavjud.",
         hosts,
     )
+    assert not topics.note_answers(
+        "web-01 da deploydan keyin CPU ko'tarilishi normalmi?",
+        "web-01 da zaxira nusxa paytida CPU ko'tarilishi normal holat.",
+        hosts,
+    )
+    assert not topics.note_answers(
+        "web-01 da nginx TLS sertifikati qachon yangilanadi?",
+        "web-01 PostgreSQL TLS sertifikati har oy yangilanadi.",
+        hosts,
+    )
     assert previous_host((("web-01 va db-01", ""), ("web-01", "")), hosts) is None
 
 
@@ -237,3 +247,28 @@ async def test_telegram_followup_resumes_only_the_linked_users_channel(engine: A
     assert len({alice_telegram, alice_web, bob_telegram}) == 3
     assert await exchange(alice, "O'sha serverda CPU qancha?") == alice_telegram
     assert await exchange(bob, "U ishlayaptimi?") == bob_telegram
+
+
+@pytest.mark.usefixtures("enabled")
+async def test_failed_turn_does_not_restore_an_older_server(
+    api: httpx.AsyncClient, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ASSISTANT_MEMORY_TURNS", "2")
+    get_settings.cache_clear()
+    await seed(engine)
+    _, headers = await logged_in(engine, api, "viewer")
+    first = await ask(api, headers, question="Assalom")
+    sid = first["session_id"]
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO assistant_messages (session_id, role, content) VALUES "
+                "(CAST(:s AS uuid), 'user', 'web-01 holati qanday?'), "
+                "(CAST(:s AS uuid), 'assistant', 'web-01 holati tekshirildi.')"
+            ),
+            {"s": sid},
+        )
+    failed = await ask(api, headers, question="db-01 holati qanday?", session_id=sid)
+    assert failed["status"] == "error"
+    follow = await ask(api, headers, question="Unda disk qancha?", session_id=sid)
+    assert follow["metrics"]["memory_host"] == "db-01"
