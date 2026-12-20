@@ -240,4 +240,4 @@ def test_a_note_answers_only_its_own_server_and_identity_topic() -> None:
         "web-01 serverining egasi kim?", oncall_web, hosts
     )  # on-call != owner
     assert k.note_answers("web-01 da muammo bo'lsa kimga xabar beraman?", oncall_web, hosts)
-    assert k.note_answers("Tunda CPU oshishi normalmi?", window_db, hosts)  # not an identity topic
+    assert not k.note_answers("Tunda CPU oshishi normalmi?", window_db, hosts)

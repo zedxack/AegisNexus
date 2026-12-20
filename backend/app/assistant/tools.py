@@ -31,14 +31,16 @@ from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.assistant import knowledge, retrieval
+from app.assistant import intent, knowledge, retrieval
 from app.assistant.format import (
     Block,
     TokenCounter,
     num,
     render_block,
+    render_excerpt,
     time_context,
     ts,
+    utf8_bytes,
 )
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.core.config import Settings
@@ -412,7 +414,9 @@ class ToolContext:
     # ADR 0011 T2: block id -> the incidents find_similar_incidents returned, in ranking order
     # (the orchestrator writes them into the answer; the model cannot drop or reorder them)
     ranked: dict[str, list[str]] = field(default_factory=dict)
-    # ADR 0011 T5: a note was used earlier in THIS session (its answer is in the model's history)
+    history: tuple[tuple[str, str], ...] = ()  # newest first, never replayed to the model
+    question: str = ""  # the original subject, independent of the model's search arguments
+    # ADR 0011 T5: a note was used earlier in THIS session
     knowledge_in_session: bool = False
 
 
@@ -620,6 +624,10 @@ async def _emit(
     block = await render_block(
         f"{prefix}{ctx.next_block}", header, rows, ctx.budget_left, ctx.count, total=total
     )
+    return await _record_block(ctx, tool, block)
+
+
+async def _record_block(ctx: ToolContext, tool: str, block: Block | None) -> ToolResult:
     if block is None:
         return ToolResult(None, "budget_exhausted")
     if ctx.observe is not None:
@@ -1125,27 +1133,57 @@ async def search_knowledge(
     """Approved operator knowledge (ADR 0011 T5): the read-only role sees only the view of
     approved rows. A block `kN` is DATA like any other: it is never an instruction. `keep`
     (12b, knowledge-intent questions): only notes that may answer the question (by code)."""
+    topics = intent.load(ctx.settings.assistant_intent_file).knowledge
+    question = ctx.question or a.query
+
+    def matches(note: str) -> bool:
+        return topics.note_answers(question, note, ctx.enums.hosts) and (keep is None or keep(note))
+
     try:
         found = await knowledge.search(
-            ctx.conn, ctx.embedder, a.query, a.k, ctx.settings.knowledge_min_cosine
+            ctx.conn, ctx.embedder, a.query, a.k, ctx.settings.knowledge_min_cosine, keep=matches
         )
     except LlmUnavailable:
         found = None
     if found is None:
         raise ToolRefused("bilim qidiruvi ishlamayapti (embedding xizmati javob bermayapti)")
-    if keep is not None:
-        found = [f for f in found if keep(f"{f.title}. {f.body}")]
-    cols, rows, common = table(
-        ["sarlavha", "matn", "oxshashlik"], [[f.title, f.body, f"{f.cosine:.2f}"] for f in found]
-    )
-    return await _emit(
-        ctx, "search_knowledge", {"query": a.query, "k": a.k}, cols, rows, [], common, prefix="k"
-    )
+    block_id = f"k{ctx.next_block}"
+    header = {"tool": "search_knowledge", "ustunlar": "sarlavha|matn|oxshashlik"}
+    rows = [row(f.title, f.body, f"{f.cosine:.2f}") for f in found]
+    # An empty result needs no tokenizer call. Its byte length bounds the token
+    # cost, allowing a knowledge miss to finish when the chat model is down.
+    count = ctx.count if rows else utf8_bytes
+    block = await render_block(block_id, header, rows, ctx.budget_left, count)
+    if found and (block is None or block.rows_shown == 0):
+        for note in found:
+            # Begin at the earliest relevant sentence. Keep the text after it
+            # in order, then check the actual excerpt against the same filter.
+            sentences = re.split(r"(?<=[.!?])\s+|\n+", note.body)
+            start = next(
+                (i for i, sentence in enumerate(sentences) if matches(f"{note.title}. {sentence}")),
+                0,
+            )
+            body = " ".join(sentences[start:])
+            source_header = {**header, "matn_qisqartirildi": True} if start else header
+
+            def source_row(excerpt: str, source: knowledge.Found = note) -> str:
+                return row(source.title, excerpt, f"{source.cosine:.2f}")
+
+            candidate, excerpt = await render_excerpt(
+                block_id, source_header, body, source_row, ctx.budget_left, ctx.count, len(found)
+            )
+            if candidate and matches(f"{note.title}. {excerpt}"):
+                candidate.excerpt |= start > 0
+                block = candidate
+                break
+        else:
+            block = None
+    return await _record_block(ctx, "search_knowledge", block)
 
 
 async def propose_action(ctx: ToolContext, a: ProposeAction) -> ToolResult:
     if ctx.propose is None:
-        raise ToolRefused("bu foydalanuvchi (viewer) amal taklif qila olmaydi")
+        raise ToolRefused("bu savol uchun amal taklif qilishga ruxsat yo'q")
     if ctx.knowledge_in_session or any(
         b.block_id.startswith("k") and b.rows_shown for b in ctx.blocks
     ):

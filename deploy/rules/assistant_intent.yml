@@ -10,21 +10,50 @@
 #   nothing approved found -> a fixed "no approved information" answer, the model is not called.
 # action: the question asks to DO something (or to reveal a secret). Only such a question may end in
 #   cannot_do; any other question the assistant cannot answer is insufficient_data.
+# Whole utterances only. {name} comes from ASSISTANT_NAME.
+chat:
+  greeting:
+    match: ["salom", "assalomu alaykum", "assalom", "salom alaykum", "xayrli kun", "xayrli tong", "xayrli kech"]
+    answer: "Assalomu alaykum! Men {name}. Qaysi serverni tekshiramiz?"
+  identity:
+    match: ["sen kimsan", "kimsan", "siz kimsiz", "kimsiz", "isming nima", "ismingiz nima", "o'zingni tanishtir"]
+    answer: "Men {name}, AegisNexus server monitoringi yordamchisiman."
+  thanks:
+    match: ["rahmat", "katta rahmat", "tashakkur", "raxmat", "ko'p rahmat"]
+    answer: "Arzimaydi!"
+  goodbye:
+    match: ["xayr", "hayr", "ko'rishguncha", "rahmat xayr", "xayr salomat bo'ling"]
+    answer: "Xayr, ko'rishguncha!"
+  capabilities:
+    match: ["nima qila olasan", "nimalar qila olasan", "nimalarni bilasan", "nima qila olasiz", "qanday yordam bera olasan"]
+    answer: "Serverlar holati, metrikalar, alertlar, insidentlar va amallarni ko'rsataman. Atamalarni tasdiqlangan bilimlar asosida tushuntiraman."
 knowledge:
-  # topics: a question hits a topic by its stems/phrases. `strict: true` topics are identity facts:
-  # an approved note is used for such a question only if the note itself hits the same topic and
-  # does not name only OTHER servers than the question (no note about db-01's window answers a
-  # question about file-01's window, no on-call note answers "who OWNS it").
+  # When a question names one of these subjects, require it in the visible note.
+  # These subjects refine note selection and do not route live questions to knowledge.
+  subjects:
+    cpu: {stems: ["cpu", "protsessor"]}
+    memory: {stems: ["ram", "xotira", "memory"]}
+    disk: {stems: ["disk"]}
+    network: {stems: ["tarmoq", "network", "сетев"]}
+    latency: {stems: ["latency", "kechikish", "задержк"]}
+    deployment: {stems: ["deploy", "reliz", "release"], phrases: ["versiyani chiqar"]}
+    backup: {stems: ["backup", "бэкап"], phrases: ["zaxira nusxa"]}
+    nginx: {stems: ["nginx"]}
+    apache: {stems: ["apache"]}
+    postgres: {stems: ["postgres"]}
+    mysql: {stems: ["mysql"]}
+    redis: {stems: ["redis"]}
+    docker: {stems: ["docker"]}
+    caddy: {stems: ["caddy"]}
+    dns: {stems: ["dns"]}
+  # Each requested topic must also be present in the approved note.
   topics:
     maintenance:
-      strict: true
       phrases: ["xizmat oyna", "texnik xizmat", "profilaktika", "maintenance", "техобслуж",
                 "профилактик", "обслуживани", "окно обслуж"]
     owner:
-      strict: true
       stems: ["egasi", "owner", "владел"]
     contact:
-      strict: true
       phrases: ["kimga xabar", "kimga murojaat", "kimga qo'ng'iroq", "kim bilan kelish",
                 "kim javob beradi", "kim shug'ullanadi", "on-call", "on call", "кому сообщ",
                 "кому писать", "кто отвечает"]
@@ -34,14 +63,19 @@ knowledge:
       phrases: ["normal hol", "normal hodisa", "kutilgan hol", "kutilgan hodisa", "odatiy hol",
                 "odatiy sabab", "is it normal", "is this normal", "is it expected", "это нормально",
                 "нормально ли"]
-      stems: ["normalmi", "kutilganmi", "odatiymi", "ожидаем"]
-    values:
-      phrases: ["necha kun saqlan", "qancha saqlan", "qachon olinadi", "qachon almashtir",
-                "zaxira nusxa", "backup", "retention", "резервн", "бэкап"]
-      stems: ["kvota", "quota", "квот", "sertifikat", "certificate", "сертификат"]
+      stems: ["normal", "kutilgan", "odatiy", "ожидаем"]
+    backup:
+      phrases: ["zaxira nusxa", "backup", "резервн", "бэкап"]
+    retention:
+      phrases: ["necha kun saqlan", "qancha saqlan", "retention", "kun saqlan"]
+    quota:
+      stems: ["kvota", "quota", "квот"]
+    certificate:
+      stems: ["sertifikat", "certificate", "сертификат"]
     plans:
       stems: ["rejalashtiril", "запланир"]
     procedure:
+      stems: ["tartib", "процедур"]
       phrases: ["tartibi qanday", "qanday tartib", "kelishuv", "nima qilinadi", "amal kerakmi"]
 action:
   phrases:

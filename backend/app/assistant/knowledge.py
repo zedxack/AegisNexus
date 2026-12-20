@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -18,6 +19,7 @@ import numpy as np
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from app.assistant.guard import normalise
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.assistant.retrieval import DOC_PREFIX, EMBED_MODEL
 from app.auth.audit import audit_event
@@ -298,7 +300,12 @@ class Found:
 
 
 async def search(
-    conn: AsyncConnection, embedder: LlmClient | None, query: str, k: int, min_cosine: float
+    conn: AsyncConnection,
+    embedder: LlmClient | None,
+    query: str,
+    k: int,
+    min_cosine: float,
+    keep: Callable[[str], bool] | None = None,
 ) -> list[Found] | None:
     """Top-k approved texts by cosine, best first, only those >= min_cosine. Reads the view the
     read-only role is allowed to see. None when no embedder is reachable."""
@@ -313,6 +320,8 @@ async def search(
             {"m": EMBED_MODEL},
         )
     ).all()
+    if keep is not None:
+        rows = [r for r in rows if keep(f"{r.title}. {r.body}")]
     if not rows:
         return []
     (q,) = await embedder.embed([QUERY_PREFIX + query])
@@ -323,3 +332,22 @@ async def search(
     return [
         Found(rows[i].title, rows[i].body, float(cos[i])) for i in order if cos[i] >= min_cosine
     ][:k]
+
+
+@dataclass(frozen=True)
+class Definition:
+    id: UUID
+    title: str
+    body: str
+
+
+async def glossary(conn: AsyncConnection, term: str) -> Definition | None:
+    """Use the approved title as the glossary key. Unindexed notes are eligible."""
+    rows = await conn.execute(
+        text("SELECT id, title, body FROM assistant_knowledge_approved ORDER BY id DESC")
+    )
+    keys = {term, f"{term} ta'rifi", f"{term} atamasi"}
+    for row in rows:
+        if " ".join(normalise(row.title).split()) in keys:
+            return Definition(row.id, row.title, row.body)
+    return None

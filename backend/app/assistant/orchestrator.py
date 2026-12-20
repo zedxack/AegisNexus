@@ -23,9 +23,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.assistant import facts, intent, postcheck
-from app.assistant.format import Block, truncation_note
+from app.assistant import facts, intent, knowledge, postcheck
+from app.assistant.format import Block, render_excerpt, truncation_note, utf8_bytes
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
     FINAL_TOOLS,
@@ -45,6 +46,7 @@ from app.assistant.tools import (
     ToolContext,
     ToolRefused,
     canonical_call,
+    row,
     run_tool,
     search_knowledge,
     validate_args,
@@ -162,7 +164,13 @@ ROLE_HOST = re.compile(r"fayl|\bweb|\bveb|\bdb\b|baza|database")  # a server nam
 
 
 def host_scope(
-    tool: str, parsed: ToolArgs, named: list[str], question: str, first: bool
+    tool: str,
+    parsed: ToolArgs,
+    named: list[str],
+    question: str,
+    first: bool,
+    *,
+    inferred: bool = False,
 ) -> tuple[ToolArgs, str]:
     """The hostname of a list_* call comes from the question, not from the model (dev2 WF004,
     WT005, WT007: p6's prompt rule did not hold). One named server (and no "every/other server"
@@ -173,9 +181,10 @@ def host_scope(
         return parsed, ""
     have = getattr(parsed, "hostname", None)
     q = normalise(question)
-    if not first:  # a later call may filter by a server an earlier result named
+    if not first and not inferred:
+        # A later call without a remembered target may scope to a prior result.
         return parsed, ""
-    if len(named) == 1 and not EVERY_HOST.search(q):
+    if len(named) == 1 and (inferred or not EVERY_HOST.search(q)):
         if have != named[0]:
             return parsed.model_copy(update={"hostname": named[0]}), "host_from_question"
     elif not named and have is not None and not ROLE_HOST.search(q):
@@ -192,6 +201,22 @@ def named_hosts(question: str, hosts: tuple[str, ...]) -> tuple[list[str], list[
         w for w in dict.fromkeys(HOST_WORD.findall(q)) if w not in hosts and _host_like(w, q, hosts)
     ]
     return known, unknown
+
+
+def previous_host(
+    history: tuple[tuple[str, str], ...], hosts: tuple[str, ...]
+) -> tuple[str | None, bool]:
+    """Resolved host and ambiguity. A stale name stops the search without restoring an older one."""
+    for question, answer in history:
+        for value in (question, answer):
+            known, unknown = named_hosts(value, hosts)
+            if len(known) + len(unknown) > 1:
+                return None, True
+            if unknown:
+                return None, False
+            if known:
+                return known[0], False
+    return None, False
 
 
 def unknown_host_reason(unknown: list[str], hosts: tuple[str, ...]) -> str:
@@ -326,6 +351,56 @@ class Outcome:
     metrics: dict[str, Any] = field(default_factory=dict)
 
 
+async def glossary_answer(
+    conn: AsyncConnection, term: str, next_block: int, budget: int
+) -> Outcome | None:
+    """Quote a budgeted approved note. A miss leaves the normal runner untouched."""
+    found = await knowledge.glossary(conn, term)
+    if not found:
+        return None
+    block_id = f"k{next_block}"
+    block, excerpt = await render_excerpt(
+        block_id,
+        {"tool": "search_knowledge", "ustunlar": "id|sarlavha|matn"},
+        found.body,
+        lambda body: row(found.id, found.title, body),
+        budget,
+        utf8_bytes,
+    )
+    if block is None:
+        return None
+    answer = f"{excerpt}\n\nManba — {found.title} ({block_id})."
+    checked = postcheck.check(answer, [block_id], {block_id}, [block.text])
+    if checked.rejected:
+        return Outcome("error", checked.answer, flags=checked.flags)
+    flags: list[dict[str, Any]] = [
+        {"flag": "glossary"},
+        {"flag": "knowledge_used", "blocks": [block_id]},
+    ]
+    if block.excerpt:
+        flags.append({"flag": "knowledge_excerpt", "blocks": [block_id]})
+    return Outcome(
+        "ok",
+        answer,
+        [block_id],
+        flags,
+        steps=[
+            StepRecord(
+                1,
+                "search_knowledge",
+                {"query": term},
+                "ok",
+                block_id,
+                "1/1",
+                block.tokens,
+                "glossary",
+            )
+        ],
+        blocks=[block],
+        metrics={"model_steps": 0, "tool_calls": 1, "tool_tokens": block.tokens},
+    )
+
+
 def _timing(end: StreamEnd) -> dict[str, Any]:
     t = end.timings
     return {
@@ -407,7 +482,7 @@ class Orchestrator:
         out.blocks = list(self.ctx.blocks)
         self._mark("total_s")
         self.metrics["tool_calls"] = sum(1 for s in self.steps if s.outcome != "final")
-        self.metrics["model_steps"] = len(self.steps)
+        self.metrics["model_steps"] = sum(bool(s.llm) for s in self.steps)
         self.metrics["tool_tokens"] = sum(b.tokens for b in self.ctx.blocks)
         out.metrics = self.metrics
         return out
@@ -415,6 +490,7 @@ class Orchestrator:
     async def _loop(self, question: str, now: datetime) -> Outcome:
         self.question = question
         enums = self.ctx.enums
+        self.intent = intent.load(self.s.assistant_intent_file)
         system = system_prompt(self.s, enums)  # full host list: the cached prompt never changes
         known, unknown = named_hosts(question, enums.hosts)
         if unknown:  # ADR 0011 T2: refused in code, the model is never called
@@ -426,9 +502,22 @@ class Orchestrator:
                                      "args": {"reason": reason}, "duplicate": False,
                                      "auto": True}))  # fmt: skip
             return self._refusal(reason, [{"flag": "unknown_host", "hosts": unknown}])
+        inferred = False
+        if not known and intent.uses_history(question):
+            # A model may gather facts, but cannot propose on an implicit target.
+            self.ctx.propose = None
+            host, ambiguous = previous_host(self.ctx.history, enums.hosts)
+            if ambiguous:
+                return Outcome("ok", "Qaysi serverni nazarda tutdingiz?", insufficient_data=True)
+            # Only one validated identifier adds tokens to this turn.
+            if host and len(host.encode()) <= 64:
+                self.question = question = f"{host} {question}"
+                known = [host]
+                inferred = True
+                self.metrics.update(memory_used=True, memory_host=host)
+        self.ctx.question = question
         if known:  # the grammar (and the re-validation) offer only the hosts the question names
             enums = replace(enums, hosts=tuple(known))
-        self.intent = intent.load(self.s.assistant_intent_file)
         self.metrics["prompt_version"] = PROMPT_VERSION
         self.metrics["prompt_sha256"] = hashlib.sha256(system.encode()).hexdigest()[:16]
         messages = [
@@ -484,11 +573,11 @@ class Orchestrator:
                     end = item
                     break
                 piece = guard.feed(stream.feed(item), final=False)
-                if piece:
+                if piece and self.ctx.blocks:
                     self._mark("ttft_s")
                     self.emit(Event("token", {"text": piece, "provisional": True}))
             assert end is not None
-            if stream.closed and (tail := guard.feed("", final=True)):
+            if self.ctx.blocks and stream.closed and (tail := guard.feed("", final=True)):
                 self.emit(Event("token", {"text": tail, "provisional": True}))
             try:
                 obj = json.loads(end.text, strict=False)  # raw newlines in the answer are fine
@@ -504,7 +593,15 @@ class Orchestrator:
                 )
             if tool in FINAL_TOOLS:
                 self.steps.append(StepRecord(n, tool, {}, "final", llm=_timing(end)))
-                out = self._final(tool, args)
+                out = (
+                    self._final(tool, args)
+                    if self.ctx.blocks
+                    else Outcome(
+                        "ok",
+                        "Server monitoringi bo'yicha bu savolga yetarli ma'lumot yo'q.",
+                        insufficient_data=True,
+                    )
+                )
                 no_k = not any(b.block_id.startswith("k") for b in self.ctx.blocks)
                 if out.status == "ok" and out.insufficient_data and enums.knowledge and no_k:
                     # 12b: "no data" from the live tools -> an approved note may still answer it
@@ -531,7 +628,9 @@ class Orchestrator:
                 )
                 tool_calls += 1
                 continue
-            parsed, scoped = host_scope(tool, parsed, known, question, first=not self.ctx.blocks)
+            parsed, scoped = host_scope(
+                tool, parsed, known, question, first=not self.ctx.blocks, inferred=inferred
+            )
             if scoped:
                 rec.note = scoped
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
@@ -734,6 +833,10 @@ class Orchestrator:
                 )
                 out.answer = f"{out.answer}\n(Eslatma: {notes}.)"
                 out.flags.append({"flag": "truncated", "blocks": [b.block_id for b in cut]})
+            excerpts = [b.block_id for b in self.ctx.blocks if b.excerpt and b.block_id in cited]
+            if excerpts:
+                out.answer += "\n(Bilim yozuvidan qisqartirilgan parcha ishlatildi.)"
+                out.flags.append({"flag": "knowledge_excerpt", "blocks": excerpts})
             used = [b.block_id for b in self.ctx.blocks if b.block_id.startswith("k")]
             used = [b for b in used if b in out.citations]
             if used:  # ADR 0011 T5: say where the answer comes from, by code
@@ -766,10 +869,7 @@ class Orchestrator:
         self.emit(Event("step", {"n": n, "tool": rec.tool, "label": STEP_LABELS[rec.tool],
                                  "args": rec.args, "duplicate": False, "auto": True}))  # fmt: skip
         try:
-            topics, hosts, q = self.intent.knowledge, self.ctx.enums.hosts, self.question
-            result = await search_knowledge(
-                self.ctx, args, keep=lambda note: topics.note_answers(q, note, hosts)
-            )
+            result = await search_knowledge(self.ctx, args)
         except ToolRefused as e:
             rec.outcome, rec.note = "refused", f"{rec.note}; {e}"
             result = None
@@ -785,7 +885,7 @@ class Orchestrator:
                 b.tokens,
                 f"{b.rows_shown}/{b.rows_total}",
             )
-        if b is None or b.rows_total == 0:
+        if b is None or b.rows_shown == 0:
             if fallback:
                 return None
             return Outcome("ok", intent.NO_APPROVED, flags=[{**flag, "found": 0}],
@@ -817,5 +917,5 @@ class Orchestrator:
             bad = "Javob bera olmadim: model noto'g'ri formatdagi javob qaytardi."
             return Outcome("error", bad, flags=[{"flag": "invalid_step"}])
         out = self._final("answer", fargs)
-        out.flags.append({**flag, "found": b.rows_total})
+        out.flags.append({**flag, "found": b.rows_shown})
         return out

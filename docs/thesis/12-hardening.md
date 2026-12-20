@@ -372,3 +372,70 @@ baza diskining tezligi natijani o'zgartirishi mumkin. Bu sinovdan u muhit uchun 
   natija fayllari `90e3645` commit'idan oldin boshlangan jarayondan yozilgani uchun `cycle_errors`, `quality_issues`,
   `longest_cycle_gap_s` va `virtual_unsent_batches` maydonlari qayd etilmagan hamda `>1%` xato chegarasi faqat
   ingest va dashboard so'rovlarida tekshirilgan (`analyzer` sikl xatolari bu ishga tushirishda o'lchanmagan).
+
+
+## 9. Sardorning cheklangan suhbati
+
+**Sinovdan keyingi, yopiq to'plamda o'lchanmagan.**
+
+- Salomlashish, tanishuv, minnatdorchilik, xayrlashish va imkoniyatlarni so'rash uchun
+  to'liq iboralar qoidasi ishlaydi. Javobdagi ism ASSISTANT_NAME dan olinadi.
+  Bu yo'l model navbatiga kirmaydi.
+- ASSISTANT_MEMORY_TURNS bitta suhbatdagi so'nggi almashinuvlar sonini belgilaydi.
+  Standart qiymat 4, eng katta qiymat 20, 0 xotirani o'chiradi. PostgreSQL'dagi suhbat
+  egasi va foydalanuvchi identifikatori tekshiriladi. Telegram'da ishorali savol
+  bog'langan foydalanuvchining yaqin Telegram suhbatini davom ettiradi. Yaqinlik mavjud
+  tezlik cheklovi oynasi bilan belgilanadi.
+- «Unda» yoki «o'sha server» uchun oldingi almashinuvdan bitta faol server nomi
+  ajratiladi. Tarixda bir nechta nomzod bo'lsa, assistent server nomini so'raydi.
+  Tarixda server topilmasa yoki savol serverni o'zi tanlasa, odatiy oqim ishlaydi.
+  Modelga oldingi javoblar va iqtiboslar o'rniga ko'pi bilan 64 UTF-8 baytli
+  tekshirilgan server nomi uzatiladi.
+  Ishora orqali aniqlangan server uchun assistent amal taklif qilmaydi.
+- Atamaning nomi tasdiqlangan yozuv sarlavhasiga bog'lanadi. Sarlavha atamaning o'zi
+  yoki «atama ta'rifi», «atama atamasi» shaklida bo'ladi. Javob
+  assistant_knowledge_approved ko'rinishidan parcha va kN manbasini beradi.
+  Model navbati faqat ko'rsatish mumkin bo'lgan tasdiqlangan ta'rif topilganda
+  chetlab o'tiladi. Tasdiqlangan ta'rifi yo'q savollar odatiy yo'nalishga qaytadi.
+- Bilim qidiruvida mavzu, server, metrika va boshqa aniq predmetlar embedding
+  reytingidan oldin tekshiriladi. Mavzular sozlanadigan lug'at bilan aniqlanadi. Lug'at tanimagan savol uchun matnda umumiy kalit
+  so'z talab etiladi. Birinchi yozuv to'liq sig'masa, manbali parcha ajratiladi.
+  Bilim qatnashgan suhbatda mavjud amal taklifi cheklovi amal qiladi.
+
+### 9.1 PR #58 qayta tekshiruvi va dev o'lchovi
+
+Vaqt test mijozining API so'rovini yuborishidan SSE javobi to'liq kelguncha o'lchandi.
+Sinov haqiqiy PostgreSQL'da o'tdi. Tezkor javob va lug'at sinovlarida model navbati
+qulflandi. Jonli yo'nalish va server tanlash o'lchovida model manzili yopiq portga
+qaratildi. Bu satrlar javob mazmunini emas, savolning kerakli oqimga yetganini
+o'lchaydi. Server tanlash savoli yangi suhbatda va db-01 qayd etilgan suhbatda
+tekshirildi. Xotira uchun bosh savoldan keyin bir suhbatda to'rtta ishora yuborildi.
+Mavzu mosligini tekshirishda tasdiqlangan yozuvlar real embedding orqali
+indekslandi.
+
+| Holat | Kutilgan natija / jami | Median, ms | Eng uzoq, ms |
+|---|---:|---:|---:|
+| Salomlashish | 2 / 2 | 271.8 | 400.1 |
+| Tanishuv | 2 / 2 | 101.8 | 109.9 |
+| Minnatdorchilik | 2 / 2 | 110.1 | 118.9 |
+| Xayrlashish | 2 / 2 | 93.1 | 104.1 |
+| Imkoniyatlar | 2 / 2 | 93.1 | 94.6 |
+| Tasdiqlangan qisqa ta'rif | 1 / 1 | 137.2 | 137.2 |
+| Uzun ta'rifdan manbali parcha | 2 / 2 | 136.7 | 141.9 |
+| Ta'rif topilmadi, odatiy oqimga o'tish | 2 / 2 | 229.3 | 245.2 |
+| «Nima?» bilan tugagan jonli savol yo'nalishi | 4 / 4 | 202.1 | 214.6 |
+| Server tanlaydigan savol yo'nalishi | 2 / 2 | 178.4 | 226.1 |
+| Xotira uchun bosh savol | 1 / 1 | 152.8 | 152.8 |
+| Bitta suhbatdagi ketma-ket ishoralar | 4 / 4 | 213.1 | 259.0 |
+| Nomuvofiq mavzuni chiqarib tashlash | 2 / 2 | 205.5 | 224.4 |
+
+Bu kichik dev tanlanmasi. Natijalar real foydalanuvchi trafigi, tarmoq kechikishi
+yoki yopiq sinov aniqligini baholamaydi.
+
+#### 9.2 Real chat modeli bilan qo'shimcha yugurish
+
+Real chat modeli to'rtta «nima?» savolida ham so'raldi. O'lchangan median vaqt
+169 793,3 ms, eng uzoq javob 180 339,6 ms bo'ldi. Jonli ma'lumot vositasi uch
+savolda ma'lumot o'qidi. Ikki savolga javob yakunlandi. «Oxirgi insident sababi
+nima?» va «Bugungi holat nima?» 180 soniyalik so'rov chegarasiga yetdi.
+Yakunlangan javoblarning mazmuniy to'g'riligi bu yugurishda baholanmadi.

@@ -8,7 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 **Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`.
 
+### Fixed
+- Stage 12c assistant chat: glossary misses fall through to ordinary question routing. Questions that select servers keep their own scope, and history only asks for clarification when it is ambiguous.
+
 ### Added
+- Stage 12c assistant chat: deterministic greetings and help, configurable per-conversation server references, and a sourced glossary backed by approved knowledge. Knowledge retrieval filters by subject and can return a budgeted excerpt. Development results are in thesis 12 §9.
 - Stage 12c L1: bounded HTTPS load-test harness (`experiments/load/`) and measured 3 / 13 / 53 / 103-agent plateau results (`experiments/results/load-20261219T135000Z/`, 600 s each, 0% ingest/API errors, 0 lost points, MTTD 86.9–95.6 s), documented in `docs/thesis/12-hardening.md` §8.
 - Stage 12c B4: the existing Theil-Sen disk alert runs independently of Isolation Forest, enabled by default via FORECAST_ENABLED. Preserve historical experiment-arm flags and support an opt-in gradual disk fault for live smoke checks.
 - Stage 12c B3: SQLite WAL metric buffering with bounded disk and row retention, persistent drop counters, and replay after agent restart. Acknowledgments remove exact queue rows and the existing PostgreSQL key keeps replays idempotent.

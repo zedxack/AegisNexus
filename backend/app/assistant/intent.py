@@ -24,6 +24,36 @@ from app.assistant.guard import normalise
 log = logging.getLogger(__name__)
 
 NO_APPROVED = "Bu haqda tasdiqlangan ma'lumot yo'q."
+_BROAD_TOPICS = frozenset({"normal", "procedure", "plans"})
+_QUESTION_WORDS = frozenset(
+    {
+        "qancha",
+        "qanday",
+        "nechta",
+        "qaysi",
+        "bilan",
+        "uchun",
+        "haqida",
+        "server",
+        "serverda",
+        "serverni",
+        "serverning",
+        "serverlar",
+        "qayta",
+        "ishga",
+        "tushirish",
+        "tushiriladi",
+        "tartibi",
+        "amal",
+        "kerak",
+        "bo'lgan",
+        "bo'ladi",
+        "what",
+        "when",
+        "does",
+        "about",
+    }
+)
 _WORD = re.compile(r"[\w']+", re.UNICODE)
 
 
@@ -41,10 +71,8 @@ class Matcher:
 
 @dataclass(frozen=True)
 class Topics:
-    """Knowledge topics; `strict` ones are identity facts (README of the config file)."""
-
     by_name: tuple[tuple[str, Matcher], ...]
-    strict: frozenset[str]
+    subjects: tuple[Matcher, ...] = ()
 
     def of(self, value: str) -> set[str]:
         return {name for name, m in self.by_name if m.hit(value)}
@@ -53,25 +81,111 @@ class Topics:
         return any(m.hit(value) for _, m in self.by_name)
 
     def note_answers(self, question: str, note: str, hosts: tuple[str, ...]) -> bool:
-        """May this approved note answer this question? For a strict topic of the question the
-        note must hit the same topic; a note that names servers must name one the question names
-        (when the question names any). Plain substring checks, no model."""
-        q_hosts = {h for h in hosts if h in question.lower()}
-        n_hosts = {h for h in hosts if h in note.lower()}
-        if q_hosts and n_hosts and not q_hosts & n_hosts:
+        """Require the requested subjects, including host and metric, on the same note."""
+
+        def named_hosts(value: str) -> set[str]:
+            text = value.lower()
+            return {h for h in hosts if re.search(rf"(?<![\w-]){re.escape(h)}(?![\d-])", text)}
+
+        requested_hosts, note_hosts = named_hosts(question), named_hosts(note)
+        topics = self.of(question)
+        if requested_hosts != note_hosts or not topics <= self.of(note):
             return False
-        need = self.of(question) & self.strict
-        return not need or bool(need & self.of(note))
+        anchors = [subject for subject in self.subjects if subject.hit(question)]
+        if any(not subject.hit(note) for subject in anchors):
+            return False
+        if topics - _BROAD_TOPICS or anchors:
+            return True
+
+        # Similarity alone isn't evidence. A shared hostname isn't a subject either.
+        def keywords(value: str) -> set[str]:
+            return {
+                w
+                for w in _WORD.findall(normalise(value))
+                if len(w) >= 4
+                and w not in _QUESTION_WORDS
+                and not self.hit(w)
+                and not any(w in h.split("-") for h in hosts)
+            }
+
+        return bool(keywords(question) & keywords(note))
+
+
+def _phrase(value: str) -> str:
+    return " ".join(normalise(value).strip(" !?.,:;").split())
+
+
+# This recognises candidates for an exact approved glossary lookup.
+# The wording alone cannot decide the route.
+_DEFINITION = re.compile(
+    r"(?P<term>.+?)\s+(?:nima(?: degani)?|deganda nima tushuniladi|atamasini tushuntir)"
+)
+
+
+_REFERENCE = re.compile(
+    r"\b(?:u|uni|uning|unda|unga|undan|o'sha server\w*|shu server\w*|o'shanda)\b"
+)
+
+
+def reference(question: str) -> bool:
+    return _REFERENCE.search(normalise(question)) is not None
+
+
+_SERVER_WORD = r"(?:server|host|node)\w*"
+_SERVER_SELECTION = re.compile(
+    r"\b(?:qaysi|barcha|har bir|boshqa|qolgan)\s+"
+    rf"(?:(?:faol|nofaol|ishlayotgan)\s+)?{_SERVER_WORD}\b"
+    rf"|\b{_SERVER_WORD}\s+(?:qaysi|ro'yxat)\w*\b"
+    rf"|\b(?:eng|ro'yxat\w*)\b[^?.!]*\b{_SERVER_WORD}\b"
+    r"|\bqaysi biri\b"
+)
+
+
+def uses_history(question: str) -> bool:
+    text = normalise(question)
+    # Ranking alert rules on "that server" still refers to a previous host.
+    self_contained = re.sub(r"\b(?:o'sha|shu) server\w*\b", "", text)
+    return bool(_REFERENCE.search(text) and not _SERVER_SELECTION.search(self_contained))
+
+
+def definition(question: str) -> str | None:
+    match = _DEFINITION.fullmatch(_phrase(question))
+    if not match:
+        return None
+    term = match["term"].rstrip(" —-").removesuffix(" degani").strip()
+    if not term or len(term.split()) > 4 or reference(term):
+        return None
+    if re.search(
+        r"\b(?:hozir|bugun|kecha|qiymati|holati|paroli|tokeni|kaliti|passwordi)\b|\b\w+-\d+\b",
+        term,
+    ):
+        return None
+    return term
 
 
 @dataclass(frozen=True)
 class Intent:
     knowledge: Topics
     action: Matcher
+    chat: tuple[tuple[str, tuple[str, ...], str], ...] = ()
+
+    def reply(self, question: str, name: str) -> tuple[str, str] | None:
+        value, who = _phrase(question), _phrase(name)
+        if who:
+            value = (
+                value.removeprefix(who + " ")
+                .removeprefix(who + ", ")
+                .removesuffix(" " + who)
+                .rstrip(",")
+            )
+        for kind, phrases, answer in self.chat:
+            if value in phrases:
+                return kind, answer.replace("{name}", name)
+        return None
 
 
 _NONE = Matcher((), ())
-EMPTY = Intent(Topics((), frozenset()), _NONE)
+EMPTY = Intent(Topics(()), _NONE)
 
 
 def _matcher(section: object) -> Matcher:
@@ -87,12 +201,17 @@ def _matcher(section: object) -> Matcher:
 @lru_cache(maxsize=4)
 def _load(path: str, mtime: float) -> Intent:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    topics = (data.get("knowledge") or {}).get("topics") or {}
+    knowledge = data.get("knowledge") or {}
+    topics = knowledge.get("topics") or {}
+    subjects = tuple(_matcher(value) for value in (knowledge.get("subjects") or {}).values())
     if not isinstance(topics, dict):
         raise ValueError("knowledge.topics must be a mapping")
     by_name = tuple((str(k), _matcher(v)) for k, v in topics.items())
-    strict = frozenset(str(k) for k, v in topics.items() if isinstance(v, dict) and v.get("strict"))
-    return Intent(Topics(by_name, strict), _matcher(data.get("action")))
+    chat = tuple(
+        (str(kind), tuple(_phrase(x) for x in rule["match"]), str(rule["answer"]))
+        for kind, rule in (data.get("chat") or {}).items()
+    )
+    return Intent(Topics(by_name, subjects), _matcher(data.get("action")), chat)
 
 
 _warned = False

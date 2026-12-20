@@ -2,7 +2,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr, computed_field, field_validator
+from pydantic import Field, SecretStr, computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -115,6 +115,7 @@ class Settings(BaseSettings):
     assistant_db_user: str = "aegis_assistant"
     assistant_db_password: SecretStr | None = None
     assistant_max_steps: int = 4
+    assistant_memory_turns: int = Field(4, ge=0, le=20)
     # ADR 0011 T5: approved operator knowledge (search_knowledge tool); false = the tool is absent
     assistant_knowledge_enabled: bool = True
     # calibrated on 6 relevant / 10 unrelated queries, none a learning item (thesis 11 s.12):
