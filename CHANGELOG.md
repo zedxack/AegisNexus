@@ -45,6 +45,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `experiments/plans/hardening-smoke.yml`: one fault identical to `web_cpu_100` of the baseline (regression smoke).
 
 ### Changed
+- Stage 12c Sardor latency: compact stable system prompt, code-selected first reads for
+  unambiguous live questions, and bounded final generation for those reads.
+  Includes paired AC-powered measurements on the existing CPU model in thesis 12 §11.
 - `make restore-test` (12c B1) restores into a disposable, network-less PostgreSQL container (same image id, own volume, limits,
   removed on success and failure) instead of a temporary database in the live cluster; it verifies checksums first, restores
   roles with `ON_ERROR_STOP` and the database with `pg_restore --create --exit-on-error`, and compares data, ownership, ACLs
