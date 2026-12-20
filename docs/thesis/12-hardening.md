@@ -387,34 +387,47 @@ baza diskining tezligi natijani o'zgartirishi mumkin. Bu sinovdan u muhit uchun 
   bog'langan foydalanuvchining yaqin Telegram suhbatini davom ettiradi. Yaqinlik mavjud
   tezlik cheklovi oynasi bilan belgilanadi.
 - «Unda» yoki «o'sha server» uchun oldingi almashinuvdan bitta faol server nomi
-  ajratiladi. Noaniq ishora server nomini so'raydi. Modelga oldingi javoblar va
-  iqtiboslar o'rniga ko'pi bilan 64 UTF-8 baytli tekshirilgan server nomi uzatiladi.
+  ajratiladi. Tarixda bir nechta nomzod bo'lsa, assistent server nomini so'raydi.
+  Tarixda server topilmasa yoki savol serverni o'zi tanlasa, odatiy oqim ishlaydi.
+  Modelga oldingi javoblar va iqtiboslar o'rniga ko'pi bilan 64 UTF-8 baytli
+  tekshirilgan server nomi uzatiladi.
   Ishora orqali aniqlangan server uchun assistent amal taklif qilmaydi.
 - Atamaning nomi tasdiqlangan yozuv sarlavhasiga bog'lanadi. Sarlavha atamaning o'zi
   yoki «atama ta'rifi», «atama atamasi» shaklida bo'ladi. Javob
-  assistant_knowledge_approved ko'rinishidan parcha va kN manbasini beradi. Qoralama,
-  bekor qilingan yozuv yoki topilmagan atama uchun ma'lumot yetishmasligi qaytariladi.
+  assistant_knowledge_approved ko'rinishidan parcha va kN manbasini beradi.
+  Model navbati faqat ko'rsatish mumkin bo'lgan tasdiqlangan ta'rif topilganda
+  chetlab o'tiladi. Tasdiqlangan ta'rifi yo'q savollar odatiy yo'nalishga qaytadi.
 - Bilim qidiruvida mavzu, server, metrika va boshqa aniq predmetlar embedding
   reytingidan oldin tekshiriladi. Mavzular sozlanadigan lug'at bilan aniqlanadi. Lug'at tanimagan savol uchun matnda umumiy kalit
   so'z talab etiladi. Birinchi yozuv to'liq sig'masa, manbali parcha ajratiladi.
   Bilim qatnashgan suhbatda mavjud amal taklifi cheklovi amal qiladi.
 
-### 9.1 Dev o'lchovi
+### 9.1 PR #58 qayta tekshiruvi va dev o'lchovi
 
-e2969d5 commitidagi 14 ta yangi savol chat-dev to'plamida tekshirildi. O'lchov test mijozining API so'rovini
-yuborishidan SSE javobi to'liq kelguncha davom etdi. Sinov haqiqiy PostgreSQL va
-egalik tekshiruvi bilan o'tdi. Model navbati qulflandi, model manzili yopiq portga
-qaratildi. Matn, tasdiqlangan manba va ma'lumot yetishmasligi belgisi tekshirildi.
+Vaqt test mijozining API so'rovini yuborishidan SSE javobi to'liq kelguncha o'lchandi.
+Sinov haqiqiy PostgreSQL'da o'tdi. Tezkor javob va lug'at sinovlarida model navbati
+qulflandi. Jonli yo'nalish va server tanlash o'lchovida model manzili yopiq portga
+qaratildi. Bu satrlar javob mazmunini emas, savolning kerakli oqimga yetganini
+o'lchaydi. Server tanlash savoli yangi suhbatda va db-01 qayd etilgan suhbatda
+tekshirildi. Xotira uchun bosh savoldan keyin bir suhbatda to'rtta ishora yuborildi.
+Mavzu mosligini tekshirishda tasdiqlangan yozuvlar real embedding orqali
+indekslandi.
 
-| Savol turi | To'g'ri / jami | Median, ms | Eng uzoq, ms |
+| Holat | Kutilgan natija / jami | Median, ms | Eng uzoq, ms |
 |---|---:|---:|---:|
-| Salomlashish | 2 / 2 | 187.8 | 290.1 |
-| Tanishuv | 2 / 2 | 84.5 | 85.1 |
-| Minnatdorchilik | 2 / 2 | 102.9 | 108.0 |
-| Xayrlashish | 2 / 2 | 106.2 | 123.7 |
-| Imkoniyatlar | 2 / 2 | 114.5 | 137.8 |
-| Tasdiqlangan ta'rif | 2 / 2 | 130.7 | 131.6 |
-| Ta'rif mavjud emas | 2 / 2 | 121.0 | 122.5 |
+| Salomlashish | 2 / 2 | 271.8 | 400.1 |
+| Tanishuv | 2 / 2 | 101.8 | 109.9 |
+| Minnatdorchilik | 2 / 2 | 110.1 | 118.9 |
+| Xayrlashish | 2 / 2 | 93.1 | 104.1 |
+| Imkoniyatlar | 2 / 2 | 93.1 | 94.6 |
+| Tasdiqlangan qisqa ta'rif | 1 / 1 | 137.2 | 137.2 |
+| Uzun ta'rifdan manbali parcha | 2 / 2 | 136.7 | 141.9 |
+| Ta'rif topilmadi, odatiy oqimga o'tish | 2 / 2 | 229.3 | 245.2 |
+| «Nima?» bilan tugagan jonli savol yo'nalishi | 4 / 4 | 202.1 | 214.6 |
+| Server tanlaydigan savol yo'nalishi | 2 / 2 | 178.4 | 226.1 |
+| Xotira uchun bosh savol | 1 / 1 | 152.8 | 152.8 |
+| Bitta suhbatdagi ketma-ket ishoralar | 4 / 4 | 213.1 | 259.0 |
+| Nomuvofiq mavzuni chiqarib tashlash | 2 / 2 | 205.5 | 224.4 |
 
-Bu kichik dev tanlanmasi. Natijalar real foydalanuvchi trafigi, tarmoq kechikishi yoki
-yopiq sinov aniqligini baholamaydi.
+Bu kichik dev tanlanmasi. Natijalar real foydalanuvchi trafigi, tarmoq kechikishi
+yoki yopiq sinov aniqligini baholamaydi.
