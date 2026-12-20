@@ -472,15 +472,16 @@ async def test_unresolved_reference_can_read_but_cannot_propose(
         observed = await tools.run_tool(ctx, "get_server_status", live)
         assert observed.block and "web-01" in observed.block.text
         request = tools.validate_args("list_alerts", {}, ctx.enums)
-        scoped, _ = host_scope(
-            "list_alerts",
-            request,
-            ["web-01"],
-            "O'sha serverda jami nechta alert bor?",
-            first=True,
-            inferred=True,
-        )
-        assert isinstance(scoped, tools.ListAlerts) and scoped.hostname == "web-01"
+        for first in (True, False):
+            scoped, _ = host_scope(
+                "list_alerts",
+                request,
+                ["web-01"],
+                "O'sha serverda jami nechta alert bor?",
+                first=first,
+                inferred=True,
+            )
+            assert isinstance(scoped, tools.ListAlerts) and scoped.hostname == "web-01"
         action = tools.validate_args(
             "propose_action",
             {

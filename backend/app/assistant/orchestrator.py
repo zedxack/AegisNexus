@@ -181,7 +181,8 @@ def host_scope(
         return parsed, ""
     have = getattr(parsed, "hostname", None)
     q = normalise(question)
-    if not first:  # a later call may filter by a server an earlier result named
+    if not first and not inferred:
+        # A later call without a remembered target may scope to a prior result.
         return parsed, ""
     if len(named) == 1 and (inferred or not EVERY_HOST.search(q)):
         if have != named[0]:
