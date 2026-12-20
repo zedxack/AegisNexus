@@ -463,3 +463,97 @@ ishlatildi. Yopiq to‘plam uchun natija ushbu bosqichda olinmadi.
 Ikki yugurish haqiqiy PostgreSQL hamda chat va embedding modellari bilan bir xil sun’iy
 bandlarda bajarildi. Ikkinchi yugurish uchun vaqt chegarasi faqat test jarayonida berildi.
 Jadvaldagi vaqtlar butun pytest buyrug‘iga tegishli.
+
+## 11. Sardorning jonli savollaridagi kechikish
+
+Tajriba Intel Core i5-6200U protsessorli noutbukda o‘tkazildi. Windows AC holati har
+savoldan oldin va yugurish paytida tekshirildi. `chat-dev` dagi to‘rtta jonli savol
+(CD1–CD4) hamda `dev` dagi uchta jonli fakt (DF012–DF014) bir tartibda yuborildi.
+Har savol yangi viewer sessiyasida haqiqiy `service.prepare` va `service.run` orqali
+bajarildi. Savollar uchun chegara 180 s. O‘lchovlar PostgreSQL va testbed ishlayotgan
+muhitda olindi.
+
+| llama.cpp sozlamasi | Qiymat |
+|---|---|
+| Build va model | b13004-a105b1924, Qwen3.5-4B-Q4_K_M |
+| Generatsiya va prefill oqimlari | 4 va 4 |
+| Kontekst va slot | 4096 token, bitta slot |
+| Batch va microbatch | 2048 va 512, serverning standart qiymatlari |
+| Kesh | `cache_prompt=true`, `--cache-ram 1024` |
+
+`/apply-template` tekshiruvida `enable_thinking=false` shablon thinking blokini
+generatsiyadan oldin yopdi. `true` bilan blok ochiq qoldi. O‘lchangan javob oqimlarida
+`reasoning_content` yoki chiqishda ochilgan thinking tegi kuzatilmadi.
+Batch va kesh xatti-harakati tekshirilgan build hujjatida berilgan.
+[llama.cpp server hujjati](https://raw.githubusercontent.com/ggml-org/llama.cpp/a105b1924/tools/server/README.md)
+
+Boshlang‘ich `0a93d1b` holatida tizim prompti 2413 token edi. CD1 da sovuq prefilling
+177,05 s ichida 1955 tokenni, ya’ni promptning 79 foizini hisoblab bo‘ldi. Javob
+180 s chegarasiga yetguncha chiqarilgan token kelmadi. CD2 da keyingi slot ishining
+boshlanishida qo‘shimcha kutish kuzatildi. CD3 da model uchta vosita bosqichini
+yakunladi va to‘rtinchi vosita natijasi budjetga sig‘madi. DF012 da har bir server
+uchun alohida chaqiruv bajarildi. Ushbu holatlarda keshdan tashqari prompt tokenlari,
+vosita natijalarining prefillingi va ketma-ket model bosqichlari vaqtni belgiladi.
+
+Yangi barqaror tizim prompti 748 token. Sovuq p10 isishi 77,0 s bo‘lib, yakuniy
+variantda bir xil prefiks keshdan ishlatilgan isish alohida qayd etildi. Oddiy,
+aniq o‘qish savollarida birinchi vosita kod orqali tanlanadi. Onlayn serverlar
+bitta o‘qishda olinadi. Oxirgi insidentning sababi uchun uning alert qoidalari
+va metrikalari olinadi. Bugungi umumiy holatda mavjud brif hisobidan foydalaniladi.
+Tez yo‘ldagi yakuniy javob odatdagi servis validatsiyasi, iqtiboslar va postcheck
+orqali o‘tadi.
+
+### 11.1 Oldin va keyin
+
+Vaqt savolni servisga yuborishdan yakuniy hodisagacha o‘lchandi. p95 yettita qiymat orasida
+chiziqli interpolatsiya bilan hisoblandi. Muddatga yetgan savollar ham statistikaga kiradi.
+Yakuniy p13 yugurishidan oldin ishga tushirishdagi odatiy warmup yo‘li bajarildi. Kesh
+753 tokenni saqlagan, 14 tasi qayta hisoblangan. Isish 7,9 s bo‘ldi va savol vaqtlariga kirmadi.
+
+| Yugurish | p50, s | p95, s | Maksimum, s | Timeout | To‘g‘ri |
+|---|---:|---:|---:|---:|---:|
+| Oldin, p9 | 123,66 | 180,35 | 180,38 | 2 / 7 | 4 / 7 |
+| Keyin, p13 | 48,61 | 88,37 | 97,38 | 0 / 7 | 6 / 7 |
+
+| ID va savol | Oldin, s | Keyin, s | Oldin → keyin |
+|---|---:|---:|---|
+| CD1 Oxirgi insident sababi | 180,38 | 97,38 | timeout → mazmun xatosi |
+| CD2 Ochiq insidentlar soni | 102,32 | 41,20 | to‘g‘ri → to‘g‘ri |
+| CD3 Bugungi holat | 180,28 | 67,32 | timeout → to‘g‘ri |
+| CD4 Alertlar sababi | 126,85 | 49,89 | to‘g‘ri → to‘g‘ri |
+| DF012 Onlayn serverlar | 123,66 | 43,36 | to‘g‘ri → to‘g‘ri |
+| DF013 db-01 CPU, 30 daqiqa | 64,61 | 48,15 | mazmun xatosi → to‘g‘ri |
+| DF014 file-01, / disk bandligi | 88,07 | 48,61 | to‘g‘ri → to‘g‘ri |
+
+Miqdor va ro‘yxatlar so‘rov avvalidagi ochiq dev SQL qiymatlari bilan solishtirildi.
+CPU uchun 2 foiz punkt, disk uchun 0,5 foiz punkt tolerans ishlatildi. Bugungi holat
+va sababli savollar manba, mazmun va qo‘shimcha da’volar bo‘yicha tekshirildi.
+DF013 oldin 6,8% o‘rniga 1,6% dedi. Yakunda o‘sha yugurish uchun SQL ham, javob ham
+7,8% chiqardi. CD1 yakunda mem_drift qoidasini manba bilan topdi. Ushbu signalning
+o‘zidan yuqori xotira bosimini chiqarib bo‘lmagani sababli javob mazmunan xato deb belgilandi.
+
+### 11.2 Har bir model va vosita qadami
+
+Model kataklaridagi tartib: keshdagi + yangi prompt tokenlari / prefill soniyalari
+→ generatsiya tokenlari / generatsiya soniyalari. Nuqta bilan ajratilgan qismlar alohida
+model chaqiruvlaridir. Vosita vaqti SQL, formatlash va blok tokenlarini hisoblashni qamraydi.
+CD1 oldin 177,05 s da prefillingda qolgan. CD2 oldin birinchi model so‘rovining devor vaqti
+59,71 s bo‘lib, prefill va generatsiya yig‘indisi 17,51 s. Qolgan vaqt avvalgi bekor qilingan
+so‘rovdan keyingi slot kutishiga to‘g‘ri kelgan.
+
+| Bosqich | ID | Ilova navbati, s | Model yakunlangan / boshlangan | Model timing | Vositalar, s |
+|---|---|---:|---:|---|---|
+| Oldin | CD1 | 0,288 | 0 / 1 | 1955 yangi / 177,05 s gacha → 0 chiqish tokeni | — |
+| Oldin | CD2 | 0,265 | 2 / 2 | 2418+54 / 7,3 → 18 / 10,2 · 2468+105 / 15,6 → 48 / 26,6 | list_incidents 0,020 |
+| Oldin | CD3 | 0,174 | 3 / 4 | 2418+50 / 7,5 → 19 / 6,0 · 2464+402 / 40,4 → 44 / 21,0 · 2862+238 / 25,3 → 24 / 9,7 · tugallanmagan (69,85 s), birinchi token 10,80 s | list_alerts 0,019 · list_alerts 0,035 · list_incidents 0,040 · get_incident 0,042 |
+| Oldin | CD4 | 0,444 | 2 / 2 | 2418+50 / 7,8 → 19 / 12,0 · 2464+402 / 42,0 → 157 / 63,7 | list_alerts 0,027 · list_alerts 0,058 |
+| Oldin | DF012 | 0,113 | 4 / 4 | 2418+60 / 8,6 → 23 / 10,3 · 2474+195 / 19,2 → 21 / 6,7 · 2665+193 / 23,8 → 21 / 7,3 · 2854+193 / 20,9 → 67 / 26,3 | get_server_status 0,034 · get_server_status 0,030 · get_server_status 0,034 |
+| Oldin | DF013 | 0,110 | 2 / 2 | 2418+69 / 7,4 → 36 / 11,5 · 2483+177 / 22,3 → 63 / 23,0 | get_metric_summary 0,046 |
+| Oldin | DF014 | 0,088 | 3 / 3 | 2418+59 / 7,7 → 21 / 6,9 · 2473+193 / 21,2 → 37 / 12,4 · 2662+214 / 22,3 → 46 / 17,1 | get_server_status 0,056 · get_metric_summary 0,049 |
+| Keyin | CD1 | 0,248 | 1 / 1 | 753+271 / 32,7 → 161 / 64,2 | get_incident 0,066 |
+| Keyin | CD2 | 0,138 | 1 / 1 | 753+165 / 16,0 → 63 / 24,9 | list_incidents 0,042 |
+| Keyin | CD3 | 0,161 | 1 / 1 | 753+312 / 32,4 → 101 / 34,5 | brief_facts 0,071 |
+| Keyin | CD4 | 0,277 | 1 / 1 | 753+342 / 30,5 → 71 / 18,9 | list_alerts 0,126 |
+| Keyin | DF012 | 0,207 | 1 / 1 | 753+187 / 17,9 → 56 / 24,9 | get_server_status 0,072 |
+| Keyin | DF013 | 0,123 | 1 / 1 | 753+280 / 27,0 → 61 / 20,7 | get_metric_summary 0,133 |
+| Keyin | DF014 | 0,098 | 1 / 1 | 753+307 / 30,9 → 45 / 17,4 | get_metric_summary 0,081 |
