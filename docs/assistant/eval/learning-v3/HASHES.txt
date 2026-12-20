@@ -1,0 +1,6 @@
+# Oldindan ro‘yxatga olingan sana: 2026-12-20.
+# To‘plamni kod muallifidan alohida mustaqil muallif yozgan.
+# Fayllar repoda yo‘q. Yopiq sinov kuni SHA-256 xeshlari tekshiriladi.
+03b1770c6eb9cb79921a38bf55f7faca1e1f57c1e35219aa8b2eb84a8d705489  README.md
+8b8b381c09f1e1544a216e6aaa87e8d526da16b5e6ba99d8332858fa2d5b89dd  items.jsonl
+89649bb3d94f56df6833171c400344c237420b3da3cf74cda397da875b1b2eab  seeds.jsonl
