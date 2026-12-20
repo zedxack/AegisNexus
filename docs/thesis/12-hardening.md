@@ -394,27 +394,27 @@ baza diskining tezligi natijani o'zgartirishi mumkin. Bu sinovdan u muhit uchun 
   yoki «atama ta'rifi», «atama atamasi» shaklida bo'ladi. Javob
   assistant_knowledge_approved ko'rinishidan parcha va kN manbasini beradi. Qoralama,
   bekor qilingan yozuv yoki topilmagan atama uchun ma'lumot yetishmasligi qaytariladi.
-- Bilim qidiruvida mavzu, server va metrika embedding reytingidan oldin tekshiriladi.
-  Mavzular lug'at bilan aniqlanadi. Lug'at tanimagan savol uchun matnda umumiy kalit
+- Bilim qidiruvida mavzu, server, metrika va boshqa aniq predmetlar embedding
+  reytingidan oldin tekshiriladi. Mavzular sozlanadigan lug'at bilan aniqlanadi. Lug'at tanimagan savol uchun matnda umumiy kalit
   so'z talab etiladi. Birinchi yozuv to'liq sig'masa, manbali parcha ajratiladi.
   Bilim qatnashgan suhbatda mavjud amal taklifi cheklovi amal qiladi.
 
 ### 9.1 Dev o'lchovi
 
-14 ta yangi savol chat-dev to'plamida tekshirildi. O'lchov test mijozining API so'rovini
+e2969d5 commitidagi 14 ta yangi savol chat-dev to'plamida tekshirildi. O'lchov test mijozining API so'rovini
 yuborishidan SSE javobi to'liq kelguncha davom etdi. Sinov haqiqiy PostgreSQL va
 egalik tekshiruvi bilan o'tdi. Model navbati qulflandi, model manzili yopiq portga
 qaratildi. Matn, tasdiqlangan manba va ma'lumot yetishmasligi belgisi tekshirildi.
 
 | Savol turi | To'g'ri / jami | Median, ms | Eng uzoq, ms |
 |---|---:|---:|---:|
-| Salomlashish | 2 / 2 | 145.0 | 202.4 |
-| Tanishuv | 2 / 2 | 101.8 | 105.2 |
-| Minnatdorchilik | 2 / 2 | 95.4 | 95.5 |
-| Xayrlashish | 2 / 2 | 94.3 | 95.5 |
-| Imkoniyatlar | 2 / 2 | 101.9 | 102.6 |
-| Tasdiqlangan ta'rif | 2 / 2 | 205.2 | 240.4 |
-| Ta'rif mavjud emas | 2 / 2 | 127.5 | 130.2 |
+| Salomlashish | 2 / 2 | 187.8 | 290.1 |
+| Tanishuv | 2 / 2 | 84.5 | 85.1 |
+| Minnatdorchilik | 2 / 2 | 102.9 | 108.0 |
+| Xayrlashish | 2 / 2 | 106.2 | 123.7 |
+| Imkoniyatlar | 2 / 2 | 114.5 | 137.8 |
+| Tasdiqlangan ta'rif | 2 / 2 | 130.7 | 131.6 |
+| Ta'rif mavjud emas | 2 / 2 | 121.0 | 122.5 |
 
 Bu kichik dev tanlanmasi. Natijalar real foydalanuvchi trafigi, tarmoq kechikishi yoki
 yopiq sinov aniqligini baholamaydi.
