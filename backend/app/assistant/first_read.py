@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from app.assistant.guard import normalise
+_APOSTROPHES = str.maketrans(dict.fromkeys("ʻʼ’‘´", "'"))
 
 _ONLINE = re.compile(
     r"(?:hozir )?qaysi serverlar (?:(?:ishlab )?\(?(?:online|onlayn)\)?(?: turibdi)?|ishlayapti)"
@@ -23,14 +23,14 @@ _ROOT_DISK = re.compile(r"/ diski (?:hozir )?(?:necha foiz band|qancha band)")
 
 def plan(question: str, hosts: list[str]) -> tuple[str, dict[str, Any]] | None:
     """A whole-question match leaves compound queries and ambiguous context to the model."""
-    q = " ".join(normalise(question).strip(" !?.").split())
+    q = " ".join(question.lower().translate(_APOSTROPHES).strip(" !?.").split())
     if not hosts:
         if _ONLINE.fullmatch(q):
             return "get_server_status", {"online_only": True}
         if _LATEST_CAUSE.fullmatch(q):
             return "get_incident", {"latest_cause": True}
         if _OPEN_INCIDENTS.fullmatch(q):
-            return "list_incidents", {"status": "open"}
+            return "list_incidents", {"include_rows": "ro'yxati" in q}
         if _ALERTS.fullmatch(q):
             return "list_alerts", {}
         return None

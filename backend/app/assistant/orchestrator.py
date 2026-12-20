@@ -40,7 +40,9 @@ from app.assistant.prompts import (
 from app.assistant.tools import (
     STEP_LABELS,
     CannotDo,
+    CurrentOpenIncidents,
     LatestIncidentCause,
+    OnlineServers,
     OutsideData,
     SearchKnowledge,
     ToolArgs,
@@ -731,16 +733,32 @@ class Orchestrator:
                 # This exact read already satisfies the selected scope. Still use the normal
                 # constrained final schema, validation, postcheck, and citation handling.
                 allow_tools = False
-                short_final = "explain" if isinstance(parsed, LatestIncidentCause) else "answer"
-                hint = (
-                    "Qisqa sabab: faqat alert qoidasi va metrikaga tayaning. "
-                    "Identifikator, qiymat yoki chegarani yozmang. Dalil bo'lmasa, buni ayting."
-                    if short_final == "explain"
-                    else (
+                listing = (
+                    isinstance(parsed, OnlineServers)
+                    or (isinstance(parsed, CurrentOpenIncidents) and parsed.include_rows)
+                    or (
+                        tool == "list_alerts"
+                        and question.rstrip(" ?!.")
+                        .lower()
+                        .endswith(("ro'yxati", "ro‘yxati", "roʻyxati", "roʼyxati"))
+                    )
+                )
+                long_list = listing and sum(len(row) + 2 for row in b.text.splitlines()[2:-1]) > 160
+                if isinstance(parsed, LatestIncidentCause):
+                    short_final = "explain"
+                    hint = (
+                        "Insident sababini o'tgan zamonda ayting. Qayd etilgan sabab bo'lsa "
+                        "undan foydalaning. Aks holda alert qoidasidan ehtimoliy sabab ayting. "
+                        "Hozirgi holat, identifikator, qiymat yoki chegara haqida yozmang."
+                    )
+                elif long_list:
+                    hint = "Ko'rsatilgan barcha elementlarni sanang; qolganlari bo'lsa, ayting."
+                else:
+                    short_final = "answer"
+                    hint = (
                         "Bir gapda faqat so'ralgan natijani ayting. "
                         "Sanashda jami 0 bo'lsa, 0 deb ayting."
                     )
-                )
                 messages.append({"role": "user", "content": hint})
 
             filt = unasked_filter(tool, parsed, question)

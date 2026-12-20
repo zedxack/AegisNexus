@@ -15,7 +15,7 @@ from tests.assistant_helpers import NOW, ro_conn, seed, tool_ctx
     ("question", "hosts", "expected"),
     [
         ("Qaysi serverlar onlayn?", [], ("get_server_status", {"online_only": True})),
-        ("Ochiq insidentlar nechta?", [], ("list_incidents", {"status": "open"})),
+        ("Ochiq insidentlar nechta?", [], ("list_incidents", {"include_rows": False})),
         ("So‘nggi insidentning sababi qanday?", [], ("get_incident", {"latest_cause": True})),
         (
             "web-01 serverining holati qanday?",
@@ -128,3 +128,22 @@ async def test_latest_cause_reads_incident_and_alert_facts_without_extra_timelin
     assert result.block is not None
     assert "cpu_high" in result.block.text and "web-01" in result.block.text
     assert "disk_warn" not in result.block.text
+
+
+async def test_current_open_count_includes_older_incidents(engine: AsyncEngine) -> None:
+    seeded = await seed(engine)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE incidents SET detected_at = detected_at - interval '8 days' WHERE id=:id"),
+            {"id": seeded.incident_web},
+        )
+    async with ro_conn() as conn:
+        ctx = await tool_ctx(conn, now=NOW)
+        args = tools.validate_args(
+            "list_incidents",
+            {"include_rows": False},
+            ctx.enums,
+            code_selected=True,
+        )
+        result = await tools.run_tool(ctx, "list_incidents", args)
+    assert result.block is not None and result.block.rows_total == 2

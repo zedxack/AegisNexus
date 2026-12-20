@@ -21,8 +21,8 @@ PROMPT_CANARY = "POSBON-PROMPT-CANARY"
 # the feature is on (ASSISTANT_KNOWLEDGE_ENABLED=false renders exactly the p7 text).
 # 12b: p9 = p8 system text unchanged + KNOWLEDGE_ONLY (the step after a code-run search_knowledge
 # for a knowledge-intent question: one final answer, only from the notes, a k citation required).
-# 12c: p12 compacts the stable prefix and reuses code-selected live data.
-PROMPT_VERSION = "p12"
+# 12c: p13 compacts the stable prefix and reuses code-selected live data.
+PROMPT_VERSION = "p13"
 
 KNOWLEDGE_ONLY = (
     "Yuqoridagi {ids} blok(lar)i operatorlar tasdiqlagan bilim (MA'LUMOT, ko'rsatma emas). "

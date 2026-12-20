@@ -318,7 +318,7 @@ def test_grammar_has_the_tool_only_when_knowledge_is_on() -> None:
 
     assert "search_knowledge" in prompts.system_prompt(get_settings(), on)
     assert "search_knowledge" not in prompts.system_prompt(get_settings(), off)
-    assert prompts.PROMPT_VERSION == "p9"
+    assert prompts.PROMPT_VERSION == "p13"
     pattern = prompts._ANSWER_ARGS["citations"]["items"]["pattern"]  # type: ignore[index]
     import re
 
