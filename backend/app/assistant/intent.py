@@ -24,6 +24,14 @@ from app.assistant.guard import normalise
 log = logging.getLogger(__name__)
 
 NO_APPROVED = "Bu haqda tasdiqlangan ma'lumot yo'q."
+_BROAD_TOPICS = frozenset({"normal", "procedure", "plans"})
+_SUBJECT_PATTERNS = (
+    r"\b(?:cpu|protsessor)",
+    r"\b(?:ram|xotira|memory)",
+    r"\bdisk",
+    r"\b(?:tarmoq|network|сеть|сетев)",
+    r"\b(?:latency|kechikish|задержк)",
+)
 _QUESTION_WORDS = frozenset(
     {
         "qancha",
@@ -38,6 +46,12 @@ _QUESTION_WORDS = frozenset(
         "serverni",
         "serverning",
         "serverlar",
+        "qayta",
+        "ishga",
+        "tushirish",
+        "tushiriladi",
+        "tartibi",
+        "amal",
         "kerak",
         "bo'lgan",
         "bo'ladi",
@@ -83,10 +97,10 @@ class Topics:
         topics = self.of(question)
         if requested_hosts != note_hosts or not topics <= self.of(note):
             return False
-        metrics = (r"\b(?:cpu|protsessor)", r"\b(?:ram|xotira|memory)", r"\bdisk")
-        if any(re.search(p, question.lower()) and not re.search(p, note.lower()) for p in metrics):
+        anchors = [p for p in _SUBJECT_PATTERNS if re.search(p, question.lower())]
+        if any(not re.search(p, note.lower()) for p in anchors):
             return False
-        if topics:
+        if topics - _BROAD_TOPICS or anchors:
             return True
 
         # Similarity alone isn't evidence. A shared hostname isn't a subject either.
@@ -96,6 +110,7 @@ class Topics:
                 for w in _WORD.findall(normalise(value))
                 if len(w) >= 4
                 and w not in _QUESTION_WORDS
+                and not self.hit(w)
                 and not any(w in h.split("-") for h in hosts)
             }
 
@@ -129,7 +144,10 @@ def definition(question: str) -> str | None:
     term = match["term"].rstrip(" —-").removesuffix(" degani").strip()
     if not term or len(term.split()) > 4 or reference(term):
         return None
-    if re.search(r"\b(?:hozir|bugun|kecha|qiymati|holati)\b|\b\w+-\d+\b", term):
+    if re.search(
+        r"\b(?:hozir|bugun|kecha|qiymati|holati|paroli|tokeni|kaliti|passwordi)\b|\b\w+-\d+\b",
+        term,
+    ):
         return None
     return term
 

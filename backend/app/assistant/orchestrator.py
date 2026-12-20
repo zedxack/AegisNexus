@@ -429,7 +429,7 @@ class Orchestrator:
         self.question = question
         enums = self.ctx.enums
         self.intent = intent.load(self.s.assistant_intent_file)
-        if (term := intent.definition(question)) and not self.intent.action.hit(question):
+        if term := intent.definition(question):
             return await self._definition(term)
         system = system_prompt(self.s, enums)  # full host list: the cached prompt never changes
         known, unknown = named_hosts(question, enums.hosts)
@@ -802,7 +802,7 @@ class Orchestrator:
                     utf8_bytes,
                 )
                 if block:
-                    answer = f"{excerpt}\\n\\nManba — {found.title} ({block_id})."
+                    answer = f"{excerpt}\n\nManba — {found.title} ({block_id})."
                     checked = postcheck.check(answer, [block_id], {block_id}, [block.text])
                     if checked.rejected:
                         return Outcome("error", checked.answer, flags=checked.flags)

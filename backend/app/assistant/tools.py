@@ -1151,16 +1151,29 @@ async def search_knowledge(
     rows = [row(f.title, f.body, f"{f.cosine:.2f}") for f in found]
     block = await render_block(block_id, header, rows, ctx.budget_left, ctx.count)
     if found and (block is None or block.rows_shown == 0):
-        best = found[0]
-        block, _ = await render_excerpt(
-            block_id,
-            header,
-            best.body,
-            lambda excerpt: row(best.title, excerpt, f"{best.cosine:.2f}"),
-            ctx.budget_left,
-            ctx.count,
-            len(found),
-        )
+        for note in found:
+            # Begin at the earliest relevant sentence. Keep the text after it
+            # in order, then check the actual excerpt against the same filter.
+            sentences = re.split(r"(?<=[.!?])\s+|\n+", note.body)
+            start = next(
+                (i for i, sentence in enumerate(sentences) if matches(f"{note.title}. {sentence}")),
+                0,
+            )
+            body = " ".join(sentences[start:])
+            source_header = {**header, "matn_qisqartirildi": True} if start else header
+
+            def source_row(excerpt: str, source: knowledge.Found = note) -> str:
+                return row(source.title, excerpt, f"{source.cosine:.2f}")
+
+            candidate, excerpt = await render_excerpt(
+                block_id, source_header, body, source_row, ctx.budget_left, ctx.count, len(found)
+            )
+            if candidate and matches(f"{note.title}. {excerpt}"):
+                candidate.excerpt |= start > 0
+                block = candidate
+                break
+        else:
+            block = None
     return await _record_block(ctx, "search_knowledge", block)
 
 

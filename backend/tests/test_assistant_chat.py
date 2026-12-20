@@ -12,13 +12,14 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.assistant import intent
+from app.assistant import intent, service
 from app.assistant.format import render_excerpt, utf8_bytes
 from app.assistant.orchestrator import previous_host
+from app.assistant.proposals import Actor
 from app.assistant.service import GLOBAL_KEY, LOCK_CLASS
 from app.core.config import get_settings
-from tests.api_helpers import logged_in
-from tests.assistant_helpers import seed
+from tests.api_helpers import logged_in, make_user
+from tests.assistant_helpers import NOW, seed
 from tests.test_assistant_api import BASE, enabled, events  # noqa: F401
 from tests.test_assistant_knowledge import _knowledge
 
@@ -30,11 +31,14 @@ async def test_chat_dev(
     api: httpx.AsyncClient, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ):
     monkeypatch.setenv("ASSISTANT_NAME", "Navbatchi")
+    monkeypatch.setenv("ASSISTANT_RATE_LIMIT_COUNT", "10")
+    monkeypatch.setenv("ASSISTANT_KNOWLEDGE_ENABLED", "true")
+    monkeypatch.setenv("ASSISTANT_TOOL_TOKEN_BUDGET", "600")
     get_settings.cache_clear()
     await _knowledge(engine, "MTTD", "Aniqlashgacha o'tgan o'rtacha vaqt.", "approved")
     body = "Oldindan belgilangan javob amallari ketma-ketligi. " + "Tartib tafsiloti. " * 40
     await _knowledge(engine, "Playbook ta'rifi", body, "approved")
-    await _knowledge(engine, "Termografiya", "Bu hali qoralama.", "draft")
+    await _knowledge(engine, "Kill switch", "Bu hali qoralama.", "draft")
     await _knowledge(engine, "Paket buferi", "Bu matn eskirgan.", "retired")
     _, headers = await logged_in(engine, api, "viewer")
 
@@ -64,7 +68,7 @@ async def test_chat_dev(
                 and bool(done["citations"]) == (group == "glossary")
             )
             if group == "glossary":
-                correct &= "Manba" in done["answer"] and "k1" in done["blocks"]
+                correct &= "\n\nManba" in done["answer"] and "k1" in done["blocks"]
                 assert 0 < done["steps"][0]["tokens"] <= 600
             if item["question"].startswith("Playbook"):
                 assert any(f["flag"] == "knowledge_excerpt" for f in done["flags"])
@@ -142,6 +146,16 @@ def test_only_the_current_subject_can_supply_knowledge() -> None:
         "web-01 CPU ko'tarilishi normal holat.",
         hosts,
     )
+    assert not topics.note_answers(
+        "web-01 da tarmoq uzilishi normalmi?",
+        "web-01 da xizmatga ulanishdagi kechikish normal holat.",
+        hosts,
+    )
+    assert not topics.note_answers(
+        "web-01 da nginx qayta ishga tushirish tartibi qanday?",
+        "web-01 da PostgreSQL uchun qayta ishga tushirish tartibi mavjud.",
+        hosts,
+    )
     assert previous_host((("web-01 va db-01", ""), ("web-01", "")), hosts) is None
 
 
@@ -168,8 +182,8 @@ async def test_long_notes_are_cropped_and_off_topic_notes_are_excluded(engine: A
 
     settings = get_settings()
     embedder = LlmClient(settings.assistant_embed_url, timeout=20)
-    topic = "web-01 CPU normal holat"
-    body = "web-01 protsessori uchun normal holat. " + "Yuklama tafsiloti. " * 40
+    topic = "web-01 qoidalari"
+    body = "Xizmat tafsiloti. " * 39 + "web-01 protsessori uchun normal holat."
     wrong_title = "web-01 RAM normal holat"
     wrong_body = "web-01 RAM uchun normal holat."
     try:
@@ -194,3 +208,32 @@ async def test_long_notes_are_cropped_and_off_topic_notes_are_excluded(engine: A
     assert result.block.rows_shown == result.block.rows_total == 1
     assert "web-01 protsessori uchun normal holat" in result.block.text
     assert "RAM" not in result.block.text
+    assert "Xizmat tafsiloti" not in result.block.text
+
+
+async def test_telegram_followup_resumes_only_the_linked_users_channel(engine: AsyncEngine) -> None:
+    settings = get_settings().model_copy(
+        update={
+            "assistant_enabled": True,
+            "assistant_llm_url": "http://127.0.0.1:9",
+            "assistant_memory_turns": 4,
+        }
+    )
+    alice_id, alice_name = await make_user(engine, "viewer")
+    bob_id, bob_name = await make_user(engine, "viewer")
+    alice = Actor("user", alice_name, "viewer", alice_id)
+    bob = Actor("user", bob_name, "viewer", bob_id)
+
+    async def exchange(actor: Actor, question: str, channel: str = "telegram") -> str:
+        p = await service.prepare(engine, settings, NOW, actor, question, None, channel)
+        async for event in service.run(p, NOW):
+            if event.kind == "done":
+                return str(event.data["session_id"])
+        raise AssertionError("missing done event")
+
+    alice_telegram = await exchange(alice, "Assalom")
+    alice_web = await exchange(alice, "Assalom", "api")
+    bob_telegram = await exchange(bob, "Assalom")
+    assert len({alice_telegram, alice_web, bob_telegram}) == 3
+    assert await exchange(alice, "O'sha serverda CPU qancha?") == alice_telegram
+    assert await exchange(bob, "U ishlayaptimi?") == bob_telegram

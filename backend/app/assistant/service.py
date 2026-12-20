@@ -327,7 +327,7 @@ async def run(
     out: Outcome | None = None
     queue_wait = 0.0
     rules = intent.load(s.assistant_intent_file)
-    definition = bool(intent.definition(p.question) and not rules.action.hit(p.question))
+    definition = intent.definition(p.question) is not None
     mid: UUID | None = None
     try:
         yield Event("status", {"state": "queued", "label": "navbatda"})

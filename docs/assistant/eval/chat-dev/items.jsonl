@@ -10,5 +10,5 @@
 {"group":"capabilities","question":"Nimalar qila olasan?","contains":"Atamalarni tasdiqlangan bilimlar asosida tushuntiraman."}
 {"group":"glossary","question":"MTTD deganda nima tushuniladi?","contains":"Aniqlashgacha o'tgan o'rtacha vaqt"}
 {"group":"glossary","question":"Playbook atamasini tushuntir.","contains":"Oldindan belgilangan javob amallari ketma-ketligi"}
-{"group":"missing","question":"Termografiya nima degani?","contains":"Bu haqda tasdiqlangan ma'lumot yo'q."}
+{"group":"missing","question":"Kill switch nima degani?","contains":"Bu haqda tasdiqlangan ma'lumot yo'q."}
 {"group":"missing","question":"Paket buferi nima?","contains":"Bu haqda tasdiqlangan ma'lumot yo'q."}

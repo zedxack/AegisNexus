@@ -57,6 +57,7 @@ knowledge:
     plans:
       stems: ["rejalashtiril", "запланир"]
     procedure:
+      stems: ["tartib", "процедур"]
       phrases: ["tartibi qanday", "qanday tartib", "kelishuv", "nima qilinadi", "amal kerakmi"]
 action:
   phrases:
