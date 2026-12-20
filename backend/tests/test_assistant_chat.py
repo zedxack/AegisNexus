@@ -174,7 +174,9 @@ async def test_memory_is_bounded_and_scoped(
             ),
             {"s": sid},
         )
-    follow = await ask(api, headers, question="Oʻsha serverda RAM qancha?", session_id=sid)
+    follow = await ask(
+        api, headers, question="Oʻsha serverda jami nechta alert bor?", session_id=sid
+    )
     assert follow["metrics"]["memory_used"] is True
     assert follow["flags"][0]["flag"] == "llm_unavailable"
     after_limit = await ask(api, headers, question="Unda disk bo\u2018shmi?", session_id=sid)
@@ -443,7 +445,7 @@ async def test_unresolved_reference_can_read_but_cannot_propose(
 
     from app.assistant import proposals, tools
     from app.assistant.llm import LlmClient
-    from app.assistant.orchestrator import Orchestrator
+    from app.assistant.orchestrator import Orchestrator, host_scope
     from tests.assistant_helpers import playbooks, ro_conn, tool_ctx
 
     await seed(engine)
@@ -462,11 +464,23 @@ async def test_unresolved_reference_can_read_but_cannot_propose(
 
         ctx.propose = propose
         orch = Orchestrator(settings, LlmClient(settings.assistant_llm_url), ctx, lambda _: None)
-        result = await orch.run("Unda CPU muammosini hal qilishni taklif qil.", NOW)
+        result = await orch.run(
+            "O'sha serverda umumiy CPU yuklamasini kamaytirish uchun amal taklif qil.", NOW
+        )
         assert result.flags[0]["flag"] == "llm_unavailable"
         live = tools.validate_args("get_server_status", {"hostname": "web-01"}, ctx.enums)
         observed = await tools.run_tool(ctx, "get_server_status", live)
         assert observed.block and "web-01" in observed.block.text
+        request = tools.validate_args("list_alerts", {}, ctx.enums)
+        scoped, _ = host_scope(
+            "list_alerts",
+            request,
+            ["web-01"],
+            "O'sha serverda jami nechta alert bor?",
+            first=True,
+            inferred=True,
+        )
+        assert isinstance(scoped, tools.ListAlerts) and scoped.hostname == "web-01"
         action = tools.validate_args(
             "propose_action",
             {

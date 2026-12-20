@@ -133,7 +133,8 @@ def reference(question: str) -> bool:
 
 _SERVER_WORD = r"(?:server|host|node)\w*"
 _SERVER_SELECTION = re.compile(
-    rf"\b(?:qaysi|barcha|har bir)\s+(?:(?:faol|nofaol|ishlayotgan)\s+)?{_SERVER_WORD}\b"
+    r"\b(?:qaysi|barcha|har bir|boshqa|qolgan)\s+"
+    rf"(?:(?:faol|nofaol|ishlayotgan)\s+)?{_SERVER_WORD}\b"
     rf"|\b{_SERVER_WORD}\s+(?:qaysi|ro'yxat)\w*\b"
     rf"|\b(?:eng|ro'yxat\w*)\b[^?.!]*\b{_SERVER_WORD}\b"
     r"|\bqaysi biri\b"

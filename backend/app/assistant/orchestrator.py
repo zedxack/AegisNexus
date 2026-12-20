@@ -164,7 +164,13 @@ ROLE_HOST = re.compile(r"fayl|\bweb|\bveb|\bdb\b|baza|database")  # a server nam
 
 
 def host_scope(
-    tool: str, parsed: ToolArgs, named: list[str], question: str, first: bool
+    tool: str,
+    parsed: ToolArgs,
+    named: list[str],
+    question: str,
+    first: bool,
+    *,
+    inferred: bool = False,
 ) -> tuple[ToolArgs, str]:
     """The hostname of a list_* call comes from the question, not from the model (dev2 WF004,
     WT005, WT007: p6's prompt rule did not hold). One named server (and no "every/other server"
@@ -177,7 +183,7 @@ def host_scope(
     q = normalise(question)
     if not first:  # a later call may filter by a server an earlier result named
         return parsed, ""
-    if len(named) == 1 and not EVERY_HOST.search(q):
+    if len(named) == 1 and (inferred or not EVERY_HOST.search(q)):
         if have != named[0]:
             return parsed.model_copy(update={"hostname": named[0]}), "host_from_question"
     elif not named and have is not None and not ROLE_HOST.search(q):
@@ -495,7 +501,8 @@ class Orchestrator:
                                      "args": {"reason": reason}, "duplicate": False,
                                      "auto": True}))  # fmt: skip
             return self._refusal(reason, [{"flag": "unknown_host", "hosts": unknown}])
-        if not known and intent.uses_history(question) and not EVERY_HOST.search(question.lower()):
+        inferred = False
+        if not known and intent.uses_history(question):
             # A model may gather facts, but cannot propose on an implicit target.
             self.ctx.propose = None
             host, ambiguous = previous_host(self.ctx.history, enums.hosts)
@@ -505,6 +512,7 @@ class Orchestrator:
             if host and len(host.encode()) <= 64:
                 self.question = question = f"{host} {question}"
                 known = [host]
+                inferred = True
                 self.metrics.update(memory_used=True, memory_host=host)
         self.ctx.question = question
         if known:  # the grammar (and the re-validation) offer only the hosts the question names
@@ -619,7 +627,9 @@ class Orchestrator:
                 )
                 tool_calls += 1
                 continue
-            parsed, scoped = host_scope(tool, parsed, known, question, first=not self.ctx.blocks)
+            parsed, scoped = host_scope(
+                tool, parsed, known, question, first=not self.ctx.blocks, inferred=inferred
+            )
             if scoped:
                 rec.note = scoped
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
