@@ -424,16 +424,18 @@ async def test_chat_dev_live_model(
         "get_server_status",
         "get_metric_summary",
     }
-    calls = 0
+    calls = completed = 0
     for item in (i for i in dev_items() if i["group"] == "live"):
         start = time.perf_counter()
         done = await ask(api, headers, question=item["question"])
-        result = "glossary" not in flags(done) and done["metrics"].get("model_steps", 0) > 0
+        result = "glossary" not in flags(done) and "prompt_version" in done["metrics"]
+        completed += done["status"] == "ok"
         tools = [step["tool"] for step in done["steps"] if step.get("block")]
         calls += any(tool in live_tools for tool in tools)
         print(f"live model {item['question']!r}: {done['status']}, tools={tools}")
         results["live_model_route"].append((result, (time.perf_counter() - start) * 1000))
-    print(f"live tool evidence {calls}/{len(results['live_model_route'])}")
+    total = len(results["live_model_route"])
+    print(f"live tool evidence {calls}/{total}; completed answers {completed}/{total}")
     measure(results)
 
 

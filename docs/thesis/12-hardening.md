@@ -431,3 +431,11 @@ indekslandi.
 
 Bu kichik dev tanlanmasi. Natijalar real foydalanuvchi trafigi, tarmoq kechikishi
 yoki yopiq sinov aniqligini baholamaydi.
+
+#### 9.2 Real chat modeli bilan qo'shimcha yugurish
+
+Real chat modeli to'rtta «nima?» savolida ham so'raldi. O'lchangan median vaqt
+169 793,3 ms, eng uzoq javob 180 339,6 ms bo'ldi. Jonli ma'lumot vositasi uch
+savolda ma'lumot o'qidi. Ikki savolga javob yakunlandi. «Oxirgi insident sababi
+nima?» va «Bugungi holat nima?» 180 soniyalik so'rov chegarasiga yetdi.
+Yakunlangan javoblarning mazmuniy to'g'riligi bu yugurishda baholanmadi.
