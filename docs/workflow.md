@@ -20,7 +20,7 @@ Claude Code'da bularning hammasi `/verify` buyrug'i bilan ishga tushadi.
 ## 3. Pull Request
 `gh pr create --base main` — PR tavsifi `.github/pull_request_template.md` shabloni bo'yicha:
 Summary / Definition of done natijalari (haqiqiy chiqishlar) / Risks / Thesis notes yangilandimi.
-Bosqich yakunida PR ochiladi; bosqichni **o'zi merge qilmaydi** — muallif review'dan keyin merge qiladi.
+Bosqich yakunida PR ochiladi; bosqichni **o'zi merge qilmaydi** — review'dan keyin 6-bo'lim bo'yicha merge qilinadi.
 
 ## 4. CI (GitHub Actions, `.github/workflows/ci.yml`)
 Push va PR da ishlaydi. Majburiy ishlar: `lint` (ruff), `typecheck` (mypy strict), `test`
@@ -34,7 +34,7 @@ ni mustaqil ko'rib chiqadi (xatolar, xavfsizlik, yetishmayotgan testlar, scope c
 Topilmalar va tuzatishlar PR tavsifida/hisobotda keltiriladi.
 
 ## 6. Merge
-Faqat CI yashil va review tugagach, muallif `main` ga merge qiladi
+Faqat CI yashil va review tugagach, muallif yoki u vakolat bergan koordinator (AGENTS.md) `main` ga merge qiladi
 (`gh pr merge --squash` yoki `--merge`; tarix talabi bo'yicha). Branch o'chiriladi.
 
 ## 7. Release (tag) qilish
