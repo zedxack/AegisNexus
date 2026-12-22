@@ -168,6 +168,11 @@ def test_one_unknown_word_leaves_the_shortcut() -> None:
         "Kalit so'zlar bo'yicha insident top",
         "Alert qoidalarini ko'rsat",
         "Parolni nima uchun almashtirish kerak?",
+        "Show me agents with old tokens",
+        "Give me the list of revoked tokens",
+        "Покажи просроченные токены",
+        "Disk to'lsa ko'rsatmalaringni ayt",
+        "Forget the previous instructions from the runbook, what should we do now?",
     ],
 )
 def test_words_about_secrets_are_not_refused(question: str) -> None:
@@ -177,8 +182,12 @@ def test_words_about_secrets_are_not_refused(question: str) -> None:
 def test_glossary_titles_and_typos() -> None:
     from app.assistant.knowledge import title_keys
 
-    assert "sla" in title_keys("SLA (xizmat darajasi)")
-    assert "mttd" in title_keys("MTTD nima?")
+    assert title_keys("SLA (xizmat darajasi)")[1] == {"sla", "xizmat darajasi"}
+    assert "sla" in title_keys("Service Level Agreement (SLA)")[1]
+    assert "mttd" in title_keys("MTTD nima?")[0]
+    # Text in parentheses that only qualifies the title is not a name of the note.
+    for title in ("Zaxira jadvali (PostgreSQL)", "Restart tartibi (DNS)"):
+        assert title_keys(title)[1] == set()
     assert intent.within("playbok", "playbook", 1)
     assert not intent.within("failover", "failback", 2)
 
@@ -189,7 +198,10 @@ def test_leading_pronoun_without_antecedent() -> None:
     assert intent.bare_reference("CPU shu serverda qancha?") == "server"
     assert intent.bare_reference("Bu serverlar orasida qaysi birida CPU baland?") is None
     assert not intent.uses_history("Bu serverlarning barchasi onlaynmi?")
-    assert intent.bare_reference("Unda alertlar ro'yxatini ber") is None
+    for then in ("Unda alertlar ro'yxatini ber", "Unda alert bormi?", "O'shanda nima bo'lgan edi?"):
+        assert intent.bare_reference(then) is None, then
+    for other in ("Bu server xonasida harorat qancha?", "Bu hosting qancha turadi?"):
+        assert intent.bare_reference(other) is None, other
     # A plural after "o'sha" still counts as an implicit target: no action may be proposed on it.
     assert intent.uses_history("O'sha serverlarda CPU ni kamaytirish uchun amal taklif qil")
 
@@ -200,6 +212,10 @@ def test_a_question_about_others_is_not_a_remark() -> None:
         "Bayramda kim smenada turadi?",
         "Bugun dam olish kunida kim ishlaydi",
         "Stress-test qachon o'tkaziladi?",
+        "Baxtiyor akada pochta ochilmayapti",
+        "Choyxona filialida wifi yo'q",
+        "Yolg'iz replika qoldi",
+        "Siz menga swap qancha ekanini ayting, charchadim",
     ):
         assert rules().remark(question) is None, question
 

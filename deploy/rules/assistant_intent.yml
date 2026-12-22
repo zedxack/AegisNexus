@@ -57,39 +57,40 @@ chat:
 # Words that add nothing to a chat phrase; alone they are not a chat phrase.
 chat_fillers: ["o'zi", "o'zing", "o'zingiz", "sen", "siz", "menga", "bizga", "juda", "yana", "endi", "ha", "va", "ham", "bugun",
                "iltimos", "aka", "opa", "uka", "do'stim", "chi", "hammaga", "sizga", "senga", "xo'sh", "demak"]
-# free chat: a personal remark that needs no data. The first `remarks` subject that is found answers;
-#   a remark about the assistant itself ("charchaysanmi") always gets `about_me`. Any `domain` or
-#   `requests` hit, digit, server reference, knowledge or action word keeps the ordinary route.
-#   `other` has no words: it answers when the model itself ended a personal remark without a tool.
+# free chat: a personal remark that needs no data gets a fixed reply. Without the model only when EVERY
+#   word is a `remarks` stem or one of `words`; then the first subject found answers, and a remark
+#   about the assistant itself ("charchaysanmi") gets `about_me`.
+#   `other` has no words: it answers when the model itself ended a personal remark without a tool,
+#   unless a `domain` or `requests` word, a digit or a question about a fact is present.
 #   An answer must not state anything about servers, and must not claim feelings.
 free_chat:
   remarks:
     compliment:
-      stems: ["yoqimli", "yoqasan", "yoqasiz", "foydalisan", "foydalisiz", "aqllisan", "aqllisiz", "zo'rsan", "zo'rsiz", "maqta"]
-      phrases: ["yaxshi ko'raman", "yaxshi yordamchi"]
+      stems: ["yoqimli", "yoqasan", "yoqasiz", "foydalisan", "foydalisiz", "aqllisan", "aqllisiz", "zo'rsan", "zo'rsiz"]
       answer: "Iliq so'zlaringiz uchun rahmat! Yana qanday yordam kerak?"
     about_me:
-      stems: ["robot", "odammi", "inson", "tuyg'u", "orzu", "kayfiyating"]
-      phrases: ["sun'iy intellekt", "his qila"]
+      stems: ["robotmi", "robotsan", "robotsiz", "odammi", "insonmi", "kayfiyating", "uxlaysan", "uxlaysiz", "charchaysan", "charchaysiz",
+              "zerikasan", "zerikasiz", "tirikmi"]
       answer: "Men odam emasman, dasturiy yordamchiman: charchamayman va kayfiyatim ham bo'lmaydi. Serverlar bo'yicha yordam berishga tayyorman."
     celebration:
-      stems: ["tug'ilgan", "bayram", "tabrik"]
+      stems: ["tug'ilgan", "bayramingiz", "bayraming", "tabrik"]
       answer: "Tabriklayman! Sizga sog'lik va omad tilayman."
     happy:
-      stems: ["xursand", "baxt", "quvon"]
+      stems: ["xursandman", "baxtliman", "quvonch"]
       answer: "Buni eshitish yoqimli! Kuningiz shunday davom etsin."
     tired:
-      stems: ["charcha", "charchoq", "holdan", "uyqu", "uxla", "stress", "asabiy"]
-      phrases: ["dam ol"]
+      stems: ["charchadim", "charchab", "charchagan", "charchoq", "holdan", "uyqu", "uxlagim", "asabiy"]
       answer: "Charchagan bo'lsangiz, imkon topib biroz dam oling. Kerak bo'lsa, serverlarni tekshirishda yordam beraman."
     low:
       stems: ["xafa", "g'amgin", "yolg'iz", "zerik", "sog'in"]
       answer: "Tushunaman, ba'zan shunday bo'ladi. Yaqin odamingiz bilan gaplashib oling. Ish bo'yicha yordam kerak bo'lsa, shu yerdaman."
-    small_talk:
-      stems: ["kayfiyat", "suhbat", "gaplash", "kulgili", "choy", "qahva", "kofe", "omad"]
-      answer: "Suhbat uchun rahmat! Men monitoring yordamchisiman: serverlar bo'yicha savol bo'lsa, yozing."
     other:
       answer: "Men monitoring yordamchisiman, bu mavzuda ko'p narsa ayta olmayman. Serverlar, alertlar yoki insidentlar bo'yicha yordam beraman."
+  words: ["men", "sen", "siz", "sening", "sizning", "mening", "meni", "bilan", "ham", "hech", "yoki", "va", "lekin", "bugun", "kecha",
+          "hozir", "yana", "juda", "biroz", "ozgina", "rosa", "ancha", "menimcha", "qanday", "qalay", "ekan", "ekansan", "ekansiz", "edim",
+          "man", "ketdim", "ketyapman", "ketdi", "qoldim", "toydim", "keldi", "kelyapti", "bo'ldim", "bo'lib", "bo'lgan", "gaplashish",
+          "gaplashsam", "suhbat", "suhbatlashish", "kunim", "kuning", "kuningiz", "kun", "tun", "tungi", "smena", "smenada", "ishda",
+          "salom", "rahmat"]
   domain:
     stems: ["server", "host", "node", "uzel", "mashina", "cpu", "protsessor", "ram", "xotira", "disk", "tarmoq", "alert",
             "ogohlant", "insident", "hodisa", "metrik", "xizmat", "servis", "holat", "yuklama", "yuklan", "band", "log", "jurnal",
