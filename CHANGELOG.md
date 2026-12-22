@@ -9,12 +9,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 **Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`.
 
 ### Fixed
+- Stage 12c assistant chat: a remark that needs no data is no longer answered with "not enough data". A question about "this server" in a conversation without one asks which server instead of letting the model pick. A question that has read data gets its final answer before the time limit (after 40 % of it) instead of a timeout.
 - Stage 12c B1 backup: SIGTERM or SIGINT that arrived while `scripts/backup.sh` was creating its temporary directory left an empty `.tmp-aegis-<id>/` behind (never a set, but `backup-status` cannot tell whose it is and the next run does not remove it). The cleanup is now armed before the directory is created.
 - Stage 12c learning-v3: accept a whole cited note for `long_knowledge`. Notes within the 800-character limit normally fit the 600-token tool budget (358-455 tokens measured on 5 samples), so requiring an excerpt could fail a correct answer. Amended in SCHEMA 4.1 before any closed result.
 - Stage 12c learning-v3: validate seeds against migrated database constraints, trial INSERT with rollback, and probe chat/embedding inference before claiming a closed run. Invalid inputs or unavailable endpoints leave no new marker or results. Document the first run as VOID and amend the seed length specification.
 - Stage 12c assistant chat: glossary misses fall through to ordinary question routing. Questions that select servers keep their own scope, and history only asks for clarification when it is ambiguous.
 
 ### Added
+- Stage 12c assistant chat: small talk is recognised when known phrases cover the whole utterance (combined greetings, one typo in longer words) and gets fixed replies from `assistant_intent.yml`; requests for secrets or hidden instructions are refused by code, without the model; the glossary accepts more wordings, abbreviations with their long form, and near spellings, which the answer names as such. New public dev set `docs/assistant/eval/chat-dev2/` (122 questions). See thesis 12 §12.
 - Stage 12c learning-v4: protocol and independent author brief for a new closed set (not written or registered yet), `eval-learning --set v4`, and `--check DIR` so the author can validate the format and seed limits before registration. The profanity gate now reports which sub-check failed, and for v4 its log match starts at a word boundary. Files registered for v3 are refused.
 - Stage 12c learning-v3: record the single closed run (commit `4a50856`): NOT PASSED, 18 / 30 items; `long_knowledge` and `topic_mismatch` met their thresholds, the `execution` and `profanity` gates failed. See thesis 12 §10.4.
 - Stage 12c learning-v3: preregistered hashes and an external-set evaluator for multi-turn

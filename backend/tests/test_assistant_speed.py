@@ -147,3 +147,28 @@ async def test_current_open_count_includes_older_incidents(engine: AsyncEngine) 
         )
         result = await tools.run_tool(ctx, "list_incidents", args)
     assert result.block is not None and result.block.rows_total == 2
+
+
+async def test_late_question_with_data_gets_its_final_step(engine: AsyncEngine) -> None:
+    from app.assistant.llm import LlmClient
+    from app.assistant.orchestrator import FINISH_AT, Orchestrator
+
+    await seed(engine)
+    s = get_settings()
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        orch = Orchestrator(s, LlmClient(s.assistant_llm_url), ctx, lambda _: None)
+        orch.question = "Nima muammo bor?"
+        late = FINISH_AT * s.assistant_timeout_seconds + 1
+        orch.t0 -= late
+        assert orch._late_final() is None  # nothing to answer from yet
+        args = tools.validate_args("list_alerts", {}, ctx.enums)
+        assert (await tools.run_tool(ctx, "list_alerts", args)).block
+        assert orch._late_final() == "answer"
+        orch.question = "Oxirgi alert sababi nima?"
+        assert orch._late_final() == "explain"
+        orch.question = "web-01 da CPU ni kamaytirish uchun amal taklif qil"
+        assert orch._late_final() is None
+        orch.question = "Nima muammo bor?"
+        orch.t0 += late
+        assert orch._late_final() is None

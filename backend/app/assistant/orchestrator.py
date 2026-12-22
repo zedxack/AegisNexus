@@ -99,6 +99,15 @@ class FinalExplain(FinalAnswer):
     missing_data: list[str] = Field(max_length=3)
 
 
+# After this share of the time limit a question that already has data gets its final step. On the
+# laptop one step takes 20-60 s, and dev questions that kept reading ended as a timeout with the
+# answer already in hand (thesis 12 s.12.3).
+FINISH_AT = 0.4
+CAUSE_WORDS = ("sabab", "nega", "nima uchun", "postmortem", "why", "cause", "почему", "причин")
+
+CLARIFY_SERVER = "Qaysi serverni nazarda tutdingiz?"
+
+
 # --------------------------------------------------------------- unasked filter (11a-3 A1)
 
 # A state/status filter is "asked for" only when the question contains one of these words
@@ -372,6 +381,8 @@ async def glossary_answer(
     )
     if block is None:
         return None
+    if not found.exact:  # never pass a similar name off as the one that was asked
+        excerpt = f"«{term}» nomli yozuv yo'q, eng yaqini «{found.title}»:\n{excerpt}"
     answer = f"{excerpt}\n\nManba — {found.title} ({block_id})."
     checked = postcheck.check(answer, [block_id], {block_id}, [block.text])
     if checked.rejected:
@@ -510,8 +521,8 @@ class Orchestrator:
             # A model may gather facts, but cannot propose on an implicit target.
             self.ctx.propose = None
             host, ambiguous = previous_host(self.ctx.history, enums.hosts)
-            if ambiguous:
-                return Outcome("ok", "Qaysi serverni nazarda tutdingiz?", insufficient_data=True)
+            if ambiguous or (host is None and self._no_antecedent(question)):
+                return Outcome("ok", CLARIFY_SERVER, insufficient_data=True)
             # Only one validated identifier adds tokens to this turn.
             if host and len(host.encode()) <= 64:
                 self.question = question = f"{host} {question}"
@@ -561,7 +572,7 @@ class Orchestrator:
             note = facts.INSTRUCTION[spec.kind].format(block=block.block_id)
             messages.append({"role": "user", "content": f"{block.text}\n{note}"})
         planned = (
-            first_read.plan(question, known)
+            first_read.plan(self.intent.core(question, self.s.assistant_name), known)
             if not spec
             and not inferred
             and not self._is_action()
@@ -576,6 +587,15 @@ class Orchestrator:
             n = len(self.steps) + 1
             if tool_calls >= self.s.assistant_max_steps:
                 allow_tools = False
+            if allow_tools and planned is None and (late := self._late_final()):
+                allow_tools, short_final = False, late
+                self._mark("late_final_s")
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": "Vaqt tugayapti. Yig'ilgan ma'lumotdan qisqa javob bering.",
+                    }
+                )
             code_selected = planned is not None
             if planned is not None:
                 tool, args = planned
@@ -637,7 +657,7 @@ class Orchestrator:
                     alt = await self._knowledge_only(enums, fallback=True)
                     if alt is not None:
                         return alt
-                return out
+                return self._remark() or out
             messages.append({"role": "assistant", "content": step_text})
             rec = StepRecord(
                 n,
@@ -669,7 +689,7 @@ class Orchestrator:
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"
-                return self._refusal(parsed.reason)
+                return self._remark() or self._refusal(parsed.reason)
             self._mark("first_step_s")
             # "Same tool + same arguments": compared after validation (defaults filled in) and with
             # ids resolved, so a short ref and the full uuid of one incident are the same call.
@@ -914,6 +934,30 @@ class Orchestrator:
                 out.answer = f"{out.answer}\n(Eslatma: {'; '.join(self.filter_notes)}.)"
                 out.flags.append({"flag": "unasked_filter_retry"})
         return out
+
+    def _late_final(self) -> Literal["answer", "explain"] | None:
+        """The final step to take now, None while there is time or nothing to answer from. A
+        request for an action keeps its steps: a proposal is made by a tool call."""
+        late = time.monotonic() - self.t0 >= FINISH_AT * self.s.assistant_timeout_seconds
+        if not late or not self.ctx.blocks or self._is_action():
+            return None
+        asks_cause = any(word in normalise(self.question) for word in CAUSE_WORDS)
+        return "explain" if asks_cause or self.skeleton else "answer"
+
+    def _no_antecedent(self, question: str) -> bool:
+        """No earlier server was found. "Shu serverda ..." always needs one. A leading pronoun
+        needs one too, unless an earlier question was about something else it can point at."""
+        kind = intent.bare_reference(question)
+        earlier = any(self.intent.chat.domain.hit(q) for q, _ in self.ctx.history)
+        return kind == "server" or (kind == "pronoun" and not earlier)
+
+    def _remark(self) -> Outcome | None:
+        """The model ended a personal remark without any tool: a fixed reply, not "no data"."""
+        answer = None if self.ctx.blocks else self.intent.other_remark(self.question)
+        if answer is None:
+            return None
+        self.metrics["chat_intent"] = "remark"
+        return Outcome("ok", answer)
 
     async def _knowledge_only(self, enums: Any, *, fallback: bool = False) -> Outcome | None:
         """12b: a knowledge question is answered ONLY from approved notes. search_knowledge runs

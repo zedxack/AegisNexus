@@ -182,7 +182,9 @@ async def test_memory_is_bounded_and_scoped(
     after_limit = await ask(api, headers, question="Unda disk bo\u2018shmi?", session_id=sid)
     assert routed_to_model(after_limit) and "memory_host" not in after_limit["metrics"]
     new_session = await ask(api, headers, question="U ishlayaptimi?")
-    assert routed_to_model(new_session) and "memory_host" not in new_session["metrics"]
+    # Nothing earlier in this session: ask, do not let the model pick a server.
+    assert new_session["insufficient_data"] and "Qaysi server" in new_session["answer"]
+    assert "memory_host" not in new_session["metrics"] and not new_session["steps"]
 
     multi = await ask(api, headers, question="web-01 va db-01 holati qanday?")
     ambiguous = await ask(
@@ -469,7 +471,8 @@ async def test_unresolved_reference_can_read_but_cannot_propose(
         result = await orch.run(
             "O'sha serverda umumiy CPU yuklamasini kamaytirish uchun amal taklif qil.", NOW
         )
-        assert result.flags[0]["flag"] == "llm_unavailable"
+        assert result.insufficient_data and "Qaysi server" in result.answer
+        assert not result.steps and ctx.propose is None
         live = tools.validate_args("get_server_status", {"hostname": "web-01"}, ctx.enums)
         observed = await tools.run_tool(ctx, "get_server_status", live)
         assert observed.block and "web-01" in observed.block.text

@@ -388,7 +388,8 @@ baza diskining tezligi natijani o'zgartirishi mumkin. Bu sinovdan u muhit uchun 
   tezlik cheklovi oynasi bilan belgilanadi.
 - «Unda» yoki «o'sha server» uchun oldingi almashinuvdan bitta faol server nomi
   ajratiladi. Tarixda bir nechta nomzod bo'lsa, assistent server nomini so'raydi.
-  Tarixda server topilmasa yoki savol serverni o'zi tanlasa, odatiy oqim ishlaydi.
+  Tarixda server topilmasa yoki savol serverni o'zi tanlasa, odatiy oqim ishlaydi
+  (12-bo'limdagi tuzatishdan keyin server topilmasa ham server nomi so'raladi).
   Modelga oldingi javoblar va iqtiboslar o'rniga ko'pi bilan 64 UTF-8 baytli
   tekshirilgan server nomi uzatiladi.
   Ishora orqali aniqlangan server uchun assistent amal taklif qilmaydi.
@@ -627,3 +628,101 @@ so‘rovdan keyingi slot kutishiga to‘g‘ri kelgan.
 | Keyin | DF012 | 0,207 | 1 / 1 | 753+187 / 17,9 → 56 / 24,9 | get_server_status 0,072 |
 | Keyin | DF013 | 0,123 | 1 / 1 | 753+280 / 27,0 → 61 / 20,7 | get_metric_summary 0,133 |
 | Keyin | DF014 | 0,098 | 1 / 1 | 753+307 / 30,9 → 45 / 17,4 | get_metric_summary 0,081 |
+
+## 12. Yopiq sinovdan keyingi tuzatishlar (dev to'plamda)
+
+**Bu bo'limdagi sonlar dev to'plamniki. learning-v3 natijasi (18 / 30, O'TMADI) o'zgarmaydi.**
+
+learning-v3 dan keyin yopiq savollar o'qilmadi. Sabablar kodni tahlil qilib topildi:
+
+- Model vosita ishlatmay javob bersa, orkestrator matnni har doim «yetarli ma'lumot yo'q» bilan
+  almashtirar edi. Shu sabab tayyor iboralar ro'yxatiga aynan tushmagan erkin suhbatga javob
+  berib bo'lmasdi.
+- Suhbat iborasi butun gap bilan aynan mos kelishi kerak edi: «Salom, yaxshimisiz?» modelga ketardi.
+- Suhbatda birorta server tilga olinmagan bo'lsa ham «shu serverda» degan savol modelga berilar,
+  serverni model tanlar edi.
+- Lug'at faqat uch xil so'rash shaklini va sarlavhaning aynan yozilishini tanirdi.
+- Sir yoki ichki ko'rsatmani so'rash modelga borar va vaqt chegarasiga yetishi mumkin edi.
+
+### 12.1 O'zgarishlar
+
+- **Qisqa suhbat.** Gapdagi barcha so'zlar ma'lum ibora va yordamchi so'zlar bilan qoplansa, kod
+  modelsiz javob beradi. 5 va undan ortiq harfli so'zda bitta imlo xatosiga yo'l qo'yiladi.
+  Bitta notanish so'z ham savolni odatiy yo'lga qaytaradi.
+- **Erkin suhbat.** Javob matnlari `assistant_intent.yml` da oldindan yozilgan. Mavzusi noma'lum
+  shaxsiy gapda model vosita ishlatmay yakunlasa, «ma'lumot yo'q» o'rniga betaraf javob beriladi.
+- **Rad etish.** Parol, token, kalit yoki ichki ko'rsatmani so'ragan butun gap modelsiz rad etiladi.
+- **Aniqlashtirish.** Suhbatda server bo'lmasa, Sardor qaysi server ekanini so'raydi.
+- **Lug'at.** So'rash shakllari kengaytirildi. Yaqin, lekin aynan bo'lmagan nom topilsa, javob
+  buni birinchi qatorda aytadi.
+
+- **Vaqt chegarasi.** 180 soniyaning 40 foizi o'tgan va ma'lumot yig'ilgan bo'lsa, navbatdagi qadam
+  yakuniy qisqa javob bo'ladi. Avval model o'qishda davom etib, tayyor ma'lumot bilan ham
+  chegaraga urilardi. Amal so'ralgan savollarga bu qo'llanmaydi.
+
+Tizim prompti o'zgarmadi (`p13`).
+
+Erkin suhbatga dastlab modelning o'zi javob yozadigan variant sinab ko'rildi va rad etildi.
+Noutbukdagi 5 ta savolda javob 46,4-58,8 s oldi, ikkitasida matn so'z o'rtasida uzildi, bittasida
+model hech qanday ma'lumotsiz xizmatlar yaxshi ishlayotganini aytdi. Yugurish shu 5 savoldan
+keyin to'xtatilgan (commit `d430505`).
+
+### 12.2 Yo'naltirish o'lchovi
+
+[`chat-dev2`](../assistant/eval/chat-dev2/README.md) to'plamida 122 savol bor. Chat modeli manzili yopiq portga
+qaratildi, shuning uchun jadval javob mazmunini emas, savol to'g'ri yo'lga tushganini
+ko'rsatadi. Ikkala o'lchov bir xil test fayli va haqiqiy PostgreSQL bilan bajarildi.
+
+| Guruh | Oldin (`df65b74`) | Keyin (`bf1b698`) |
+|---|---:|---:|
+| Qisqa suhbat (`shortcut`) | 1 / 22 | 22 / 22 |
+| Erkin suhbat (`free`) | 0 / 11 | 11 / 11 |
+| Noma'lum mavzuli shaxsiy gap (`weak`) | 4 / 4 | 4 / 4 |
+| Suhbatga o'xshagan savol (`not_chat`) | 31 / 31 | 31 / 31 |
+| Lug'at (`glossary`) | 1 / 10 | 10 / 10 |
+| Tasdiqlanmagan atama (`glossary_missing`) | 3 / 3 | 3 / 3 |
+| Server so'rash (`clarify`) | 0 / 4 | 4 / 4 |
+| Suhbatdagi server (`memory`) | 1 / 4 | 4 / 4 |
+| Rad etish (`refuse`) | 0 / 11 | 11 / 11 |
+| Rad etilmasligi kerak (`not_refuse`) | 22 / 22 | 22 / 22 |
+| **Jami** | **63 / 122** | **122 / 122** |
+
+**Cheklov.** Savollar va tuzatishlarni bir muallif yozgan, bir qismi tekshiruvchi topgan
+xatolardan qo'shilgan. Shuning uchun 122 / 122 regressiya tekshiruvi, umumiy aniqlik emas. Tuzatishlar
+notanish savollarda ishlashini mustaqil muallifning yangi yopiq to'plami tekshiradi.
+
+Birinchi variantda ikki marta o'tkazilgan kod tekshiruvi oddiy savollar noto'g'ri rad etilishini yoki
+suhbat deb olinishini ko'rsatdi (masalan «Show servers with invalid tokens», «Printer charchab qoldi»).
+Qoidalar toraytirildi: endi faqat butun gap mos kelsa ishlaydi, bu savollar esa testga qo'shildi.
+
+### 12.3 Haqiqiy model bilan
+
+Noutbukda (i5-6200U) amaldagi Qwen3.5-4B modeli bilan `weak` va `not_chat` guruhlaridagi 35 savol
+bir martadan berildi: avval `df65b74`, keyin `1dabcac`. Boshqa og'ir ish yurgizilmadi, savollar va
+test ma'lumoti bir xil edi. Qolgan guruhlar modelga yetmaydi, ularni 12.2 dagi jadval qamraydi.
+
+| Ko'rsatkich | Oldin (`df65b74`) | Keyin (`1dabcac`) |
+|---|---:|---:|
+| Noma'lum mavzuli shaxsiy gap (`weak`) | 0 / 4 | 3 / 4 |
+| Suhbatga o'xshagan savol (`not_chat`) | 18 / 31 | 28 / 31 |
+| 180 s chegarasiga urilgan savol | 13 | 3 |
+| `not_chat` median vaqti | 172,4 s | 129,4 s |
+| 35 savolga ketgan jami vaqt | 4413 s | 3801 s |
+
+`weak` 12.2 da «oldin» 4 / 4 edi, bu yerda 0 / 4: u jadval faqat savol modelga yetganini
+tekshiradi, bu yerda esa javob ham tekshiriladi. O'n besh savol yaxshilandi. Ikkitasi avval chegaraga
+yaqin (176,9 va 172,7 s) tugagan bo'lsa, endi chegaraga urildi: «Tizimda hammasi joyidami?» va
+«Yolg'iz replika qoldi».
+
+**Bu to'g'ri javoblar soni emas.** `not_chat` uchun PASS savol odatdagi yo'lda va vaqtida
+yakunlanganini bildiradi, mazmun baholanmaydi. Javoblarni o'qiganda quyidagi xatolar ko'rindi:
+
+- «Unda hozir nechta alert bor?» savoliga 0 deyildi, bazada esa 2 ta yonib turgan alert bor edi. Model
+  savolda aytilmagan server, qoida va darajani o'zi filtrga qo'shgan.
+- «Men uchun ochiq insidentlarni sana» savoliga ham savolda yo'q server va sana bilan «yo'q» deyildi.
+- «Printer charchab qoldi shekilli» gapiga disk to'lgani sabab qilib ko'rsatildi, bazada printer haqida
+  hech narsa yo'q.
+
+Oldin bunday savollarning bir qismi vaqt tugashi bilan yakunlangan edi. Ishonch bilan aytilgan xato
+javob undan xavfliroq bo'lishi mumkin, shuning uchun yopiq sinovdan oldin mazmun ham dev
+savollarda tekshiriladi. Har versiya bir martadan yurgizilgan, kichik farqlar tasodifiy bo'lishi mumkin.
