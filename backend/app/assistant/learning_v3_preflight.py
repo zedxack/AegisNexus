@@ -44,6 +44,15 @@ async def check_seeds(engine: AsyncEngine, seeds: list[dict[str, Any]]) -> None:
             records = []
             for seed in seeds:
                 key = seed["id"]
+                for field in ("title", "text", "status", "source"):
+                    try:
+                        seed[field].encode("utf-8")
+                        if "\0" in seed[field]:
+                            raise ValueError
+                    except (UnicodeError, ValueError):
+                        raise EvalError(
+                            f"seed {key}: {field} must be PostgreSQL UTF-8 text"
+                        ) from None
                 digest = text_hash(seed["title"], seed["text"])
                 if digest in hashes:
                     raise EvalError(f"seed {key}: duplicate text_hash")

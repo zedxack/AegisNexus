@@ -36,6 +36,12 @@ def seed(**changes: Any) -> dict[str, Any]:
         ({"source": "unknown"}, "assistant_knowledge_source_check"),
         ({"source": "eval"}, "source reserved for evaluator"),
         ({"duplicate": True}, "duplicate text_hash"),
+        ({"text": "synthetic\0body"}, "text must be PostgreSQL UTF-8 text"),
+        ({"title": "synthetic\0title"}, "title must be PostgreSQL UTF-8 text"),
+        ({"status": "approved\0"}, "status must be PostgreSQL UTF-8 text"),
+        ({"source": "manual\0"}, "source must be PostgreSQL UTF-8 text"),
+        ({"text": "synthetic\ud800body"}, "text must be PostgreSQL UTF-8 text"),
+        ({"title": "synthetic\udfff"}, "title must be PostgreSQL UTF-8 text"),
     ],
 )
 async def test_bad_seed_cannot_claim_or_write_results(
@@ -95,14 +101,39 @@ async def test_trial_insert_rolls_back_all_statuses_and_accepts_boundaries(
         seed(id="maximum", title="t" * 120, text="b" * 800, status="draft", source="feedback"),
         seed(id="retired", status="retired", source="postmortem"),
     ]
-    async with engine.connect() as conn:
+    # PostgreSQL sequences retain increments across ROLLBACK. An actual AFTER INSERT
+    # trigger proves all three trial rows were inserted even though none may remain.
+    async with engine.begin() as conn:
         before = await conn.scalar(text("SELECT count(*) FROM assistant_knowledge"))
-    await check_seeds(engine, seeds)
-    async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT count(*) FROM assistant_knowledge")) == before
-        assert not await conn.scalar(
-            text("SELECT EXISTS (SELECT 1 FROM assistant_knowledge WHERE source = 'eval')")
+        await conn.execute(text("CREATE SEQUENCE preflight_insert_count"))
+        await conn.execute(
+            text(
+                "CREATE FUNCTION preflight_count_insert() RETURNS trigger LANGUAGE plpgsql AS $$ "
+                "BEGIN PERFORM nextval('preflight_insert_count'); RETURN NEW; END $$"
+            )
         )
+        await conn.execute(
+            text(
+                "CREATE TRIGGER preflight_count_insert AFTER INSERT ON assistant_knowledge "
+                "FOR EACH ROW EXECUTE FUNCTION preflight_count_insert()"
+            )
+        )
+    try:
+        await check_seeds(engine, seeds)
+        async with engine.connect() as conn:
+            counter = (
+                await conn.execute(text("SELECT last_value, is_called FROM preflight_insert_count"))
+            ).one()
+            assert counter == (len(seeds), True)
+            assert await conn.scalar(text("SELECT count(*) FROM assistant_knowledge")) == before
+            assert not await conn.scalar(
+                text("SELECT EXISTS (SELECT 1 FROM assistant_knowledge WHERE source = 'eval')")
+            )
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP TRIGGER preflight_count_insert ON assistant_knowledge"))
+            await conn.execute(text("DROP FUNCTION preflight_count_insert()"))
+            await conn.execute(text("DROP SEQUENCE preflight_insert_count"))
 
 
 async def test_checks_follow_installed_migration_constraints(engine: AsyncEngine) -> None:
