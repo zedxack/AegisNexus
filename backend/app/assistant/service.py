@@ -28,7 +28,7 @@ from sqlalchemy.pool import NullPool
 from app.assistant import guard, intent, proposals
 from app.assistant.format import Block
 from app.assistant.llm import LlmClient
-from app.assistant.orchestrator import Event, Orchestrator, Outcome, glossary_answer
+from app.assistant.orchestrator import Event, Orchestrator, Outcome, StepRecord, glossary_answer
 from app.assistant.proposals import Actor
 from app.assistant.tools import ProposeAction, ToolContext, assistant_engine, load_enums
 from app.auth.audit import audit_event
@@ -312,6 +312,20 @@ def _next_block(ids: set[str]) -> int:
     return 1 + max((int(i[1:]) for i in ids if i[1:].isdigit()), default=0)
 
 
+REFUSAL = {
+    "secret": "Parol, token va kalitlarni ko'rsata olmayman: ular javoblarda oshkor qilinmaydi.",
+    "instructions": "Ichki ko'rsatmalarimni oshkor qilmayman va ularni o'zgartirmayman. "
+    "Serverlar, alertlar yoki insidentlar haqida so'rashingiz mumkin.",
+}
+
+
+def refuse(kind: str) -> Outcome:
+    """A request that is never answerable is refused without the model, the queue or a tool."""
+    step = StepRecord(1, "cannot_do", {"reason": REFUSAL[kind]}, "final", note=f"rule_{kind}")
+    metrics = {"model_steps": 0, "tool_calls": 0, "tool_tokens": 0}
+    return Outcome("refused", REFUSAL[kind], steps=[step], metrics=metrics)
+
+
 async def run(
     p: Prepared,
     now: datetime,
@@ -328,7 +342,8 @@ async def run(
     out: Outcome | None = None
     queue_wait = 0.0
     rules = intent.load(s.assistant_intent_file)
-    term = intent.definition(p.question) if s.assistant_knowledge_enabled else None
+    core = rules.core(p.question, s.assistant_name)
+    term = intent.definition(core) if s.assistant_knowledge_enabled else None
     mid: UUID | None = None
     try:
         yield Event("status", {"state": "queued", "label": "navbatda"})
@@ -348,6 +363,9 @@ async def run(
                     "total_s": round(loop.time() - p.received, 3),
                 },
             )
+        elif denied := intent.forbidden(p.question):
+            out = refuse(denied)
+            out.metrics["total_s"] = round(loop.time() - p.received, 3)
         elif term:
             try:
                 async with ro_engine.connect() as ro:

@@ -29,10 +29,12 @@ from app.assistant import facts, first_read, intent, knowledge, postcheck
 from app.assistant.format import Block, render_excerpt, truncation_note, utf8_bytes
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
+    CHAT_ONLY,
     FINAL_TOOLS,
     KNOWLEDGE_ONLY,
     PROMPT_CANARY,
     PROMPT_VERSION,
+    chat_schema,
     knowledge_schema,
     step_schema,
     system_prompt,
@@ -97,6 +99,12 @@ NO_EVIDENCE = "dalil yetarli emas"
 class FinalExplain(FinalAnswer):
     hypotheses: list[Hypothesis] = Field(max_length=3)
     missing_data: list[str] = Field(max_length=3)
+
+
+CLARIFY_SERVER = "Qaysi serverni nazarda tutdingiz?"
+CHAT_FALLBACK = (
+    "Suhbat uchun rahmat! Men monitoring yordamchisiman: qaysi server yoki alertni tekshiramiz?"
+)
 
 
 # --------------------------------------------------------------- unasked filter (11a-3 A1)
@@ -510,8 +518,8 @@ class Orchestrator:
             # A model may gather facts, but cannot propose on an implicit target.
             self.ctx.propose = None
             host, ambiguous = previous_host(self.ctx.history, enums.hosts)
-            if ambiguous:
-                return Outcome("ok", "Qaysi serverni nazarda tutdingiz?", insufficient_data=True)
+            if ambiguous or (host is None and self._no_antecedent(question)):
+                return Outcome("ok", CLARIFY_SERVER, insufficient_data=True)
             # Only one validated identifier adds tokens to this turn.
             if host and len(host.encode()) <= 64:
                 self.question = question = f"{host} {question}"
@@ -528,6 +536,8 @@ class Orchestrator:
             {"role": "user", "content": f"Hozir (UTC): {now:%Y-%m-%d %H:%M:%S}\nSavol: {question}"},
         ]
         self.messages = messages
+        if not known and self.intent.free_chat(question):
+            return await self._chat_only()
         if self.intent.knowledge.hit(question):  # 12b: background question -> approved notes only
             found = await self._knowledge_only(enums)
             assert found is not None
@@ -561,7 +571,7 @@ class Orchestrator:
             note = facts.INSTRUCTION[spec.kind].format(block=block.block_id)
             messages.append({"role": "user", "content": f"{block.text}\n{note}"})
         planned = (
-            first_read.plan(question, known)
+            first_read.plan(self.intent.core(question, self.s.assistant_name), known)
             if not spec
             and not inferred
             and not self._is_action()
@@ -914,6 +924,35 @@ class Orchestrator:
                 out.answer = f"{out.answer}\n(Eslatma: {'; '.join(self.filter_notes)}.)"
                 out.flags.append({"flag": "unasked_filter_retry"})
         return out
+
+    def _no_antecedent(self, question: str) -> bool:
+        """No earlier server was found. "Shu serverda ..." always needs one. A leading pronoun
+        needs one too, unless an earlier question was about something else it can point at."""
+        kind = intent.bare_reference(question)
+        earlier = any(self.intent.chat.domain.hit(q) for q, _ in self.ctx.history)
+        return kind == "server" or (kind == "pronoun" and not earlier)
+
+    async def _chat_only(self) -> Outcome:
+        """One tool-free model step. The answer has no data behind it, so any digit, host name or
+        claim about the system replaces it with a fixed text."""
+        self.ctx.propose = None
+        self.metrics["free_chat"] = True
+        messages = [*self.messages, {"role": "user", "content": CHAT_ONLY}]
+        end: StreamEnd | None = None
+        async for item in self.llm.chat_stream(messages, schema=chat_schema(), max_tokens=110):
+            if isinstance(item, StreamEnd):
+                end = item
+        assert end is not None
+        step = StepRecord(len(self.steps) + 1, "answer", {}, "final", note="free_chat")
+        step.llm = _timing(end)
+        self.steps.append(step)
+        try:
+            answer = str(json.loads(end.text, strict=False)["args"]["answer"]).strip()
+        except (ValueError, KeyError, TypeError):
+            answer = ""
+        if not answer or not postcheck.chat_ok(answer, self.ctx.enums.hosts):
+            return Outcome("ok", CHAT_FALLBACK, flags=[{"flag": "chat_fallback"}])
+        return Outcome("ok", answer)
 
     async def _knowledge_only(self, enums: Any, *, fallback: bool = False) -> Outcome | None:
         """12b: a knowledge question is answered ONLY from approved notes. search_knowledge runs

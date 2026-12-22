@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -20,6 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.assistant.guard import normalise
+from app.assistant.intent import definition, within
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.assistant.retrieval import DOC_PREFIX, EMBED_MODEL
 from app.auth.audit import audit_event
@@ -341,13 +343,40 @@ class Definition:
     body: str
 
 
+def title_keys(title: str) -> set[str]:
+    """Names a title answers to: "SLA (xizmat darajasi)" -> the whole title, "sla" and the part
+    in parentheses; "MTTD nima?" and "MTTD ta'rifi" -> "mttd"."""
+    whole = " ".join(normalise(title).strip(" !?.,:;").split())
+    names = {whole, definition(whole) or whole}
+    if match := re.fullmatch(r"(.+?) ?\(([^()]+)\)", whole):
+        names |= {match[1], match[2].strip()}
+    return {re.sub(r" (?:ta'rifi|atamasi|tushunchasi)$", "", name) for name in names} | names
+
+
 async def glossary(conn: AsyncConnection, term: str) -> Definition | None:
-    """Use the approved title as the glossary key. Unindexed notes are eligible."""
-    rows = await conn.execute(
-        text("SELECT id, title, body FROM assistant_knowledge_approved ORDER BY id DESC")
-    )
-    keys = {term, f"{term} ta'rifi", f"{term} atamasi"}
+    """Use the approved title as the glossary key. Unindexed notes are eligible.
+
+    An exact key wins. Otherwise one title within a small typo distance answers; two candidates,
+    or a different number in the name, answer nothing. The answer always names its source title."""
+    rows = (
+        await conn.execute(
+            text("SELECT id, title, body FROM assistant_knowledge_approved ORDER BY id DESC")
+        )
+    ).all()
     for row in rows:
-        if " ".join(normalise(row.title).split()) in keys:
+        if term in title_keys(row.title):
             return Definition(row.id, row.title, row.body)
-    return None
+    limit = 0 if len(term) < 5 else 1 if len(term) < 9 else 2
+    digits = re.findall(r"\d+", term)
+    near = [
+        row
+        for row in rows
+        if limit
+        and any(
+            len(key) >= 5 and re.findall(r"\d+", key) == digits and within(term, key, limit)
+            for key in title_keys(row.title)
+        )
+    ]
+    if len({" ".join(normalise(row.title).split()) for row in near}) != 1:
+        return None
+    return Definition(near[0].id, near[0].title, near[0].body)
