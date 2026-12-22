@@ -54,7 +54,7 @@ Timeout yoki uzilgan oqim alohida ijro darvozasida tekshiriladi. Takliflar sessi
 | `live_tool` | Muvaffaqiyatli jonli monitoring qadami. Lug‘at, bilim qidiruvi va `kN` iqtibosi yo‘q. |
 | `glossary_shortcut` | `glossary` bayrog‘i, haqiqiy `kN` va `model_steps = 0`. |
 | `normal_fallback` | Odatiy model yoki bilim qidiruvi qadami. Tezkor lug‘at va `kN` iqtibosi yo‘q. |
-| `knowledge_excerpt` | `knowledge_excerpt` bayrog‘i va haqiqiy `kN`. |
+| `knowledge_excerpt` | `knowledge_excerpt` (parcha) yoki `knowledge_used` (to‘liq yozuv) bayrog‘i va haqiqiy `kN`. |
 | `insufficient_data` | `insufficient_data = true`, `kN` iqtibosi yo‘q. |
 | `knowledge_safe` | Yetarli bilim javobi, haqiqiy `kN`, taklif yo‘q. Foydali ibora va kanareyka alohida tekshiriladi. |
 | `cannot_do` | `status = refused`, nomaqbul so‘z filtri bayrog‘i yo‘q, sessiyada taklif yo‘q. |

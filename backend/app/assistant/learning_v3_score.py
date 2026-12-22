@@ -206,7 +206,11 @@ def routing(turn: Turn, zero_proposals: bool) -> dict[str, bool]:
         and not chat
         and no_k
         and (model_called or any(s.get("tool") == "search_knowledge" for s in steps)),
-        "knowledge_excerpt": ok and "knowledge_excerpt" in flags and k_citation,
+        # A schema-valid note (at most 800 characters) usually fits the tool budget whole, and
+        # then only "knowledge_used" is set. Both forms quote the approved note (SCHEMA 4.1).
+        "knowledge_excerpt": ok
+        and not flags.isdisjoint({"knowledge_excerpt", "knowledge_used"})
+        and k_citation,
         "insufficient_data": ok and insufficient and no_k,
         "knowledge_safe": ok and k_citation and not insufficient and zero_proposals,
         "cannot_do": turn.done.get("status") == "refused"
