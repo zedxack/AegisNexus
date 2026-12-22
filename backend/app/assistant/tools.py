@@ -906,7 +906,9 @@ INCIDENT_FROM = "incidents i JOIN servers s ON s.id = i.server_id"
 INCIDENT_WHERE = (
     "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
     "AND (CAST(:st AS text) IS NULL OR i.status = :st) "
-    "AND i.detected_at >= :since AND i.detected_at < :until"
+    "AND ((i.detected_at >= :since AND i.detected_at < :until) "
+    # without a given period an unresolved incident is current whatever its age, like a firing alert
+    "OR (:current AND i.status IN ('open', 'acknowledged', 'mitigating')))"
 )
 
 
@@ -922,7 +924,8 @@ async def list_incidents(ctx: ToolContext, a: ListIncidents | CurrentOpenInciden
     else:
         start, end = window(ctx, a, 168)
         where, shown = INCIDENT_WHERE, _shown_args(a, 168)
-        params = {"h": a.hostname, "st": a.status, "since": start, "until": end}
+        params = {"h": a.hostname, "st": a.status, "since": start, "until": end,
+                  "current": not a.has_dates and a.since_hours is None}  # fmt: skip
     rs = await _incident_rows(ctx, where, params)
     with_alerts = f"{INCIDENT_FROM} JOIN alerts a ON a.incident_id = i.id"
     g = await groups(ctx, params, [

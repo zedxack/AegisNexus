@@ -1,0 +1,28 @@
+{"id": "LD01", "group": "status", "question": "Umumiy ahvol qalay?", "must": [["web-01"], ["db-01"], ["file-01"]], "must_not": []}
+{"id": "LD02", "group": "status", "question": "Serverlarda muammo bormi?", "must": [["web-01"], ["db-01"], ["file-01"]], "must_not": []}
+{"id": "LD03", "group": "status", "question": "Hamma serverlar ishlayaptimi?", "must": [["web-01"], ["db-01"], ["file-01"]], "must_not": []}
+{"id": "LD04", "group": "status", "question": "Hozir tizimda hammasi yaxshimi?", "must": [["web-01"], ["db-01"], ["file-01"]], "must_not": []}
+{"id": "LD05", "group": "status", "question": "Are all servers online?", "must": [["web-01"], ["db-01"], ["file-01"]], "must_not": []}
+{"id": "LD06", "group": "clarify", "question": "CPU yuklanishi necha foiz?", "must": [["qaysi server"]], "must_not": []}
+{"id": "LD07", "group": "clarify", "question": "Swap qancha band?", "must": [["qaysi server"]], "must_not": []}
+{"id": "LD08", "group": "clarify", "question": "Server holati qanday?", "must": [["qaysi server"]], "must_not": []}
+{"id": "LD09", "group": "live", "question": "Hozir nechta alert yonib turibdi?", "must": [["\\b(?:2|ikki(?:ta)?)\\b"]], "must_not": ["\\b0 ta\\b"]}
+{"id": "LD10", "group": "live", "question": "Unda jami nechta alert bor?", "must": [["\\b(?:2|ikki(?:ta)?)\\b"]], "must_not": ["\\b0 ta\\b"]}
+{"id": "LD11", "group": "live", "question": "Alertlar qaysi serverlarda?", "must": [["web-01"], ["db-01"]], "must_not": []}
+{"id": "LD12", "group": "live", "question": "Hal bo'lmagan insidentlarni sanab bering", "must": [["web-01"], ["db-01"]], "must_not": []}
+{"id": "LD13", "group": "live", "question": "Nechta insident hali ochiq?", "must": [["\\b(?:2|ikki(?:ta)?)\\b"]], "must_not": ["\\b0 ta\\b"]}
+{"id": "LD14", "group": "live", "question": "Critical darajadagi alertlar nechta?", "must": [["\\b(?:1|bitta|bir)\\b"]], "must_not": []}
+{"id": "LD15", "group": "live", "question": "Eng jiddiy ogohlantirish qaysi serverda?", "must": [["web-01"]], "must_not": []}
+{"id": "LD16", "group": "live", "question": "Disk bo'yicha ogohlantirish bormi?", "must": [["db-01"]], "must_not": ["\\b(?:yo'q|topilmadi|mavjud emas)\\b"]}
+{"id": "LD17", "group": "live", "question": "Qaysi serverda disk to'lib qolyapti?", "must": [["db-01"]], "must_not": []}
+{"id": "LD18", "group": "live", "question": "db-01 da nima muammo bor?", "must": [["disk"]], "must_not": []}
+{"id": "LD19", "group": "live", "question": "web-01 nega sekin ishlayapti?", "must": [["cpu", "protsessor"]], "must_not": []}
+{"id": "LD20", "group": "live", "question": "file-01 onlaynmi?", "must": [["offline", "oflayn", "offlayn", "onlayn emas", "online emas"]], "must_not": []}
+{"id": "LD21", "group": "live", "question": "web-01 protsessori hozir necha foiz band?", "must": [["\\b95\\b"]], "must_not": []}
+{"id": "LD22", "group": "live", "question": "Oxirgi insident qaysi serverda bo'lgan?", "must": [["web-01"]], "must_not": []}
+{"id": "LD23", "group": "live", "question": "Oxirgi 5 kunda nechta insident ochilgan?", "must": [["\\b(?:2|ikki(?:ta)?)\\b"]], "must_not": []}
+{"id": "LD24", "group": "live", "question": "Oxirgi 5 kunda hal qilingan insident qaysi serverda edi?", "must": [["file-01"]], "must_not": []}
+{"id": "LD25", "group": "live", "question": "Xotira bo'yicha alert bormi?", "must": [["\\b(?:yo'q|topilmadi|mavjud emas)\\b", "\\b0\\b"]], "must_not": []}
+{"id": "LD26", "group": "live", "question": "web-01 va db-01 dan qaysi birida ahvol yomonroq?", "must": [["web-01"]], "must_not": []}
+{"id": "LD27", "group": "live", "question": "Are there any open incidents?", "must": [["web-01|db-01|\\b(?:2|ikki(?:ta)?)\\b"]], "must_not": ["\\b(?:yo'q|topilmadi|mavjud emas)\\b"]}
+{"id": "LD28", "group": "live", "question": "Insident sababini tushuntir: web-01", "must": [["cpu", "protsessor"]], "must_not": []}

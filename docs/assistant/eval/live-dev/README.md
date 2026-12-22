@@ -1,0 +1,39 @@
+# Jonli savollar uchun dev to'plam: javob mazmuni
+
+**Sozlash uchun ochiq to'plam. Yopiq sinov emas: bu yerdagi natija yopiq natija o'rnini bosmaydi.**
+
+[chat-dev2](../chat-dev2/README.md) faqat savol to'g'ri yo'lda yakunlanganini tekshiradi. Uning
+jonli yurishida model savolda aytilmagan server, daraja yoki sanani filtrga qo'shib, bor narsani
+«yo'q» degani ko'rindi ([tezis 12, §12.3](../../../thesis/12-hardening.md)). Bu to'plam javobning
+o'zini tekshiradi. Savollar va kutilgan qiymatlar model yurishidan oldin yozilgan. Muallif tuzatishni
+ham yozgan, shuning uchun natija umumiy aniqlikni isbotlamaydi.
+
+## Sinov bazasi
+
+`backend/tests/test_assistant_live_dev.py` har yurishda bir xil holatni yaratadi:
+
+| Server | Holat | Alert | Insident |
+|---|---|---|---|
+| `web-01` | onlayn | `cpu_high`, critical, 97,2 %, 2 soatdan beri yonib turibdi | ochiq, 2 soat oldin |
+| `db-01` | onlayn | `disk_warn` `/var`, warning, 86,4 %, 9 kundan beri yonib turibdi | ochiq, 9 kun oldin |
+| `file-01` | oflayn | `service_down`, 3 kun oldin hal bo'lgan | hal bo'lgan, 3 kun oldin |
+
+`web-01` da CPU ning oxirgi o'lchovi 95 %.
+
+## Baholash
+
+`must` dagi har ro'yxatdan kamida bitta ifoda javobda bo'lishi, `must_not` dagilar bo'lmasligi va
+holat `ok` bo'lishi kerak. Ifodalar kichik harfga o'tkazilgan javobda regex sifatida qidiriladi. Bu
+qo'pol tekshiruv: kerakli so'z bor, lekin gap noto'g'ri bo'lishi mumkin. Shuning uchun javoblar
+o'qib ham chiqiladi.
+
+| Guruh | Nima tekshiriladi |
+|---|---|
+| `status` | Umumiy ahvol savoliga kod uchala server haqida javob beradi, model chaqirilmaydi |
+| `clarify` | Bitta server ko'rsatkichi so'ralgan, server aytilmagan: qaysi server ekani so'raladi |
+| `live` | Model ma'lumotni o'qib, to'g'ri qiymat yoki serverni aytadi |
+
+~~~sh
+AEGIS_LIVE_DEV_LLM_URL=http://127.0.0.1:PORT \
+  uv run --directory backend pytest -q -s tests/test_assistant_live_dev.py
+~~~

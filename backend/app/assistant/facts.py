@@ -18,11 +18,12 @@ from typing import Any, Literal
 
 from sqlalchemy import text
 
-from app.assistant.format import Block
+from app.assistant.format import Block, render_block, utf8_bytes
 from app.assistant.tools import (
     ToolContext,
     ToolRefused,
     _emit,
+    _record_block,
     alert_values,
     before_data,
     dur,
@@ -34,11 +35,30 @@ from app.assistant.tools import (
 
 BRIEF_WORDS = ("brif", "brief", "kunlik hisobot", "kunlik xulosa")
 TODAY_STATUS = re.compile(r"bugungi (?:umumiy )?(?:holat|vaziyat) (?:nima|qanday)")
+# "How are things now?" as the whole question. A single named server, a day or an extra request
+# leaves it to the other paths.
+_ALL = r"(?:(?:bu |barcha |hamma )?(?:serverlar|tizim|infratuzilma)(?:imiz)?(?:da|ning|dagi)? )"
+_FINE = r"(?:joyidami|yaxshimi|ishlayaptimi|ishlayabdimi|onlaynmi|tinchmi|sog'lommi)"
+STATUS_NOW = re.compile(
+    rf"(?:hozir )?(?:{_ALL}(?:hozirgi |umumiy |joriy )*(?:holati?|ahvoli?|vaziyat)"
+    r"|(?:hozirgi |umumiy |joriy )+(?:holat|ahvol|vaziyat)) (?:nima|qanday|qalay)"
+    rf"|(?:hozir )?{_ALL}?(?:hammasi|hamma narsa|barchasi) (?:hozir )?{_FINE}"
+    rf"|(?:hozir )?{_ALL}(?:hozir )?{_FINE}"
+    rf"|(?:hozir )?{_ALL}?(?:hozir )?(?:(?:qanday|qanaqa|nima|biror|bironta) )?muammo(?:lar)?"
+    r" (?:bormi|bor|yo'qmi)"
+    r"|(?:is|are) (?:everything|all (?:the )?servers|the system) (?:now )?"
+    r"(?:working|ok|okay|fine|up|online|healthy|running)"
+    r"|(?:are there )?any (?:problems|issues)|what(?: is|'s) the (?:current |system )*status"
+    r"|вс[её] (?:ли )?(?:работает|в порядке)|все серверы (?:работают|онлайн)"
+    r"|есть (?:ли )?(?:какие-то )?проблемы"
+)
+_CLOSING = re.compile(r",? (?:bilasanmi|bilasizmi|ko'ryapsanmi|ayt|ayting|aytchi)$")
 POSTMORTEM = re.compile(r"post-?mortem")
 DAY = re.compile(r"(?<!\d)(20\d\d-\d\d-\d\d)(?!\d)")
 INCIDENT = re.compile(
     r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|i[0-9a-f]{6})\b"
 )
+STATUS_BLOCK_BYTES = 4000
 OPEN = ("open", "acknowledged", "mitigating")
 NOT_ONE_DAY = (
     "hafta",
@@ -71,12 +91,18 @@ INSTRUCTION = {
 
 @dataclass(frozen=True)
 class Spec:
-    kind: Literal["brief", "postmortem"]
+    kind: Literal["brief", "postmortem", "status"]
     day: date | None = None
     host: str | None = None
     incident: str | None = None
 
+    @property
+    def tool(self) -> str:
+        return "get_server_status" if self.kind == "status" else f"{self.kind}_facts"
+
     def args(self) -> dict[str, Any]:
+        if self.kind == "status":
+            return {"overview": True}
         if self.kind == "postmortem":
             return {"incident_id": self.incident}
         out: dict[str, Any] = {"day": self.day.isoformat() if self.day else None}
@@ -92,11 +118,13 @@ def _lower(q: str) -> str:
 
 def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     """A postmortem needs an incident id in the question; a brief a day (a date, "kecha", or
-    today) and optionally one named host."""
+    today) and optionally one named host; the current status neither."""
     q = _lower(question)
     if POSTMORTEM.search(q):
         ids = list(dict.fromkeys(INCIDENT.findall(q)))
         return Spec("postmortem", incident=ids[0]) if len(ids) == 1 else None
+    if STATUS_NOW.fullmatch(_CLOSING.sub("", " ".join(q.strip(" ?!.").split()))):
+        return Spec("status")
     if not any(w in q for w in BRIEF_WORDS) and not TODAY_STATUS.fullmatch(q.strip(" ?!.")):
         return None
     days = list(dict.fromkeys(DAY.findall(q)))
@@ -275,9 +303,83 @@ async def _postmortem(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     return (res.block, "\n".join(lines)) if res.block else None
 
 
+def _listed(items: list[str], limit: int = 10) -> str:
+    rest = len(items) - limit
+    return ", ".join(items[:limit]) + (f" va yana {rest} ta" if rest > 0 else "")
+
+
+async def _status(ctx: ToolContext) -> tuple[Block, str] | None:
+    """Every active server at once. The model has only a per-server status tool and answered
+    this from one server (thesis 12 s.12.4)."""
+    servers = (
+        await ctx.conn.execute(
+            text(
+                "SELECT s.hostname, s.status, "
+                "(SELECT count(*) FROM incidents i WHERE i.server_id = s.id "
+                "AND i.status IN ('open', 'acknowledged', 'mitigating')) AS incidents "
+                "FROM servers s WHERE s.is_active ORDER BY s.hostname"
+            )
+        )
+    ).all()
+    alerts = (
+        await ctx.conn.execute(
+            text(
+                "SELECT s.hostname, a.rule_key, a.severity, count(*) AS n FROM alerts a "
+                "JOIN servers s ON s.id = a.server_id WHERE s.is_active AND a.state = 'firing' "
+                "GROUP BY 1, 2, 3 ORDER BY a.severity, 1, 2"
+            )
+        )
+    ).all()
+    if not servers:
+        return None
+    firing: dict[str, list[str]] = {}
+    for a in alerts:
+        times = f" x{a.n}" if a.n > 1 else ""
+        firing.setdefault(a.hostname, []).append(f"{a.rule_key} ({a.severity}){times}")
+    online = sum(s.status == "online" for s in servers)
+    away = [f"{s.hostname} ({s.status})" for s in servers if s.status != "online"]
+    incidents = sum(s.incidents for s in servers)
+    total = sum(a.n for a in alerts)
+    lines = [f"Hozirgi holat: {len(servers)} ta faol serverdan {online} tasi onlayn."]
+    if away:
+        lines.append(f"- onlayn emas: {_listed(away)}")
+    lines.append(
+        f"- yonib turgan alertlar: {total} ta"
+        + (f". {_listed([f'{h}: {" va ".join(v)}' for h, v in firing.items()])}" if total else "")
+    )
+    lines.append(
+        f"- hal bo'lmagan insidentlar: {incidents} ta"
+        + (
+            f". {_listed([f'{s.hostname}: {s.incidents}' for s in servers if s.incidents])}"
+            if incidents
+            else ""
+        )
+    )
+    rows = [
+        row("S", s.hostname, s.status, " ".join(firing.get(s.hostname, [])) or None, s.incidents)
+        for s in servers
+    ]
+    # The model never reads this block, so its size does not depend on the model's tokenizer.
+    block = await render_block(
+        f"d{ctx.next_block}",
+        {
+            "tool": "get_server_status",
+            "overview": True,
+            "ustunlar": "S|host|holat|yonib_turgan_alertlar|hal_bolmagan_insidentlar",
+        },
+        rows,
+        STATUS_BLOCK_BYTES,
+        utf8_bytes,
+    )
+    res = await _record_block(ctx, "get_server_status", block)
+    return (res.block, "\n".join(lines)) if res.block else None
+
+
 async def skeleton(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     """(facts data block, facts text) or None when there is nothing to compute."""
     try:
+        if spec.kind == "status":
+            return await _status(ctx)
         return await (_brief(ctx, spec) if spec.kind == "brief" else _postmortem(ctx, spec))
     finally:
         await ctx.conn.rollback()  # no read transaction stays open while the model generates

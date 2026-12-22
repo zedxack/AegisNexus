@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.assistant import facts, first_read, intent, knowledge, postcheck
+from app.assistant import facts, first_read, grounding, intent, knowledge, postcheck
 from app.assistant.format import Block, render_excerpt, truncation_note, utf8_bytes
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
@@ -433,6 +433,7 @@ class Orchestrator:
         self.t0 = time.monotonic()
         self.metrics: dict[str, Any] = {}
         self.steps: list[StepRecord] = []
+        self.reads: list[tuple[str, ToolArgs, Block]] = []  # list calls and what they returned
         self.filter_notes: list[str] = []
         self.question = ""
         self.skeleton: tuple[str, str] | None = None  # T2: (facts block id, facts text)
@@ -544,24 +545,27 @@ class Orchestrator:
             assert found is not None
             return found
         spec = facts.detect(question, self.ctx.enums.hosts, now)
+        if spec is None:  # "Salom, serverlar yaxshimi?"
+            spec = facts.detect(self.intent.core(question, self.s.assistant_name), (), now)
+            spec = spec if spec and spec.kind == "status" else None
         made = None
         if spec:
             try:
                 made = await facts.skeleton(self.ctx, spec)
             except OutsideData as e:  # a brief of a day before the data (reviewer, after test v2)
-                step = StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(), "refused")
+                step = StepRecord(len(self.steps) + 1, spec.tool, spec.args(), "refused")
                 step.note = "outside_data"
                 self.steps.append(step)
                 return self._refusal(str(e))
             except DBAPIError as e:  # an observation, not a crash: the model path continues
                 await self.ctx.conn.rollback()
-                self.steps.append(StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(),
+                self.steps.append(StepRecord(len(self.steps) + 1, spec.tool, spec.args(),
                                              "db_error", note=type(e.orig).__name__ if e.orig
                                              else "DBAPIError"))  # fmt: skip
         if spec and made:  # T2: brief / postmortem facts computed in code, before the model
             block, facts_text = made
             self.skeleton = (block.block_id, facts_text)
-            rec = StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(), "ok",
+            rec = StepRecord(len(self.steps) + 1, spec.tool, spec.args(), "ok",
                              block.block_id, f"{block.rows_shown}/{block.rows_total}",
                              block.tokens, "facts_skeleton")  # fmt: skip
             self.steps.append(rec)
@@ -569,6 +573,8 @@ class Orchestrator:
             data = {"n": rec.n, "tool": rec.tool, "label": label, "args": rec.args,
                     "duplicate": False, "auto": True}  # fmt: skip
             self.emit(Event("step", data))
+            if spec.kind == "status":  # complete as it is: nothing for the model to add
+                return Outcome("ok", facts_text, [block.block_id])
             note = facts.INSTRUCTION[spec.kind].format(block=block.block_id)
             messages.append({"role": "user", "content": f"{block.text}\n{note}"})
         planned = (
@@ -582,6 +588,7 @@ class Orchestrator:
         seen: dict[str, str] = {}  # canonical tool call -> block id (or outcome)
         tool_calls = 0
         allow_tools = True
+        repeats = 0
         short_final: Literal["answer", "explain"] | None = None
         while True:
             n = len(self.steps) + 1
@@ -684,6 +691,11 @@ class Orchestrator:
             parsed, scoped = host_scope(
                 tool, parsed, known, question, first=not self.ctx.blocks, inferred=inferred
             )
+            dropped: list[str] = []
+            if not code_selected:
+                parsed, dropped = grounding.widen(tool, parsed, question)
+            if dropped:
+                scoped = f"{scoped}; not_in_question: {', '.join(dropped)}".removeprefix("; ")
             if scoped:
                 rec.note = scoped
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
@@ -691,9 +703,23 @@ class Orchestrator:
                 rec.outcome = "final"
                 return self._remark() or self._refusal(parsed.reason)
             self._mark("first_step_s")
+            if (
+                not code_selected
+                and not (known or self.ctx.blocks)
+                and len(enums.hosts) > 1
+                and grounding.server_missing(tool, question)
+            ):
+                rec.outcome, rec.note = "refused", "server_not_named"
+                self.messages = messages[:2]
+                alt = await self._knowledge_only(enums, fallback=True) if enums.knowledge else None
+                return alt or Outcome("ok", CLARIFY_SERVER, insufficient_data=True)
             # "Same tool + same arguments": compared after validation (defaults filled in) and with
             # ids resolved, so a short ref and the full uuid of one incident are the same call.
             canonical = await canonical_call(self.ctx, tool, parsed)
+            within = None if code_selected else grounding.contained(tool, parsed, self.reads)
+            if within and canonical not in seen:
+                seen[canonical] = within
+                rec.note = "; ".join(filter(None, [rec.note, f"contained_in {within}"]))
             duplicate = canonical in seen
             label = "takroriy chaqiruv (bajarilmadi)" if duplicate else STEP_LABELS[tool]
             self.emit(Event("step", {"n": n, "tool": tool, "label": label, "args": rec.args,
@@ -701,14 +727,20 @@ class Orchestrator:
             tool_calls += 1
             if duplicate:
                 rec.outcome = "duplicate"
+                repeats += 1
+                # A cause is not in a list: after the first repeat the details may still be read.
+                allow_tools = bool(within) and repeats == 1 and grounding.needs_details(question)
+                then = (
+                    "Kerak bo'lsa get_incident bilan tafsilotni o'qing, bo'lmasa javob bering."
+                    if allow_tools
+                    else "Endi javob bering."
+                )
                 messages.append(
                     {
                         "role": "user",
-                        "content": f"Bu chaqiruv allaqachon bajarilgan "
-                        f"({seen[canonical]}). Endi javob bering.",
+                        "content": f"Bu chaqiruv allaqachon bajarilgan ({seen[canonical]}). {then}",
                     }
                 )
-                allow_tools = False
                 continue
             try:
                 result = await run_tool(self.ctx, tool, parsed)
@@ -748,6 +780,7 @@ class Orchestrator:
                 f"{b.rows_shown}/{b.rows_total}",
             )
             seen[canonical] = b.block_id
+            self.reads.append((tool, parsed, b))
             messages.append({"role": "user", "content": b.text})
             if code_selected:
                 # This exact read already satisfies the selected scope. Still use the normal
@@ -827,6 +860,7 @@ class Orchestrator:
         b = result.block
         rec.block_id, rec.tokens, rec.rows = b.block_id, b.tokens, f"{b.rows_shown}/{b.rows_total}"
         seen[canonical] = b.block_id
+        self.reads.append((tool, args, b))
         self.filter_notes.append(
             f"{first_block} `{name}={value}` filtri bilan 0 qator qaytardi; savolda bu filtr "
             f"so'ralmagan, shuning uchun {b.block_id} filtrsiz o'qildi"
