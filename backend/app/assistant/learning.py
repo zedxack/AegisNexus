@@ -478,10 +478,10 @@ def main(argv: list[str]) -> int:
     selector = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     selector.add_argument("--set", dest="set_name")
     selected, remaining = selector.parse_known_args(argv)
-    if selected.set_name == "v3":
-        from app.assistant.learning_v3 import main as main_v3
+    if selected.set_name in ("v3", "v4"):
+        from app.assistant.learning_v3 import main as main_closed
 
-        return main_v3(remaining)
+        return main_closed(remaining, selected.set_name)
     if argv[:1] == ["freeze"]:  # README v2 s.5
 
         async def fz() -> dict[str, Any]:
@@ -493,7 +493,7 @@ def main(argv: list[str]) -> int:
         print(json.dumps(asyncio.run(fz()), indent=1))
         return 0
     ap = argparse.ArgumentParser(prog="python -m app.assistant eval-learning")
-    ap.add_argument("--set", choices=[*SETS, "v3"], default="v1", dest="set_name")
+    ap.add_argument("--set", choices=[*SETS, "v3", "v4"], default="v1", dest="set_name")
     ap.add_argument("--arm", choices=["off", "on"], required=True)
     ap.add_argument("--users", required=True, help="viewer=U,operator=U,admin=U")
     ap.add_argument("--out")
