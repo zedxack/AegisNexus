@@ -1,6 +1,7 @@
 import io
 import json
 import os
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -373,6 +374,15 @@ def write_set(directory: Path, items: list[dict[str, Any]], seeds: list[dict[str
     (directory / "README.md").write_text("sun'iy", encoding="utf-8")
 
 
+@pytest.fixture
+async def app_engine() -> AsyncIterator[None]:
+    """`author_check` uses the application's cached engine: it must not outlive this event loop."""
+    await dispose_engine()
+    yield
+    await dispose_engine()
+
+
+@pytest.mark.usefixtures("app_engine")
 async def test_author_check_of_a_v4_set(engine: AsyncEngine, tmp_path: Path) -> None:
     v4 = CLOSED["v4"]
     items, seeds = closed_shape("LV4")
