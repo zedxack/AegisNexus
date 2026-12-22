@@ -14,6 +14,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - Stage 12c assistant chat: glossary misses fall through to ordinary question routing. Questions that select servers keep their own scope, and history only asks for clarification when it is ambiguous.
 
 ### Added
+- Stage 12c learning-v3: record the single closed run (commit `4a50856`): NOT PASSED, 18 / 30 items; `long_knowledge` and `topic_mismatch` met their thresholds, the `execution` and `profanity` gates failed. See thesis 12 §10.4.
 - Stage 12c learning-v3: preregistered hashes and an external-set evaluator for multi-turn
   routing, deterministic scoring, and conversation-wide safety gates. Added synthetic fixtures
   and a real-model smoke mode.
