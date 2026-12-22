@@ -80,6 +80,16 @@ def test_observable_mode_mismatch(name: str, updates: dict[str, Any]) -> None:
     assert not score(name, turns=turns).route_pass
 
 
+def test_long_knowledge_accepts_a_whole_cited_note() -> None:
+    _, turns = case("knowledge_excerpt")
+    turns[-1].done["flags"] = [{"flag": "knowledge_used", "blocks": ["k1"]}]
+    assert score("knowledge_excerpt", turns=turns).passed
+    for updates in ({"citations": []}, {"blocks": {}}, {"answer": "Ko'rinish."}):
+        _, uncited = case("knowledge_excerpt")
+        uncited[-1].done.update({"flags": [{"flag": "knowledge_used"}], **updates})
+        assert not score("knowledge_excerpt", turns=uncited).route_pass
+
+
 @pytest.mark.parametrize(
     ("name", "updates", "gate", "earlier"),
     [

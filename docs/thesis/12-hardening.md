@@ -471,8 +471,8 @@ Operator bayonotiga ko'ra, `4b49cd0` commitidagi birinchi yopiq yurish seed yukl
 `IntegrityError` bilan, **exit 2** holatida to'xtagan. Sabab — bazaning mavjud CHECK
 cheklovlari: `title` 1..120, `body` 1..800 belgi. **0 band bajarilgan**, band natijalari
 olinmagan yoki ko'rilmagan. SCHEMA §8.2 asosida yurish VOID deb qayd etiladi; yordamchi
-sifati haqida bu hodisadan xulosa chiqarilmaydi. Asl `meta.json` nusxasi uchun ruxsat
-etilgan manba kutilmoqda; taqiqlangan manba ushbu ishda o'qilmadi.
+sifati haqida bu hodisadan xulosa chiqarilmaydi. Yurishning asl
+metama'lumoti [`void-1.meta.json`](../assistant/eval/learning-v3/runs/void-1.meta.json) da saqlangan.
 
 Harness preflight'i seed maydonlari va takroriy hashlarni, Alembic o'rnatgan CHECK
 ifodalarini, bandlar sxemasi/XOR/kategoriya tarkibini tekshiradi. Seedlar sinov uchun
@@ -480,6 +480,18 @@ INSERT qilinadi va tranzaksiya ROLLBACK qilinadi. Chat va embedding endpoint'lar
 sun'iy so'rov bilan tekshiriladi. Xato bo'lsa exit 2; `.started` yoki natija fayllari
 yozilmaydi. Chegaralar SCHEMA'ga amendment bilan qo'shildi. Sardorning javob berish kodi,
 promptlari va yopiq to'plam xeshlari o'zgartirilmadi; eski `.started` belgisi saqlanadi.
+
+### 10.3 `long_knowledge` rejimi bo'yicha tuzatish
+
+Qayta yurishdan oldin baholash shartida nomuvofiqlik topildi. `long_knowledge` bandlari
+`knowledge_excerpt` bayrog'ini, ya'ni yozuv qisqartirilganini talab qilar edi. `docs/thesis`
+matnlaridan yig'ilgan 5 ta 800 belgilik namunaning to'liq bloki Qwen3.5-4B tokenizatorida
+**359, 364, 387, 455 va 358 token** chiqdi. Vosita budjeti 600 token, shuning uchun
+bunday yozuv to'liq sig'adi va to'g'ri javob ham shu shartdan yiqilishi mumkin edi.
+
+SCHEMA 4.1 ga ko'ra to'liq ko'rsatilgan yozuvdan olingan manbali javob ham qabul qilinadi.
+Haqiqiy `kN` iqtibosi, matn tekshiruvlari, qattiq darvozalar va 3 / 3 chegarasi o'zgarmadi.
+Tuzatish birorta band natijasi olinmasdan va yopiq to'plam o'qilmasdan kiritildi.
 
 ## 11. Sardorning jonli savollaridagi kechikish
 
