@@ -971,12 +971,15 @@ class Orchestrator:
             tool, parsed, known, self.question, first=not self.ctx.blocks, inferred=inferred
         )
         today = self.ctx.now.astimezone(UTC).date()
-        parsed, dropped = grounding.widen(tool, parsed, self.question, today)
-        if not dropped:
-            return parsed, note, ""
+        wide, dropped = grounding.widen(tool, parsed, self.question, today)
         said = ", ".join(f"{k}={v}" for k, v in dropped.items())
-        note = "; ".join(filter(None, [note, f"not_in_question: {said}"]))
-        return parsed, note, f"\nEslatma: savolda yo'q filtr olib tashlandi ({said})."
+        hint = f"\nEslatma: savolda yo'q filtr olib tashlandi ({said})." if dropped else ""
+        notes = [note, f"not_in_question: {said}" if dropped else ""]
+        hours = getattr(wide, "since_hours", None)
+        if hours is not None and hours != getattr(parsed, "since_hours", None):
+            notes.append(f"latest: since_hours={hours}")
+            hint += f"\nEslatma: eng oxirgisini topish uchun {hours // 24} kun o'qildi."
+        return wide, "; ".join(filter(None, notes)), hint
 
     def _server_missing(self, tool: str, known: list[str]) -> bool:
         """The first read would be about one server although the question names none of several."""

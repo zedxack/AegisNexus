@@ -726,3 +726,33 @@ yakunlanganini bildiradi, mazmun baholanmaydi. Javoblarni o'qiganda quyidagi xat
 Oldin bunday savollarning bir qismi vaqt tugashi bilan yakunlangan edi. Ishonch bilan aytilgan xato
 javob undan xavfliroq bo'lishi mumkin, shuning uchun yopiq sinovdan oldin mazmun ham dev
 savollarda tekshiriladi. Har versiya bir martadan yurgizilgan, kichik farqlar tasodifiy bo'lishi mumkin.
+
+**Quvvat bo'yicha izoh.** Noutbuk 2026-12-22 kuni 20:34 va 22:37 UTC orasida tarmoq quvvatidan uzilgan, aniq vaqti
+yozib borilmagan. «Keyin» yurishi 22:27 da tugagan, demak uning oxiri batareyada o'tgan bo'lishi mumkin.
+Batareyada protsessor sekinlashsa, bu «keyin» vaqtlarini yaxshilamaydi, faqat yomonlashtiradi.
+
+### 12.4 Ro'yxat o'qish savoldan tor bo'lmaydi
+
+12.3 da ko'ringan «0 ta alert» xatosining sababi filtrda edi. Prompt modelga savolda yo'q filtrni qo'shmaslikni
+allaqachon aytadi, 4B model esa bunga har doim ham amal qilmaydi. Shuning uchun qoida kodga o'tkazildi
+(`backend/app/assistant/grounding.py`, ADR 0011 T7):
+
+- **Filtr.** Savolda asosi bo'lmagan daraja, qoida va davr olib tashlanadi, bu haqda modelga aytiladi va auditga yoziladi.
+- **Server.** Bitta server ko'rsatkichi so'ralib, server aytilmasa, Sardor qaysi server ekanini so'raydi.
+- **Eski ochiq insident.** Savolda davr bo'lmasa, hal bo'lmagan insident yoshidan qat'i nazar ro'yxatga kiradi.
+- **Umumiy ahvol.** «Serverlar yaxshimi?» kabi savolga kod barcha faol serverlardan javob yig'adi, model chaqirilmaydi.
+- **Takror o'qish.** To'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi.
+
+Tizim prompti va vositalar sxemasi o'zgarmadi (`p13`).
+
+Kod ikki marta alohida tekshiruvdan o'tdi. Birinchisi 10 ta, ikkinchisi 7 ta kamchilik topdi. Eng muhimi: so'ralgan davrning
+o'zi ham olib tashlanishi mumkin edi. «Alerts in the last 2h» yoki «Kechki alertlar» savolida davr tanilmay, sanoq 24
+soatlik bo'lib qolardi. «Xayrli kun, hozir nechta alert bor?» da esa salomlashuv davr deb olinib, xato filtr
+saqlanardi. Topilgan savollar testga qo'shildi. Yordamchi testlari: 594 ta o'tdi, 14 tasi o'tkazib yuborildi (asosan
+haqiqiy model talab qiladiganlari).
+
+**Cheklov.** So'z ro'yxati to'liq emas. Tanilmagan davr so'zi o'qishni kengaytiradi, sanoq ham keng oynaniki bo'ladi.
+
+Javob mazmunini tekshirish uchun [`live-dev`](../assistant/eval/live-dev/README.md) to'plami yozildi: 28 savol, shundan 5
+tasi umumiy ahvol, 3 tasi server so'rash, 20 tasi model o'qishini talab qiladi. Umumiy ahvolning 5 / 5 savoli
+modelsiz to'g'ri javob oldi (avtomatik test). **Qolgan 23 savol haqiqiy model bilan hali o'lchanmagan.**

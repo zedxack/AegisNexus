@@ -12,9 +12,10 @@ from app.assistant import facts, grounding
 from app.assistant import tools as T
 from app.assistant.format import Block
 from app.assistant.llm import LlmClient
-from app.assistant.orchestrator import CLARIFY_SERVER, Orchestrator
+from app.assistant.orchestrator import CLARIFY_SERVER, Orchestrator, Outcome
 from app.core.config import get_settings
-from tests.assistant_helpers import NOW, many_alerts, ro_conn, seed, tool_ctx
+from tests.assistant_helpers import NOW, StubModel, many_alerts, ro_conn, seed, tool_ctx
+from tests.responder_helpers import add_server
 
 EVAL = Path(__file__).resolve().parents[2] / "docs/assistant/eval"
 HOSTS = ("web-01", "db-01", "file-01")
@@ -93,6 +94,14 @@ def test_only_filters_the_question_gives_a_reason_for_stay(
         "Oktyabrdagi alertlar", "O'tgan oydan beri alertlar", "Tushdan beri alert bormi?",
         "Shu hafta nechta insident ochildi?", "Алерты за последние сутки", "Алерты в декабре",
         "Алерты за ночь", "В понедельник были алерты?",
+        # review of PR #69: these were dropped, and "last 2h" became 24 h
+        "Alerts in the last 2h", "last 30m alerts", "Alerts from the past 1d", "Alerts overnight",
+        "Alerts after 3pm", "Alerts on Dec 5", "14:00 dan keyin alert bormi?",
+        "Tundan beri alertlar", "Yarim tundan keyin alert bormi", "Peshindan beri nechta alert?",
+        "Saharda alert bo'ldimi?", "Kechki alertlar", "Kechagacha nechta alert bor edi?",
+        "Bir sutka ichida nechta alert?", "Oxirgi reboot'dan beri alertlar",
+        "Алерты позавчера", "Алерты за полчаса", "Алерты за 2 ч", "Алерты за 15 мин",
+        "Xayrli kun, bugun nechta alert bor?", "Good morning, any alerts last night?",
     ],
 )  # fmt: skip
 def test_a_named_period_is_kept(question: str) -> None:
@@ -106,6 +115,11 @@ def test_a_named_period_is_kept(question: str) -> None:
         "Hozir nechta alert bor?", "Insidentlarni sana", "Alert necha marta chiqqan?",
         "Hozirgi kunda muammo bormi?", "Oyna ochilmayapti", "Mayli, alertlarni ko'rsat",
         "Kechikish bormi?", "Какие алерты сейчас?", "Which alerts are firing?",
+        # a greeting is not a period, or the invented "today" would stay
+        "Xayrli kun, hozir nechta alert bor?", "Xayrli tong! Alertlar bormi?",
+        "Good morning, any alerts firing?", "Добрый день, какие алерты?",
+        "Yangi yilingiz bilan! Ochiq insidentlar bormi?", "Kundalik ishlar: alertlarni ko'rsat",
+        "Disk 90 foizga tushganmi?", "CPU 95 % dan oshgan alertlar",
     ],
 )  # fmt: skip
 def test_ordinary_words_are_not_a_period(question: str) -> None:
@@ -128,6 +142,19 @@ def test_ordinary_words_are_not_a_period(question: str) -> None:
         ("rule_key", "server_offline", "Aloqa uzilgan alertlar bormi?", True),
         ("rule_key", "server_offline", "Serverda qanday alertlar bor?", False),
         ("rule_key", "mem_high", "Telegramga kelgan alertlar qaysilar?", False),
+        ("rule_key", "mem_high", "RAMdan alert keldimi?", True),
+        ("rule_key", "mem_high", "RAMdagi alertlar", True),
+        ("rule_key", "mem_high", "Алерты по ОЗУ", True),
+        ("rule_key", "cpu_high", "Алерты по ЦП", True),
+        ("rule_key", "server_offline", "How many server down alerts?", True),
+        ("rule_key", "server_offline", "Offlayn bo'lgan serverlar alertlari", True),
+        ("rule_key", "server_offline", "Недоступные серверы: алерты", True),
+        ("rule_key", "service_down", "nginx to'xtagani haqida alert bormi?", True),
+        ("severity", "critical", "Опасные алерты", True),
+        ("severity", "critical", "high priority alerts", True),
+        ("severity", "critical", "Avariya darajasidagi alertlar", True),
+        ("severity", "warning", "non-critical alerts", True),
+        ("severity", "warning", "Kritik bo'lmagan alertlar", True),
     ],
 )
 def test_severity_and_subject_words(field: str, value: str, question: str, kept: bool) -> None:
@@ -163,7 +190,9 @@ async def test_a_call_inside_a_complete_result_is_known(engine: AsyncEngine) -> 
 
         whole = [await read()]
         assert whole[0][2].rows_total == 2
-        assert inside("list_alerts", whole, hostname="db-01", severity="critical") == "d1"
+        assert inside("list_alerts", whole, hostname="db-01", state="firing") == "d1"
+        # a severity that survived `widen` is the question's: its exact count is worth a read
+        assert inside("list_alerts", whole, severity="critical") is None
         assert inside("list_alerts", whole) == "d1"
         assert inside("list_alerts", whole, since_hours=48) is None  # another period
         assert inside("list_incidents", whole) is None
@@ -205,6 +234,20 @@ async def test_orchestrator_applies_the_question_to_a_model_call(engine: AsyncEn
             "host_not_in_question; not_in_question: from_date=2026-12-05, severity=critical"
         )
         assert "severity=critical" in hint
+        orch.question = "Oxirgi insident qaysi serverda?"
+        asked = {"since_hours": 168}
+        parsed = T.validate_args("list_incidents", asked, ctx.enums)
+        call, note, hint = orch._ground("list_incidents", parsed, [], inferred=False)
+        assert call.model_dump(exclude_none=True) == {"since_hours": 720}
+        assert note == "not_in_question: since_hours=168; latest: since_hours=720"
+        assert "30 kun" in hint
+        wide = T.validate_args("list_incidents", {}, ctx.enums)
+        assert orch._ground("list_incidents", wide, [], inferred=False)[1:] == (
+            "latest: since_hours=720",
+            "\nEslatma: eng oxirgisini topish uchun 30 kun o'qildi.",
+        )
+
+        orch.question = "Unda hozir nechta alert bor?"
         wide = T.validate_args("list_alerts", {}, ctx.enums)
         assert orch._ground("list_alerts", wide, [], inferred=False) == (wide, "", "")
 
@@ -213,6 +256,64 @@ async def test_orchestrator_applies_the_question_to_a_model_call(engine: AsyncEn
         assert not orch._server_missing("get_metric_summary", ["web-01"])
         await T.run_tool(ctx, "list_alerts", wide)  # a server can come from what was read
         assert not orch._server_missing("get_metric_summary", [])
+
+
+FINALS = {"answer", "explain"}
+SAID = {
+    "tool": "answer",
+    "args": {"answer": "2 ta alert bor.", "citations": ["d1"], "insufficient_data": False},
+}
+
+
+def call(tool: str, **args: object) -> dict[str, object]:
+    return {"tool": tool, "args": args}
+
+
+async def answered(
+    engine: AsyncEngine, question: str, *steps: dict[str, object]
+) -> tuple[Outcome, StubModel]:
+    await seed(engine)
+    with StubModel(*steps) as model:
+        async with ro_conn() as ro:
+            ctx = await tool_ctx(ro, budget=3000)
+            orch = Orchestrator(get_settings(), LlmClient(model.url), ctx, lambda _: None)
+            return await orch.run(question, NOW), model
+
+
+async def test_a_call_inside_what_was_read_ends_the_reading(engine: AsyncEngine) -> None:
+    out, model = await answered(
+        engine,
+        "Unda hozir nechta alert bor?",
+        call("list_alerts", hostname="db-01", severity="critical"),
+        call("list_alerts", hostname="db-01", state="firing"),
+        SAID,
+    )
+    assert [(s.tool, s.args, s.outcome) for s in out.steps[:2]] == [
+        ("list_alerts", {}, "ok"),
+        ("list_alerts", {"hostname": "db-01", "state": "firing"}, "duplicate"),
+    ]
+    assert "savolda yo'q filtr olib tashlandi (severity=critical)" in model.told(1)
+    assert out.steps[1].note == "contained_in d1" and "Endi javob bering." in model.told(2)
+    assert "list_alerts" in model.tools(1) and model.tools(2) == FINALS
+    assert out.status == "ok" and out.answer.startswith("2 ta alert bor.")
+
+
+async def test_a_question_about_two_servers_may_read_on_once(engine: AsyncEngine) -> None:
+    again = call("list_alerts", hostname="web-01")
+    out, model = await answered(
+        engine, "web-01 va db-01 alertlari qanday?", call("list_alerts"), again, again, SAID
+    )
+    assert [s.outcome for s in out.steps[:3]] == ["ok", "duplicate", "duplicate"]
+    assert "boshqa vosita" in model.told(2) and "get_server_status" in model.tools(2)
+    assert "Endi javob bering." in model.told(3) and model.tools(3) == FINALS
+
+
+async def test_the_model_does_not_choose_the_server_of_a_metric(engine: AsyncEngine) -> None:
+    guess = call("get_metric_summary", hostname="db-01", metric="mem.percent", window_minutes=60)
+    out, model = await answered(engine, "Swap qancha band?", guess)
+    assert out.answer == CLARIFY_SERVER and out.insufficient_data and not out.blocks
+    assert [(s.outcome, s.note) for s in out.steps] == [("refused", "server_not_named")]
+    assert len(model.requests) == 1
 
 
 async def test_unresolved_incident_is_listed_whatever_its_age(engine: AsyncEngine) -> None:
@@ -262,6 +363,16 @@ async def test_unresolved_incident_is_listed_whatever_its_age(engine: AsyncEngin
         ("get_metric_summary", "Kimda disk to'lib qolyapti?", False),
         ("get_metric_summary", "Где самая высокая загрузка CPU?", False),
         ("list_alerts", "Server alertlari", False),
+        # one of many or all of them, not one unnamed server
+        ("get_metric_summary", "CPU 90 foizdan oshgan server bormi?", False),
+        ("get_metric_summary", "Server bormi xotirasi to'lgan?", False),
+        ("get_metric_summary", "Is there a server with high CPU?", False),
+        ("get_metric_summary", "Есть сервер с высокой загрузкой CPU?", False),
+        ("get_metric_summary", "Ikkala serverda CPU qancha?", False),
+        ("get_metric_summary", "3 ta server CPU si qancha?", False),
+        ("get_metric_summary", "Butun infratuzilmada CPU qancha?", False),
+        ("get_metric_summary", "CPU necha foiz?", True),
+        ("get_metric_summary", "Какая загрузка ЦП?", True),
     ],
 )
 def test_a_metric_of_an_unnamed_server_needs_the_server(
@@ -312,3 +423,20 @@ async def test_quiet_status_overview(engine: AsyncEngine) -> None:
     ]
     assert [(s.tool, s.args) for s in out.steps] == [("get_server_status", {"overview": True})]
     assert CLARIFY_SERVER not in out.answer
+
+
+async def test_overview_names_every_server_that_is_not_online(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with engine.begin() as conn:
+        await add_server(conn, "app-01", "web", status="maintenance")
+        await add_server(conn, "app-02", "web", status="unknown")
+        for n in range(3, 13):
+            await add_server(conn, f"app-{n:02}", "web", status="offline")
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        orch = Orchestrator(get_settings(), LlmClient("http://127.0.0.1:9"), ctx, lambda _: None)
+        out = await orch.run("Hamma serverlar ishlayaptimi?", NOW)
+    first, away = out.answer.splitlines()[:2]
+    assert first == "Hozirgi holat: 14 ta faol serverdan 2 tasi onlayn."
+    assert away.startswith("- onlayn emas: app-01 (maintenance), app-02 (unknown), app-03 (")
+    assert away.endswith("va yana 2 ta") and "app-12" in out.blocks[0].text

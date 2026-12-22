@@ -346,10 +346,12 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   bugungi sanani qo'shib, bor alertlarni «0 ta» dedi (tezis 12, §12.3). Prompt buni allaqachon taqiqlaydi, shuning
   uchun qoida kodda: `backend/app/assistant/grounding.py`.
 * **Filtr:** savolda asosi yo'q daraja, qoida va davr olib tashlanadi. Davr faqat standart oyna uni qoplasa
-  olib tashlanadi. So'z ro'yxati to'liq bo'la olmaydi: xato bo'lsa o'qish faqat kengayadi, qatorlar va `guruhlar` da
-  daraja, qoida va vaqt qoladi, modelga nima olib tashlangani aytiladi, auditda ham yoziladi.
-* **Takror:** to'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi. Sabab, tafsilot yoki taqqoslash so'ralsa, yana bir
-  o'qishga ruxsat bor.
+  olib tashlanadi. Salomlashuv («Xayrli kun») davr hisoblanmaydi. Davrsiz «oxirgi insident» 30 kunlik oynada qidiriladi.
+  O'zgarish modelga aytiladi va auditga yoziladi.
+* **Cheklov:** so'z ro'yxati to'liq bo'la olmaydi. Tanilmagan so'z o'qishni toraytirmaydi, kengaytiradi, lekin unda sanoq
+  ham keng oynaniki bo'ladi (masalan 2 soat o'rniga 24 soat). Qatorlarda vaqt, daraja va qoida ko'rinib turadi.
+* **Takror:** to'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi. Savolda daraja yoki qoida aytilgan bo'lsa, u
+  bajariladi: aniq sanoqni model emas, kod beradi. Sabab, tafsilot yoki taqqoslash so'ralsa, yana bir o'qishga ruxsat bor.
 * **Server nomi:** bitta server ko'rsatkichi so'ralib, server aytilmasa, model tanlagan server emas, savol qaytariladi.
 * **Eski ochiq insident:** savolda davr bo'lmasa, hal bo'lmagan insident yoshidan qat'i nazar ro'yxatga kiradi.
 * **Umumiy ahvol:** «Serverlar yaxshimi?» kabi butun savolga kod barcha faol serverlardan javob yig'adi (T2 dagi tamoyil), model

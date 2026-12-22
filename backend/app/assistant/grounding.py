@@ -6,8 +6,9 @@ already forbids it, so code decides: a filter the question gives no reason for i
 later call that can only repeat a complete earlier result is not run, and a metric of an unnamed
 server is asked back instead of guessed. The hostname filter is `orchestrator.host_scope`.
 
-The word lists cannot be complete. A dropped filter therefore only ever widens the read (the rows
-and `guruhlar` still carry severity, rule and time), and the model is told what was dropped."""
+The word lists cannot be complete. A missed word makes the read wider, never narrower, but a count
+is then the count of the wider read. The rows still carry severity, rule and time, and the model
+and the audit note are told what changed."""
 
 from __future__ import annotations
 
@@ -25,43 +26,64 @@ DEFAULT_HOURS = {"list_alerts": 24, "list_incidents": 168, "list_actions": 168}
 LATEST_HOURS = 720
 
 # The question names a period. "sana" alone is the verb "count", "oyna" is a window, "marta" is
-# "times", "kechikish" is a delay.
+# "times", "kechikish" is a delay, "kundalik" is "everyday", "tushgan" is "fallen".
 _PERIOD = re.compile(
-    r"\b20\d\d\b|\b\d{1,2}[./]\d{1,2}\b"
-    r"|\b(?:bugun|indin|soat|soniya|hafta|yil|daqiqa|minut|ertalab|kechqurun|tong(?:da|gi)|tush(?:dan|da|lik))"
-    r"|(?<!hozirgi )\bkun"
-    r"|\bkecha(?:dan|gi|si|lari)?\b|\btun(?:da|gi|i)?\b|\boy(?:da|dagi|dan|ga|lar|lik|i|ning)?\b"
+    r"\b20\d\d\b|\b\d{1,2}[./:]\d{1,2}\b"
+    r"|\b\d{1,4} ?(?:h|m|d|w|am|pm|ч|м|мин|сек|д)\b"  # "last 2h", "after 3pm", "за 2 ч"
+    r"|\b(?:bugun|indin|soat|soniya|sutka|hafta|yil|daqiqa|minut|ertalab|kechqurun|sahar|peshin)"
+    r"|\btong(?:da|gi|dan|gacha)?\b|\btush(?:dan|da|gacha|lik)"
+    r"|(?<!hozirgi )\bkun(?!dalik)"
+    r"|\bkecha(?:dan|gi|si|lari|gacha)?\b|\bkech(?:ki|ga|gacha|dan)\b"
+    r"|\btun(?:da|dan|gacha|gi|i)?\b|\boy(?:da|dagi|dan|ga|lar|lik|i|ning)?\b|\bberi\b"
     r"|\bsana(?:si|da|dagi|sida|sidan|dan)\b"
     r"|\b(?:dushanba|seshanba|chorshanba|payshanba|juma|shanba|yakshanba)"
     r"|\b(?:yanvar|fevral|aprel|iyun|iyul|avgust|sent[ay]+br|okt[ay]+br|noyabr|dekabr)"
     r"|\b(?:mart|may)(?:da|dagi|dan|ning)?\b"
-    r"|\b(?:today|yesterday|tonight|night|morning|evening|noon|hour|day|week|month|year|minute|since)"
+    r"|\b(?:today|yesterday|tonight|overnight|night|midnight|morning|evening|noon|afternoon|hour"
+    r"|day|week|month|year|minute|since)"
     r"|\b(?:hrs?|mins?|secs?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b"
     r"|\b(?:january|february|march|april|june|july|august|september|october|november|december)"
-    r"|\b(?:сегодня|вчера|день|дня|дней|недел|месяц|минут|сутк|суток|ноч|утр|вечер|выходн)"
+    r"|\b(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b"
+    r"|\b(?:сегодня|вчера|позавчера|день|дня|дней|недел|месяц|минут|сутк|суток|ноч|утр|вечер"
+    r"|выходн|полдень|полдня|полноч|полчаса)"
     r"|\b(?:час|год)(?:а|ов|у)?\b|\b(?:понедельник|вторник|сред[ауы]\b|четверг|пятниц|суббот|воскрес)"
     r"|\b(?:январ|феврал|март|апрел|ма[йея]\b|июн|июл|август|сентябр|октябр|ноябр|декабр)"
+)
+# A greeting names no period: "Xayrli kun, hozir nechta alert bor?"
+_GREETING = re.compile(
+    r"\bxayrli (?:kun|tong|kech|tun|oqshom)\w*|\bkuningiz (?:xayrli|yaxshi)\w*"
+    r"|\byangi yil\w* (?:bilan|muborak)"
+    r"|\bgood (?:morning|afternoon|evening|day|night)\b|\bhappy new year\b"
+    r"|\bhave a (?:good|nice|great) (?:day|evening|night|week\w*)\b"
+    r"|\bдобр(?:ый|ое|ой|ого|ым) (?:день|дня|вечер\w*|утр\w*|ноч\w*)"
 )
 _LATEST = re.compile(r"\b(?:oxirgi|so'nggi|songgi|last|latest|последн)")
 _SEVERITY = {
     "critical": re.compile(
         r"\b(?:crit|kritik|jiddiy|xavfli|muhim|og'ir|shoshilinch|favqulodda|qizil|urgent|severe"
-        r"|serious|критич|серьезн|срочн|важн)"
+        r"|serious|avariya|high priority|yuqori daraja|критич|серьезн|срочн|важн|опасн|аварийн)"
     ),
-    "warning": re.compile(r"\b(?:warn|ogohlantiruv|ogohlantirish daraja|sariq|предупрежд)"),
+    "warning": re.compile(
+        r"\b(?:warn|ogohlantiruv|ogohlantirish daraja|sariq|предупрежд|non-?critical|некритич"
+        r"|не критич|(?:kritik|critical|jiddiy) (?:bo'lmagan|emas))"
+    ),
 }
 # First word of a rule key -> how a question names its subject.
 _RULE = {
-    "cpu": re.compile(r"\b(?:cpu|protsessor|processor|yuklama|yuklan|load|процессор|нагрузк)"),
-    "mem": re.compile(r"\bram(?:i|ni|da|ning)?\b|\b(?:mem|xotira|памят)"),
+    "cpu": re.compile(r"\b(?:cpu|protsessor|processor|yuklama|yuklan|load|процессор|нагрузк|цп\b)"),
+    "mem": re.compile(
+        r"\bram(?:i|ni|da|dagi|dan|ga|ning)?\b|\b(?:mem|xotira|памят|озу\b|оператив)"
+    ),
     "disk": re.compile(r"\b(?:disk|storage|space|joy(?! ?ida)|диск|мест)"),
-    "service": re.compile(r"\b(?:servi[cs]|xizmat|сервис|служб)"),
+    "service": re.compile(r"\b(?:servi[cs]|xizmat|to'xta|ishlama|stopped|сервис|служб|останов)"),
     "ml": re.compile(r"\bml\b|\banomal|\bаномал"),
     "server": re.compile(  # server_offline
-        r"\b(?:heartbeat|aloqa|signal|off?line?|oflayn|o'ch|uzil|связ)"
+        r"\b(?:heartbeat|aloqa|signal|off?line?|off?layn|o'ch|uzil|ishlama|yiqil|javob berma"
+        r"|down\b|unreachable|связ|недоступ|упал|отключ|оф+лайн)"
     ),
 }
 _PERIOD_FIELDS = ("from_date", "to_date", "since_hours")
+_OWN_FIELDS = (*_PERIOD_FIELDS, "severity", "rule_key")
 # Enough reason to keep reading after a repeated call: the answer needs more than the list.
 _DETAILS = re.compile(
     r"sabab|nega\b|nima uchun|izoh|tushuntir|batafsil|tafsilot|nima bo'l|solishtir|taqqos"
@@ -71,9 +93,12 @@ _DETAILS = re.compile(
 # Some, any or all servers: no single one is missing.
 _MANY = re.compile(
     r"serverlar|xostlar|uzellar|tizim|boshqa|qolgan|har bir|barcha|hamma|solishtir|qaysi|jami"
-    r"|umumiy|biror|biron|nechta|qayer|qays|kimda|\beng\b|ko'p|yuqori"
-    r"|servers|hosts|\b(?:all|any|every|which|where|how many|most|highest|top)\b"
-    r"|серверы|серверов|серверах|\b(?:все|где|как(?:ой|ом|ие|их)|люб|сам[ыао])"
+    r"|umumiy|biror|biron|nechta|qayer|qays|kimda|\beng\b|ko'p|yuqori|butun|infratuzilma"
+    r"|\bikk(?:ala|ita|ovi)|\buch(?:ala|ta)\b|\d ?ta server|\bserver\w* (?:bor|yo'q)"
+    r"|servers|hosts|fleet|infrastructure|\b(?:all|any|every|which|where|how many|most|highest|top"
+    r"|both|entire|a server|there)\b"
+    r"|серверы|серверов|серверах|инфраструктур"
+    r"|\b(?:все|где|как(?:ой|ом|ие|их)|люб|сам[ыао]|есть|об[ае]\b|обоих)"
 )
 _ROLE = re.compile(r"fayl|\bweb|\bveb|\bdb\b|baza|database")
 _LISTED = re.compile(
@@ -91,7 +116,7 @@ _ONE_SERVER = re.compile(
 
 
 def names_period(question: str) -> bool:
-    return _PERIOD.search(normalise(question)) is not None
+    return _PERIOD.search(_GREETING.sub(" ", normalise(question))) is not None
 
 
 def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolArgs, dict[str, Any]]:
@@ -130,7 +155,8 @@ def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolAr
 
 def contained(tool: str, args: ToolArgs, reads: list[tuple[str, ToolArgs, Block]]) -> str | None:
     """The block that already holds every row this list call could return: the same tool and
-    period, no filter that `args` lacks, and no row cut."""
+    period, no filter that `args` lacks, and no row cut. A severity or rule that passed `widen` is
+    the question's own: that call still runs, because its header counts exactly those rows."""
     if tool not in DEFAULT_HOURS:
         return None
     wanted = args.model_dump()
@@ -139,7 +165,7 @@ def contained(tool: str, args: ToolArgs, reads: list[tuple[str, ToolArgs, Block]
             continue
         have = earlier_args.model_dump()
         if all(
-            have[name] == value or (name not in _PERIOD_FIELDS and have[name] is None)
+            have[name] == value or (name not in _OWN_FIELDS and have[name] is None)
             for name, value in wanted.items()
         ):
             return block.block_id

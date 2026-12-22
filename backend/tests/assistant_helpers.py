@@ -1,9 +1,13 @@
 """Helpers for the assistant tests: real rows in the test database, the real read-only role."""
 
+import json
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import text
@@ -32,6 +36,54 @@ async def ro_conn() -> AsyncIterator[AsyncConnection]:
             yield conn
     finally:
         await eng.dispose()
+
+
+class StubModel:
+    """A LOCAL HTTP server in place of llama-server (like StubTelegram): the real LlmClient talks to
+    it. It returns the given steps in order and keeps every request. For the orchestrator's own
+    branches only: what the model really answers is measured with the real one."""
+
+    def __init__(self, *steps: dict[str, Any]) -> None:
+        self.requests: list[dict[str, Any]] = []
+        left = list(steps)
+        stub = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a: Any) -> None:
+                pass
+
+            def do_POST(self) -> None:
+                stub.requests.append(
+                    json.loads(self.rfile.read(int(self.headers["content-length"])))
+                )
+                choice = {"delta": {"content": json.dumps(left.pop(0))}, "finish_reason": "stop"}
+                raw = f"data: {json.dumps({'choices': [choice]})}\n\ndata: [DONE]\n\n".encode()
+                self.send_response(200)
+                self.send_header("content-type", "text/event-stream")
+                self.send_header("content-length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self._server.server_port}"
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+
+    def __enter__(self) -> "StubModel":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+
+    def told(self, n: int) -> str:
+        """The last message of request `n`."""
+        return str(self.requests[n]["messages"][-1]["content"])
+
+    def tools(self, n: int) -> set[str]:
+        """The tools the grammar of request `n` allows."""
+        schema = self.requests[n]["response_format"]["json_schema"]["schema"]
+        return {branch["properties"]["tool"]["const"] for branch in schema["anyOf"]}
 
 
 async def tool_ctx(conn: AsyncConnection, budget: int = 600, now: datetime = NOW) -> ToolContext:
