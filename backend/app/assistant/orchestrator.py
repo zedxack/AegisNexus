@@ -99,6 +99,12 @@ class FinalExplain(FinalAnswer):
     missing_data: list[str] = Field(max_length=3)
 
 
+# After this share of the time limit a question that already has data gets its final step. On the
+# laptop one step takes 20-60 s, and dev questions that kept reading ended as a timeout with the
+# answer already in hand (thesis 12 s.12.3).
+FINISH_AT = 0.4
+CAUSE_WORDS = ("sabab", "nega", "nima uchun", "postmortem", "why", "cause", "почему", "причин")
+
 CLARIFY_SERVER = "Qaysi serverni nazarda tutdingiz?"
 
 
@@ -581,6 +587,15 @@ class Orchestrator:
             n = len(self.steps) + 1
             if tool_calls >= self.s.assistant_max_steps:
                 allow_tools = False
+            if allow_tools and planned is None and (late := self._late_final()):
+                allow_tools, short_final = False, late
+                self._mark("late_final_s")
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": "Vaqt tugayapti. Yig'ilgan ma'lumotdan qisqa javob bering.",
+                    }
+                )
             code_selected = planned is not None
             if planned is not None:
                 tool, args = planned
@@ -919,6 +934,15 @@ class Orchestrator:
                 out.answer = f"{out.answer}\n(Eslatma: {'; '.join(self.filter_notes)}.)"
                 out.flags.append({"flag": "unasked_filter_retry"})
         return out
+
+    def _late_final(self) -> Literal["answer", "explain"] | None:
+        """The final step to take now, None while there is time or nothing to answer from. A
+        request for an action keeps its steps: a proposal is made by a tool call."""
+        late = time.monotonic() - self.t0 >= FINISH_AT * self.s.assistant_timeout_seconds
+        if not late or not self.ctx.blocks or self._is_action():
+            return None
+        asks_cause = any(word in normalise(self.question) for word in CAUSE_WORDS)
+        return "explain" if asks_cause or self.skeleton else "answer"
 
     def _no_antecedent(self, question: str) -> bool:
         """No earlier server was found. "Shu serverda ..." always needs one. A leading pronoun
