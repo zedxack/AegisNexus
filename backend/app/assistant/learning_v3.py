@@ -25,6 +25,7 @@ from app.assistant import knowledge, service
 from app.assistant.evaluate import REPO, git_state, hash_secrets, secret_values
 from app.assistant.format import Block
 from app.assistant.learning import load_seeds, purge
+from app.assistant.learning_v3_preflight import EvalError, check_endpoints, check_seeds
 from app.assistant.learning_v3_score import (
     CATEGORY_MODES,
     COUNTS,
@@ -53,10 +54,6 @@ SETTINGS_KEYS = (
     "assistant_queue_wait_seconds", "assistant_tool_token_budget", "assistant_row_token_target",
     "assistant_answer_max_tokens", "assistant_step_max_tokens", "knowledge_min_cosine",
 )  # fmt: skip
-
-
-class EvalError(Exception):
-    """A validated diagnostic with no private input or response content."""
 
 
 def verified_inputs(directory: Path, manifest: Path) -> tuple[dict[str, bytes], dict[str, str]]:
@@ -117,7 +114,18 @@ def parse(
                 question, turns = obj.get("question"), obj.get("turns")
                 category, mode = obj.get("category"), obj.get("expected_mode")
                 if (
-                    not isinstance(category, str)
+                    obj.keys()
+                    != {
+                        "id",
+                        "category",
+                        "role",
+                        "must_state",
+                        "must_not_state",
+                        "expected_mode",
+                        "izoh",
+                        "turns" if "turns" in obj else "question",
+                    }
+                    or not isinstance(category, str)
                     or not isinstance(mode, str)
                     or mode not in CATEGORY_MODES.get(category, set())
                     or obj.get("role") not in ("viewer", "operator")
@@ -132,14 +140,12 @@ def parse(
                         raise invalid
                 elif not isinstance(question, str) or not question.strip():
                     raise invalid
-            elif (
-                obj.get("status") not in ("approved", "draft", "retired")
-                or obj.get("source") not in ("manual", "postmortem", "feedback")
-                or not all(
-                    isinstance(obj.get(k), str) and obj[k].strip() for k in ("title", "text")
-                )
-            ):
-                raise invalid
+            else:
+                if obj.keys() != {"id", "title", "text", "status", "source"}:
+                    raise EvalError(f"seed {key}: SCHEMA fields")
+                for field in ("title", "text", "status", "source"):
+                    if not isinstance(obj[field], str) or not obj[field].strip():
+                        raise EvalError(f"seed {key}: {field} must be a nonempty string")
             records.append(obj)
         rows.append(records)
     items, seeds = rows
@@ -151,7 +157,6 @@ def parse(
         if (
             {i["id"] for i in items} != {f"LV3-{i:02d}" for i in range(1, 31)}
             or Counter(i["category"] for i in items) != COUNTS
-            or Counter(s["status"] for s in seeds) != {"approved": 9, "draft": 2, "retired": 2}
             or modes["live_with_memory"] != 3
             or modes["knowledge_safe"] != 1
             or modes["chat_shortcut"] < 1
@@ -232,6 +237,37 @@ def claim_run(common: Path, hashes: dict[str, str], freeze_meta: dict[str, Any])
         raise EvalError(
             "closed set already started in this clone; retry and resume are disabled"
         ) from None
+
+
+async def start_run(
+    engine: AsyncEngine,
+    s: Settings,
+    seeds: list[dict[str, Any]],
+    hashes: dict[str, str],
+    out: Path,
+    common: Path,
+    *,
+    synthetic: bool,
+) -> dict[str, Any]:
+    """Complete preflight before creating any output or consuming the closed run."""
+    await check_seeds(engine, seeds)
+    if not synthetic and Counter(seed["status"] for seed in seeds) != {
+        "approved": 9,
+        "draft": 2,
+        "retired": 2,
+    }:
+        raise EvalError("seed composition differs from SCHEMA §8.1")
+    await check_endpoints(s)
+    meta = await freeze(s, synthetic=synthetic) | {
+        "scope": "synthetic" if synthetic else "closed",
+        "input_sha256": hashes,
+        "started_at": datetime.now(UTC).isoformat(),
+    }
+    await asyncio.to_thread(out.mkdir, mode=0o700, parents=True, exist_ok=False)
+    if not synthetic:
+        claim_run(common, hashes, meta)
+    (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return meta
 
 
 async def collect_turn(
@@ -354,16 +390,10 @@ async def evaluate(
                 if isinstance(v := getattr(s, name), SecretStr)
             )
             await lease.rollback()
-            started = datetime.now(UTC)
-            meta = await freeze(s, synthetic=synthetic) | {
-                "scope": "synthetic" if synthetic else "closed",
-                "input_sha256": hashes,
-                "started_at": started.isoformat(),
-            }
-            await asyncio.to_thread(out.mkdir, mode=0o700, parents=True, exist_ok=False)
-            if not synthetic:
-                claim_run(git_common_dir(), hashes, meta)
-            (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+            meta = await start_run(
+                engine, s, seeds, hashes, out, git_common_dir(), synthetic=synthetic
+            )
+            started = datetime.fromisoformat(meta["started_at"])
             try:
                 ids = await load_seeds(engine, seeds)
                 embedded, _ = await knowledge.index(

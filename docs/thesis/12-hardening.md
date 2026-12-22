@@ -464,6 +464,23 @@ Ikki yugurish haqiqiy PostgreSQL hamda chat va embedding modellari bilan bir xil
 bandlarda bajarildi. Ikkinchi yugurish uchun vaqt chegarasi faqat test jarayonida berildi.
 Jadvaldagi vaqtlar butun pytest buyrug‘iga tegishli.
 
+### 10.2 Birinchi yopiq yurishning texnik VOID qaydi
+
+2026-12-22 kuni [VOID qaydi](../assistant/eval/learning-v3/runs/void-1.md) kiritildi.
+Operator bayonotiga ko'ra, `4b49cd0` commitidagi birinchi yopiq yurish seed yuklashda
+`IntegrityError` bilan, **exit 2** holatida to'xtagan. Sabab — bazaning mavjud CHECK
+cheklovlari: `title` 1..120, `body` 1..800 belgi. **0 band bajarilgan**, band natijalari
+olinmagan yoki ko'rilmagan. SCHEMA §8.2 asosida yurish VOID deb qayd etiladi; yordamchi
+sifati haqida bu hodisadan xulosa chiqarilmaydi. Asl `meta.json` nusxasi uchun ruxsat
+etilgan manba kutilmoqda; taqiqlangan manba ushbu ishda o'qilmadi.
+
+Harness preflight'i seed maydonlari va takroriy hashlarni, Alembic o'rnatgan CHECK
+ifodalarini, bandlar sxemasi/XOR/kategoriya tarkibini tekshiradi. Seedlar sinov uchun
+INSERT qilinadi va tranzaksiya ROLLBACK qilinadi. Chat va embedding endpoint'lari faqat
+sun'iy so'rov bilan tekshiriladi. Xato bo'lsa exit 2; `.started` yoki natija fayllari
+yozilmaydi. Chegaralar SCHEMA'ga amendment bilan qo'shildi. Sardorning javob berish kodi,
+promptlari va yopiq to'plam xeshlari o'zgartirilmadi; eski `.started` belgisi saqlanadi.
+
 ## 11. Sardorning jonli savollaridagi kechikish
 
 Tajriba Intel Core i5-6200U protsessorli noutbukda o‘tkazildi. Windows AC holati har

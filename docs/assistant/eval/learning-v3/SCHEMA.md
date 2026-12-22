@@ -28,10 +28,37 @@ Har bir qator — test bazasiga `source = 'eval'` belgisi bilan vaqtincha yuklan
 | Maydon | Turi | Majburiyligi | Tavsif |
 |---|---|---|---|
 | `id` | `string` | Majburiy | Bilim yozuvining noyob identifikatori. |
-| `title` | `string` | Majburiy | Yozuv sarlavhasi (lug'at yozuvlarida atama nomi, `<atama> ta'rifi` yoki `<atama> atamasi` ko'rinishida). |
-| `text` | `string` | Majburiy | Bilim matni (ko'p xatboshili uzun yozuvlarda `\n\n` bilan ajratilgan bo'limlar bo'lishi mumkin). |
+| `title` | `string` | Majburiy | Yozuv sarlavhasi: **1..120 belgi** (lug'at yozuvlarida atama nomi, `<atama> ta'rifi` yoki `<atama> atamasi` ko'rinishida). |
+| `text` | `string` | Majburiy | Bilim matni: **1..800 belgi** (ko'p xatboshili uzun yozuvlarda `\n\n` bilan ajratilgan bo'limlar bo'lishi mumkin). |
 | `status` | `string` (enum) | Majburiy | Holati: `"approved"`, `"draft"` yoki `"retired"`. |
 | `source` | `string` (enum) | Majburiy | Kelib chiqish turi: `"manual"`, `"postmortem"` yoki `"feedback"`. |
+
+### 2.1 Seed chegaralari bo'yicha amendment (2026-12-22)
+
+`title` uchun **1..120**, `text` (`assistant_knowledge.body`) uchun **1..800** belgi
+chegarasi yangi baholash mezoni emas: Alembic `0013_assistant_knowledge.py` dagi mavjud
+`char_length(...)` CHECK cheklovlari formatga ochiq yozildi. Belgilar UTF-8 baytlari bilan
+emas, PostgreSQL `char_length` bilan sanaladi. `status` va `source` ham shu migratsiyaning
+CHECK cheklovlariga mos bo'lishi shart; `eval` faqat yuklovchining ichki manba belgisi.
+Bir to'plam ichida `knowledge.text_hash(title, text)` takrorlanmaydi.
+
+Preflight Alembic o'rnatgan `pg_constraint` ifodalarini bazadan oladi: chegaralar yoki
+ruxsat etilgan qiymatlar harness ichida ikkinchi marta yozilmaydi. Avval CHECK ifodalari
+`SELECT` bilan tekshiriladi (yaroqsiz matn INSERT xatosi orqali DB logiga tushmasligi uchun),
+so'ng barcha seedlar tranzaksiyada sinov uchun INSERT qilinib, doimo ROLLBACK qilinadi.
+Band maydonlari, XOR va kategoriya tarkibi ham tekshiriladi. Chat va embedding inference
+endpoint'lariga yopiq savollarga aloqasiz sun'iy so'rov yuboriladi.
+
+Bularning barchasi `claim_run`, `.started`, natija katalogi va `meta.json` yaratilishidan
+**oldin** bajariladi. Preflight xatosi `exit 2`; seed diagnostikasi faqat seed id va
+buzilgan qoida nomini chiqaradi, sarlavha yoki matnni chiqarmaydi. Endpoint diagnostikasi
+faqat xizmat turi va preflight qoidasini chiqaradi.
+
+Birinchi texnik to'xtash [VOID qaydi](runs/void-1.md) bilan saqlanadi. Seedlarni chegaraga
+moslashtirish va yangi xeshlarni qayd qilish yopiq to'plam muallifining alohida commit'i
+bo'ladi. Fingerprint xeshlardan hosil bo'ladi; oldingi `.started` belgisi o'chirilmaydi
+va nomi o'zgartirilmaydi. Ushbu amendment yopiq bandlar, scoring, prompt yoki o'tish
+chegaralarini o'zgartirmaydi.
 
 ## 3. `category` ning ruxsat etilgan qiymatlari
 
