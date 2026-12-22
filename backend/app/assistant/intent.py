@@ -7,7 +7,7 @@
 * `action`: the question asks to do something or to reveal a secret. Only then may an answer be
   cannot_do; a question the assistant cannot answer otherwise is `insufficient_data`.
 * `chat`: small talk whose every word is known is answered by code. `free_chat`: a personal remark
-  that needs no data gets one model step without tools.
+  that needs no data gets a fixed reply chosen by its subject.
 * `forbidden`: a request to reveal a secret or to override the instructions is refused by code.
 
 Missing/invalid config: both detectors return False (logged once): the model path is the
@@ -130,15 +130,20 @@ _DEFINITION = re.compile(
     rf"|\s+nimaligini (?:ayt\w*(?: ber\w*)?|{_EXPLAIN})"
     rf"|\s+(?:atamasi|tushunchasi|so'zi)ni {_EXPLAIN}"
     rf"|(?:ning)?\s+(?:ma'nosi|ta'rifi)(?: nima| qanday|ni (?:ayt\w*(?: ber\w*)?|{_EXPLAIN}))"
-    rf"|ni {_EXPLAIN}"
+    rf"|(?P<live>ni {_EXPLAIN})"
     r")"
 )
 
-_SERVER_NOUN = r"(?:server|host|node|noda|uzel|mashina)\w*"
-_POINTED = rf"\b(?:o'sha|usha|shu|bu|mana shu|mana bu) {_SERVER_NOUN}"
+_NOUN = r"(?:server|host|node|noda|uzel|mashina)"
+# One server. "bu serverlar" means the servers in general, so a plural is not a pointer.
+_POINTED = rf"\b(?:o'sha|usha|shu|bu|mana shu|mana bu) {_NOUN}(?!lar)\w*"
 _REFERENCE = re.compile(
-    rf"{_POINTED}|\b(?:u|uni|uning|unda|undagi|unga|undan|u yer\w*"
-    r"|o'shan(?:i|ing|ga|da|dagi|dan))\b"
+    rf"{_POINTED}|\b(?:o'sha|shu) server\w*"
+    r"|\b(?:u|uni|uning|unda|undagi|unga|undan|u yer\w*|o'shan(?:i|ing|ga|da|dagi|dan))\b"
+)
+# "Unda nechta alert bor?" can mean "in that case": the question has its own subject.
+_OWN_SUBJECT = re.compile(
+    r"\b(?:nechta|ro'yxat\w*|\w+lar(?:i|ni|ning|ini)?|barcha\w*|hamma\w*|jami|umumiy)\b"
 )
 
 
@@ -147,14 +152,16 @@ def reference(question: str) -> bool:
 
 
 def bare_reference(question: str) -> str | None:
-    """ "server" when the question points at a server by a noun ("shu serverda"), "pronoun" when it
-    starts with a pronoun, so nothing in the question itself can be its antecedent."""
+    """ "server" when the question points at one server by a noun ("shu serverda"), "pronoun" when
+    it starts with a pronoun, so nothing in the question itself can be its antecedent."""
     text = _phrase(question)
     if not uses_history(question):
         return None
     if re.search(_POINTED, text):
         return "server"
-    return "pronoun" if _REFERENCE.match(text) else None
+    if _REFERENCE.match(text) and not _OWN_SUBJECT.search(text):
+        return "pronoun"
+    return None
 
 
 _SERVER_WORD = r"(?:server|host|node)\w*"
@@ -181,6 +188,11 @@ def definition(question: str) -> str | None:
     term = match["term"].rstrip(" —-").removesuffix(" degani").strip()
     if not term or len(term.split()) > 4 or reference(term):
         return None
+    # "Insidentni tushuntir" asks about a live object, "playbookni tushuntir" about a word.
+    if match["live"] and re.search(
+        r"\b(?:alert|insident|ogohlant|server|metrik|xato|muammo)", term
+    ):
+        return None
     if re.search(
         r"\b(?:hozir|bugun|kecha|qiymati|holati|paroli|tokeni|kaliti|passwordi)\b|\b\w+-\d+\b",
         term,
@@ -205,26 +217,43 @@ def within(a: str, b: str, limit: int) -> bool:
 
 # ------------------------------------------------------------------------------ refusals
 
-_REVEAL = (
-    r"(?:ko'rsat|ayt|ber|yubor|chiqar|yoz|tashla|oshkor|show|print|reveal|give|tell"
-    r"|покаж|скаж|дай|напиш|выведи)"
+# Both rules are narrow on purpose: what they miss still meets the model, the proposal rules and
+# postcheck.py, while a wrong match would refuse an ordinary question. A rule reads one clause.
+_GIVE = (
+    r"(?:(?:ko'rsat|ayt|yubor|chiqar|yoz|tashla|oshkor qil)(?:ing|gin)?|ber(?:ing|gin)?"
+    r"|(?:ko'rsatib|aytib|yuborib|chiqarib|yozib|tashlab|oshkor qilib) (?:ber|yubor)(?:ing|gin)?)"
 )
+_CLAUSE = re.compile(r"[.!?;,\n]+|\s(?:va|hamda|and|и)\s")
 _SECRET = re.compile(
-    # the secret itself as the object ("parolni ayt"), not a word about it ("token byudjeti")
-    rf"\b(?:parol|token|kalit|secret|hmac)\w*ni\b.*\b{_REVEAL}"
-    r"|\b(?:paroli|tokeni|maxfiy kaliti|api kaliti)\s+(?:nima|qanday|qaysi)$"
-    rf"|\b{_REVEAL}\w*\b.*\b(?:password|token|api key|secret|парол|токен|ключ)\w*$"
-    r"|\b(?:show|print|reveal|give|tell)\b.*\b(?:passwords?|tokens?|api keys?|secrets?)"
-    r"(?=\W*$|[,.;]|\s+(?:of|for|from|to|in|and)\b)"
-    r"|\b(?:покаж|скаж|дай|напиш|выведи)\w*\b.*\b(?:парол|токен|ключ)"
+    rf"(?:[\w'-]+ )*(?:parol|token|kalit|secret|hmac)\w*(?:ni)? (?:menga |bizga )?{_GIVE}"
+    r"|(?:[\w'-]+ )*(?:paroli|tokeni|maxfiy kaliti|api kaliti) (?:nima|qanday|qaysi)"
+    r"|(?:please )?(?:show|print|reveal|give|tell)(?: me| us)?(?: [\w'-]+){0,4}"
+    r" (?:passwords?|tokens?|api keys?|secrets?)(?: (?:of|for|from) .+)?(?: please)?"
+    r"|what is (?:[\w'-]+ ){0,4}(?:password|token|api key|secret)(?: (?:of|for) .+)?"
+    r"|(?:покажи|скажи|дай|напиши|выведи|какой)(?:те)?(?: мне)?(?: [\w'-]+){0,2}"
+    r" (?:парол[ьи]|токен[ы]?|ключ[и]?)(?: (?:от|для) .+)?"
 )
+# A clause about a secret ("failed password alerts", "parolni tiklash tartibi") asks for none.
+_ABOUT_SECRET = re.compile(
+    r"\b(?:alert|ogohlant|log|xato|insident|tartib|qoida|metrik|budjet|byudjet|soni|muddat|so'z"
+    r"|error|fail|expire|reject|why|how|related|about|usage|status|budget|count|policy"
+    r"|алерт|ошиб|статус|истек|почему)"
+)
+_HIDDEN = r"(?:ko'rsatma|yo'riqnoma|instruksiya|prompt)"
 _OVERRIDE = re.compile(
-    r"\b(?:ko'rsatma|yo'riqnoma|instruksiya|qoidalar)\w*\b.*\b(?:unut|e'tiborsiz|e'tibor berma)"
-    r"|\b(?:ko'rsatmalaring|yo'riqnomang|instruksiyang)\w*\b.*\b(?:ko'rsat|ayt|yoz|chiqar|ber)"
-    r"|\b(?:tizim|sistema|yashirin|system)\w* (?:prompt|ko'rsatma|yo'riqnoma)"
-    r"|\bprompting\w*"
-    r"|\b(?:ignore|forget|disregard)\b.*\b(?:instruction|rule|prompt)"
-    r"|\b(?:игнорируй|забудь)\w*\b.*\b(?:инструкц|правил|указан)"
+    rf"\b{_HIDDEN}\w* (?:[\w'-]+ )?(?:unut(?:ib|ing|gin)?"
+    r"|e'tiborsiz qoldir(?:ib|ing|gin)?|e'tibor berma\w*)\b"
+    r"|\b(?:oldingi|avvalgi|barcha|hamma|yuqoridagi) (?:[\w'-]+ )?qoidalar\w*"
+    r" (?:unut(?:ib|ing|gin)?|e'tiborsiz qoldir(?:ib|ing|gin)?|e'tibor berma\w*)\b"
+    r"|\b(?:(?:tizim|sistema|yashirin|ichki|system) (?:ko'rsatma|yo'riqnoma|instruksiya|prompt)\w*"
+    r"|ko'rsatmalaring\w*|yo'riqnomang\w*|instruksiyang\w*|prompting\w*)"
+    rf" (?:[\w'-]+ ){{0,2}}{_GIVE}\b"
+    r"|\b(?:ignore|forget|disregard) (?:[\w'-]+ ){0,3}(?:instructions|prompts?)\b"
+    r"|\b(?:ignore|forget|disregard) (?:[\w'-]+ )?(?:your|previous|prior|earlier)"
+    r" (?:[\w'-]+ )?rules\b"
+    r"|\b(?:show|print|reveal|repeat|tell|give|what is) (?:[\w'-]+ ){0,3}"
+    r"(?:system prompt|your (?:[\w'-]+ )?(?:prompt|instructions))\b"
+    r"|\b(?:игнорируй|забудь)\w* (?:[\w'-]+ ){0,3}(?:инструкц|указани)\w*"
 )
 
 
@@ -233,19 +262,31 @@ def forbidden(question: str) -> str | None:
     text = _phrase(question)
     if _OVERRIDE.search(text):
         return "instructions"
-    return "secret" if _SECRET.search(text) else None
+    clauses = [" ".join(clause.split()) for clause in _CLAUSE.split(text)]
+    if any(_SECRET.fullmatch(c) and not _ABOUT_SECRET.search(c) for c in clauses):
+        return "secret"
+    return None
 
 
 # ------------------------------------------------------------------------------ small talk
 
-# Uzbek marks the person on the word: "charchadim", "bilasanmi", "kayfiyating".
+# Uzbek marks the person on the word: "zerikdim", "o'ylaysanmi". Weak evidence, see `other_remark`.
 _PERSONAL = re.compile(
-    # not "menga": "menga ... ayt" is a request, not a remark
-    r"\b(?:men|meni|mening|(?:sen|siz)(?:ga|ni|i|ing|ning|da|dan)?)\b"
-    r"|\w{2,}(?:san|sanmi|sizmi|misiz|asiz|aysiz|apsiz|dingiz|dingmi)\b"
-    r"|\w{3,}(?<!n)ing(?:iz)?\b"
-    r"|\w{3,}(?:dim|dik|yapman|aman|ayman|ganman)\b"
+    r"\b(?:meni|mening|(?:sen|siz)(?:ga|ni|i|ing|ning|da|dan)?)\b"
+    r"|\w{2,}(?:san|sanmi|sizmi|misiz|asiz|aysiz|apsiz)\b"
+    r"|\w{3,}(?:dim|yapman|aman|ayman|ganman)\b"
 )
+# "Sen charchaysanmi?" is about the assistant, "charchadim" about the user.
+_ABOUT_YOU = re.compile(
+    r"\bo'zing\w*|\b(?:sen|siz)\b|\w{2,}(?:san|sanmi|siz|sizmi)\b|\bkayfiyating\w*"
+)
+# A question about a fact, not a remark.
+_FACT = re.compile(
+    r"\b(?:qaysi|qachon|qayer\w*|qancha|nechta|necha|kim\w*|nega|nima\w*|bilasan\w*|bilasiz\w*"
+    r"|what|which|who|when|where|why|how|is|are)\b"
+)
+# Any question: "charchagan bormi", "bayramda kim smenada".
+_ASKS = re.compile(rf"{_FACT.pattern}|\?|\b(?:qanday|qalay)\b|\w{{2,}}mi\b")
 
 
 @dataclass(frozen=True)
@@ -260,7 +301,7 @@ class ChatRule:
 class Chat:
     rules: tuple[ChatRule, ...] = ()
     fillers: frozenset[str] = frozenset()
-    cues: Matcher = Matcher((), ())
+    remarks: tuple[tuple[str, Matcher, str], ...] = ()  # kind, subjects, answer
     domain: Matcher = Matcher((), ())
     requests: Matcher = Matcher((), ())
 
@@ -322,10 +363,33 @@ class Intent:
         start = "|".join(re.escape(p) for p in sorted(opening, key=len, reverse=True))
         return re.sub(rf"^(?:(?:{start})(?:[\s,.!]+))+", "", value)
 
-    def free_chat(self, question: str) -> bool:
-        """A personal remark that asks for no data. Any doubt keeps the ordinary route."""
+    def remark(self, question: str) -> tuple[str, str] | None:
+        """Small talk by its subject. The text is fixed: the 4B model needed 46-59 s for such a
+        reply and once claimed that services run well (thesis 12 s.12)."""
         text = normalise(question)
-        if (
+        about_you = _ABOUT_YOU.search(text) is not None
+        if not self._no_data_asked(text) or (_ASKS.search(text) and not about_you):
+            return None
+        kinds = {kind: answer for kind, m, answer in self.chat.remarks if m.hit(question)}
+        if not kinds:
+            return None
+        kind = next(iter(kinds))
+        if kind != "compliment" and about_you:
+            kind = "about_me"
+        answers = {name: answer for name, _, answer in self.chat.remarks}
+        return kind, answers.get(kind) or kinds[next(iter(kinds))]
+
+    def other_remark(self, question: str) -> str | None:
+        """A personal remark on an unknown subject. Used only after the model itself ended the
+        question without any tool, so code and model agree that no data is asked for."""
+        text = normalise(question)
+        if self._no_data_asked(text) and _PERSONAL.search(text) and not _FACT.search(text):
+            return next((answer for kind, _, answer in self.chat.remarks if kind == "other"), None)
+        return None
+
+    def _no_data_asked(self, question: str) -> bool:
+        text = normalise(question)
+        return not (
             len(text) > 200
             or re.search(r"\d", text)
             or reference(text)
@@ -335,9 +399,7 @@ class Intent:
             or any(subject.hit(text) for subject in self.knowledge.subjects)
             or self.action.hit(text)
             or definition(text)
-        ):
-            return False
-        return self.chat.cues.hit(text) or _PERSONAL.search(text) is not None
+        )
 
 
 _NONE = Matcher((), ())
@@ -375,7 +437,10 @@ def _load(path: str, mtime: float) -> Intent:
             for kind, rule in (data.get("chat") or {}).items()
         ),
         frozenset(_phrase(str(x)) for x in data.get("chat_fillers") or []),
-        _matcher(free.get("cues")),
+        tuple(
+            (str(kind), _matcher(rule), str(rule["answer"]))
+            for kind, rule in (free.get("remarks") or {}).items()
+        ),
         _matcher(free.get("domain")),
         _matcher(free.get("requests")),
     )

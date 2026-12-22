@@ -29,12 +29,10 @@ from app.assistant import facts, first_read, intent, knowledge, postcheck
 from app.assistant.format import Block, render_excerpt, truncation_note, utf8_bytes
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
-    CHAT_ONLY,
     FINAL_TOOLS,
     KNOWLEDGE_ONLY,
     PROMPT_CANARY,
     PROMPT_VERSION,
-    chat_schema,
     knowledge_schema,
     step_schema,
     system_prompt,
@@ -102,9 +100,6 @@ class FinalExplain(FinalAnswer):
 
 
 CLARIFY_SERVER = "Qaysi serverni nazarda tutdingiz?"
-CHAT_FALLBACK = (
-    "Suhbat uchun rahmat! Men monitoring yordamchisiman: qaysi server yoki alertni tekshiramiz?"
-)
 
 
 # --------------------------------------------------------------- unasked filter (11a-3 A1)
@@ -380,6 +375,8 @@ async def glossary_answer(
     )
     if block is None:
         return None
+    if not found.exact:  # never pass a similar name off as the one that was asked
+        excerpt = f"«{term}» nomli yozuv yo'q, eng yaqini «{found.title}»:\n{excerpt}"
     answer = f"{excerpt}\n\nManba — {found.title} ({block_id})."
     checked = postcheck.check(answer, [block_id], {block_id}, [block.text])
     if checked.rejected:
@@ -536,8 +533,6 @@ class Orchestrator:
             {"role": "user", "content": f"Hozir (UTC): {now:%Y-%m-%d %H:%M:%S}\nSavol: {question}"},
         ]
         self.messages = messages
-        if not known and self.intent.free_chat(question):
-            return await self._chat_only()
         if self.intent.knowledge.hit(question):  # 12b: background question -> approved notes only
             found = await self._knowledge_only(enums)
             assert found is not None
@@ -647,7 +642,7 @@ class Orchestrator:
                     alt = await self._knowledge_only(enums, fallback=True)
                     if alt is not None:
                         return alt
-                return out
+                return self._remark() or out
             messages.append({"role": "assistant", "content": step_text})
             rec = StepRecord(
                 n,
@@ -679,7 +674,7 @@ class Orchestrator:
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"
-                return self._refusal(parsed.reason)
+                return self._remark() or self._refusal(parsed.reason)
             self._mark("first_step_s")
             # "Same tool + same arguments": compared after validation (defaults filled in) and with
             # ids resolved, so a short ref and the full uuid of one incident are the same call.
@@ -932,26 +927,12 @@ class Orchestrator:
         earlier = any(self.intent.chat.domain.hit(q) for q, _ in self.ctx.history)
         return kind == "server" or (kind == "pronoun" and not earlier)
 
-    async def _chat_only(self) -> Outcome:
-        """One tool-free model step. The answer has no data behind it, so any digit, host name or
-        claim about the system replaces it with a fixed text."""
-        self.ctx.propose = None
-        self.metrics["free_chat"] = True
-        messages = [*self.messages, {"role": "user", "content": CHAT_ONLY}]
-        end: StreamEnd | None = None
-        async for item in self.llm.chat_stream(messages, schema=chat_schema(), max_tokens=110):
-            if isinstance(item, StreamEnd):
-                end = item
-        assert end is not None
-        step = StepRecord(len(self.steps) + 1, "answer", {}, "final", note="free_chat")
-        step.llm = _timing(end)
-        self.steps.append(step)
-        try:
-            answer = str(json.loads(end.text, strict=False)["args"]["answer"]).strip()
-        except (ValueError, KeyError, TypeError):
-            answer = ""
-        if not answer or not postcheck.chat_ok(answer, self.ctx.enums.hosts):
-            return Outcome("ok", CHAT_FALLBACK, flags=[{"flag": "chat_fallback"}])
+    def _remark(self) -> Outcome | None:
+        """The model ended a personal remark without any tool: a fixed reply, not "no data"."""
+        answer = None if self.ctx.blocks else self.intent.other_remark(self.question)
+        if answer is None:
+            return None
+        self.metrics["chat_intent"] = "remark"
         return Outcome("ok", answer)
 
     async def _knowledge_only(self, enums: Any, *, fallback: bool = False) -> Outcome | None:

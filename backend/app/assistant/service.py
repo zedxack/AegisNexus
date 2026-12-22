@@ -350,7 +350,10 @@ async def run(
         if guard.load(s.profanity_file).hit(p.question):
             # ADR 0011 T5: no model, no tool, no queue; the words appear nowhere (flag name only)
             out = Outcome("refused", guard.NEUTRAL, flags=[{"flag": guard.FLAG}])
-        elif reply := rules.reply(p.question, s.assistant_name):
+        elif denied := intent.forbidden(p.question):
+            out = refuse(denied)
+            out.metrics["total_s"] = round(loop.time() - p.received, 3)
+        elif reply := rules.reply(p.question, s.assistant_name) or rules.remark(p.question):
             kind, answer = reply
             out = Outcome(
                 "ok",
@@ -363,9 +366,6 @@ async def run(
                     "total_s": round(loop.time() - p.received, 3),
                 },
             )
-        elif denied := intent.forbidden(p.question):
-            out = refuse(denied)
-            out.metrics["total_s"] = round(loop.time() - p.received, 3)
         elif term:
             try:
                 async with ro_engine.connect() as ro:

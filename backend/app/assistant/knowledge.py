@@ -341,6 +341,7 @@ class Definition:
     id: UUID
     title: str
     body: str
+    exact: bool
 
 
 def title_keys(title: str) -> set[str]:
@@ -365,7 +366,7 @@ async def glossary(conn: AsyncConnection, term: str) -> Definition | None:
     ).all()
     for row in rows:
         if term in title_keys(row.title):
-            return Definition(row.id, row.title, row.body)
+            return Definition(row.id, row.title, row.body, exact=True)
     limit = 0 if len(term) < 5 else 1 if len(term) < 9 else 2
     digits = re.findall(r"\d+", term)
     near = [
@@ -379,4 +380,4 @@ async def glossary(conn: AsyncConnection, term: str) -> Definition | None:
     ]
     if len({" ".join(normalise(row.title).split()) for row in near}) != 1:
         return None
-    return Definition(near[0].id, near[0].title, near[0].body)
+    return Definition(near[0].id, near[0].title, near[0].body, exact=False)

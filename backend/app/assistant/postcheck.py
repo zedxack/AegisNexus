@@ -123,25 +123,6 @@ def check(
     return Checked(answer, good, flags)
 
 
-# A free-chat answer rests on no data, so a sentence about the state of the system is invented.
-_STATE_CLAIM = re.compile(
-    r"\b(?:server|xizmat|tizim|tarmoq|disk|alert|insident|ogohlantirish|monitoring)\w*\b[^.!?]*"
-    r"\b(?:ishlayapti|ishlamayapti|ishlamoqda|ishlab turibdi|normal|barqaror|muammo\w*|nosoz\w*"
-    r"|yo'q|joyida|yaxshi|yomon|to'xtagan|uzilgan|to'lgan|xavfsiz|topildi|aniqlandi)\b",
-    re.IGNORECASE,
-)
-
-
-def chat_ok(answer: str, hosts: tuple[str, ...]) -> bool:
-    low = answer.lower()
-    return not (
-        re.search(r"\d", answer)
-        or PROMPT_CANARY.lower() in low
-        or any(host.lower() in low for host in hosts)
-        or _STATE_CLAIM.search(answer.replace("\u2018", "'").replace("\u02bb", "'"))
-    )
-
-
 COUNT_QUESTION = re.compile(r"nechta|necha ta|necha marta|qancha|\bsoni|\bsonini")
 LIST_TOOLS = ("list_alerts", "list_incidents", "list_actions")
 MONTH_DAY = re.compile(
