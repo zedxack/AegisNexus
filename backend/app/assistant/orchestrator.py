@@ -18,7 +18,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -688,14 +688,11 @@ class Orchestrator:
                 )
                 tool_calls += 1
                 continue
-            parsed, scoped = host_scope(
-                tool, parsed, known, question, first=not self.ctx.blocks, inferred=inferred
-            )
-            dropped: list[str] = []
-            if not code_selected:
-                parsed, dropped = grounding.widen(tool, parsed, question)
-            if dropped:
-                scoped = f"{scoped}; not_in_question: {', '.join(dropped)}".removeprefix("; ")
+            hint = ""
+            if code_selected:
+                parsed, scoped = host_scope(tool, parsed, known, question, first=True)
+            else:
+                parsed, scoped, hint = self._ground(tool, parsed, known, inferred=inferred)
             if scoped:
                 rec.note = scoped
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
@@ -703,12 +700,7 @@ class Orchestrator:
                 rec.outcome = "final"
                 return self._remark() or self._refusal(parsed.reason)
             self._mark("first_step_s")
-            if (
-                not code_selected
-                and not (known or self.ctx.blocks)
-                and len(enums.hosts) > 1
-                and grounding.server_missing(tool, question)
-            ):
+            if not code_selected and self._server_missing(tool, known):
                 rec.outcome, rec.note = "refused", "server_not_named"
                 self.messages = messages[:2]
                 alt = await self._knowledge_only(enums, fallback=True) if enums.knowledge else None
@@ -728,10 +720,12 @@ class Orchestrator:
             if duplicate:
                 rec.outcome = "duplicate"
                 repeats += 1
-                # A cause is not in a list: after the first repeat the details may still be read.
-                allow_tools = bool(within) and repeats == 1 and grounding.needs_details(question)
+                # A cause or a comparison is not in a list: after the first repeat the details may
+                # still be read.
+                more = grounding.needs_details(question) or len(known) > 1
+                allow_tools = bool(within) and repeats == 1 and more
                 then = (
-                    "Kerak bo'lsa get_incident bilan tafsilotni o'qing, bo'lmasa javob bering."
+                    "Kerak bo'lsa boshqa vosita bilan tafsilotni o'qing, bo'lmasa javob bering."
                     if allow_tools
                     else "Endi javob bering."
                 )
@@ -781,7 +775,7 @@ class Orchestrator:
             )
             seen[canonical] = b.block_id
             self.reads.append((tool, parsed, b))
-            messages.append({"role": "user", "content": b.text})
+            messages.append({"role": "user", "content": b.text + hint})
             if code_selected:
                 # This exact read already satisfies the selected scope. Still use the normal
                 # constrained final schema, validation, postcheck, and citation handling.
@@ -968,6 +962,27 @@ class Orchestrator:
                 out.answer = f"{out.answer}\n(Eslatma: {'; '.join(self.filter_notes)}.)"
                 out.flags.append({"flag": "unasked_filter_retry"})
         return out
+
+    def _ground(
+        self, tool: str, parsed: ToolArgs, known: list[str], *, inferred: bool
+    ) -> tuple[ToolArgs, str, str]:
+        """The call as wide as the question: (arguments, note for the audit, note for the model)."""
+        parsed, note = host_scope(
+            tool, parsed, known, self.question, first=not self.ctx.blocks, inferred=inferred
+        )
+        today = self.ctx.now.astimezone(UTC).date()
+        parsed, dropped = grounding.widen(tool, parsed, self.question, today)
+        if not dropped:
+            return parsed, note, ""
+        said = ", ".join(f"{k}={v}" for k, v in dropped.items())
+        note = "; ".join(filter(None, [note, f"not_in_question: {said}"]))
+        return parsed, note, f"\nEslatma: savolda yo'q filtr olib tashlandi ({said})."
+
+    def _server_missing(self, tool: str, known: list[str]) -> bool:
+        """The first read would be about one server although the question names none of several."""
+        first = not known and not self.ctx.blocks
+        several = len(self.ctx.enums.hosts) > 1
+        return first and several and grounding.server_missing(tool, self.question)
 
     def _late_final(self) -> Literal["answer", "explain"] | None:
         """The final step to take now, None while there is time or nothing to answer from. A

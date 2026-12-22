@@ -1,7 +1,7 @@
 """Stage 12c: list calls stay as wide as the question (app/assistant/grounding.py)."""
 
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import facts, grounding
 from app.assistant import tools as T
+from app.assistant.format import Block
 from app.assistant.llm import LlmClient
 from app.assistant.orchestrator import CLARIFY_SERVER, Orchestrator
 from app.core.config import get_settings
@@ -22,16 +23,18 @@ ENUMS = T.Enums(
     ("cpu.percent", "mem.percent"),
     ("cleanup_old_logs", "kill_mem_hog", "restart_failed_service"),
     (),
-    ("cpu_high", "mem_high", "disk_warn", "disk_crit", "service_down"),
+    ("cpu_high", "mem_high", "disk_warn", "disk_crit", "service_down", "server_offline"),
 )
 
 
-def widened(tool: str, args: dict[str, object], question: str) -> tuple[dict[str, object], str]:
-    out, dropped = grounding.widen(tool, T.validate_args(tool, args, ENUMS), question)
-    return out.model_dump(mode="json", exclude_none=True), ",".join(dropped)
-
-
+DAY = date(2026, 12, 22)
 TODAY = {"from_date": "2026-12-22", "to_date": "2026-12-22"}
+AUTUMN = {"from_date": "2026-11-01", "to_date": "2026-11-30"}
+
+
+def widened(tool: str, args: dict[str, object], question: str) -> tuple[dict[str, object], str]:
+    out, dropped = grounding.widen(tool, T.validate_args(tool, args, ENUMS), question, DAY)
+    return out.model_dump(mode="json", exclude_none=True), ",".join(dropped)
 
 
 @pytest.mark.parametrize(
@@ -57,9 +60,15 @@ TODAY = {"from_date": "2026-12-22", "to_date": "2026-12-22"}
         # "necha marta" is not the month, "kechikish" not yesterday
         ("list_alerts", TODAY, "Alert necha marta chiqqan, kechikish bormi?", {},
          "from_date,to_date"),
+        # only a period the default window covers is dropped, so no row is lost by a missed word
+        ("list_alerts", AUTUMN, "Kuzda qanday alertlar bo'lgan?", AUTUMN, ""),
         # the latest incident without a period can be older than the default week
         ("list_incidents", TODAY, "Oxirgi insident qaysi serverda bo'lgan?",
          {"since_hours": 720}, "from_date,to_date"),
+        ("list_incidents", {"since_hours": 168}, "Oxirgi insident qaysi serverda bo'lgan?",
+         {"since_hours": 720}, "since_hours"),
+        ("list_incidents", {"since_hours": 168}, "Hal bo'lmagan insidentlarni sanab bering", {},
+         "since_hours"),
         ("list_incidents", {"since_hours": 24}, "Oxirgi 24 soatdagi insidentlar",
          {"since_hours": 24}, ""),
         ("get_server_status", {"hostname": "db-01"}, "Holat?", {"hostname": "db-01"}, ""),
@@ -75,6 +84,56 @@ def test_only_filters_the_question_gives_a_reason_for_stay(
     assert widened(tool, args, question) == (expected, dropped)
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Alerts from last night?", "What happened this morning?", "Any alerts on Monday?",
+        "Alerts in December?", "Alerts in the past 2 hrs", "Alerts in the last 15 mins",
+        "Oxirgi 30 min ichidagi alertlar", "Sentyabrda nechta alert bo'lgan?",
+        "Oktyabrdagi alertlar", "O'tgan oydan beri alertlar", "Tushdan beri alert bormi?",
+        "Shu hafta nechta insident ochildi?", "Алерты за последние сутки", "Алерты в декабре",
+        "Алерты за ночь", "В понедельник были алерты?",
+    ],
+)  # fmt: skip
+def test_a_named_period_is_kept(question: str) -> None:
+    assert grounding.names_period(question)
+    assert widened("list_alerts", TODAY, question) == (TODAY, "")
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Hozir nechta alert bor?", "Insidentlarni sana", "Alert necha marta chiqqan?",
+        "Hozirgi kunda muammo bormi?", "Oyna ochilmayapti", "Mayli, alertlarni ko'rsat",
+        "Kechikish bormi?", "Какие алерты сейчас?", "Which alerts are firing?",
+    ],
+)  # fmt: skip
+def test_ordinary_words_are_not_a_period(question: str) -> None:
+    assert not grounding.names_period(question)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "question", "kept"),
+    [
+        ("severity", "critical", "Any urgent alerts?", True),
+        ("severity", "critical", "Есть серьёзные алерты?", True),
+        ("severity", "critical", "Shoshilinch ogohlantirishlar bormi?", True),
+        ("severity", "critical", "Ogohlantirishlar bormi?", False),
+        ("severity", "warning", "warn alertlar nechta?", True),
+        ("severity", "warning", "Ogohlantirishlar bormi?", False),
+        ("rule_key", "cpu_high", "Any processor alerts?", True),
+        ("rule_key", "disk_warn", "Joy tugayapti degan alert bormi?", True),
+        ("rule_key", "disk_warn", "Hammasi joyidami, alert yo'qmi?", False),
+        ("rule_key", "mem_high", "RAMda alert bormi?", True),
+        ("rule_key", "server_offline", "Aloqa uzilgan alertlar bormi?", True),
+        ("rule_key", "server_offline", "Serverda qanday alertlar bor?", False),
+        ("rule_key", "mem_high", "Telegramga kelgan alertlar qaysilar?", False),
+    ],
+)
+def test_severity_and_subject_words(field: str, value: str, question: str, kept: bool) -> None:
+    assert (field in widened("list_alerts", {field: value}, question)[0]) is kept
+
+
 def test_expected_arguments_of_the_public_dev_sets_are_kept() -> None:
     checked = 0
     for split in ("dev", "dev2"):
@@ -83,7 +142,7 @@ def test_expected_arguments_of_the_public_dev_sets_are_kept() -> None:
             truth = item["truth"] or {}
             if truth.get("tool") in grounding.DEFAULT_HOURS:
                 args = T.validate_args(truth["tool"], truth["args"], ENUMS)
-                assert grounding.widen(truth["tool"], args, item["question"]) == (args, [])
+                assert grounding.widen(truth["tool"], args, item["question"], DAY) == (args, {})
                 checked += 1
     assert checked == 12
 
@@ -93,15 +152,13 @@ async def test_a_call_inside_a_complete_result_is_known(engine: AsyncEngine) -> 
     async with ro_conn() as ro:
         ctx = await tool_ctx(ro, budget=2000)
 
-        async def read(**args: object) -> tuple[str, T.ToolArgs, T.Block]:
+        async def read(**args: object) -> tuple[str, T.ToolArgs, Block]:
             parsed = T.validate_args("list_alerts", args, ctx.enums)
             block = (await T.run_tool(ctx, "list_alerts", parsed)).block
             assert block is not None
             return "list_alerts", parsed, block
 
-        def inside(
-            tool: str, reads: list[tuple[str, T.ToolArgs, T.Block]], **args: object
-        ) -> object:
+        def inside(tool: str, reads: list[tuple[str, T.ToolArgs, Block]], **args: object) -> object:
             return grounding.contained(tool, T.validate_args(tool, args, ctx.enums), reads)
 
         whole = [await read()]
@@ -117,6 +174,45 @@ async def test_a_call_inside_a_complete_result_is_known(engine: AsyncEngine) -> 
         await many_alerts(engine, seeded.web, 40)
         cut = [await read()]
         assert cut[0][2].truncated and inside("list_alerts", cut, state="firing") is None
+
+
+@pytest.mark.parametrize(
+    ("question", "more"),
+    [
+        ("Explain the latest incident", True),
+        ("Какая причина последнего инцидента?", True),
+        ("Oxirgi insident tafsilotlarini ayting", True),
+        ("Oxirgi insidentda nima bo'lgan?", True),
+        ("Hozir nechta alert bor?", False),
+    ],
+)
+def test_only_a_cause_or_details_need_more_than_a_list(question: str, more: bool) -> None:
+    assert grounding.needs_details(question) is more
+
+
+async def test_orchestrator_applies_the_question_to_a_model_call(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        orch = Orchestrator(get_settings(), LlmClient("http://127.0.0.1:9"), ctx, lambda _: None)
+        orch.question = "Unda hozir nechta alert bor?"
+        asked = {"hostname": "db-01", "state": "firing", "severity": "critical",
+                 "from_date": NOW.date().isoformat()}  # fmt: skip
+        parsed = T.validate_args("list_alerts", asked, ctx.enums)
+        call, note, hint = orch._ground("list_alerts", parsed, [], inferred=False)
+        assert call.model_dump(exclude_none=True) == {"state": "firing"}
+        assert note == (
+            "host_not_in_question; not_in_question: from_date=2026-12-05, severity=critical"
+        )
+        assert "severity=critical" in hint
+        wide = T.validate_args("list_alerts", {}, ctx.enums)
+        assert orch._ground("list_alerts", wide, [], inferred=False) == (wide, "", "")
+
+        orch.question = "Swap qancha band?"
+        assert orch._server_missing("get_metric_summary", [])
+        assert not orch._server_missing("get_metric_summary", ["web-01"])
+        await T.run_tool(ctx, "list_alerts", wide)  # a server can come from what was read
+        assert not orch._server_missing("get_metric_summary", [])
 
 
 async def test_unresolved_incident_is_listed_whatever_its_age(engine: AsyncEngine) -> None:
@@ -138,9 +234,13 @@ async def test_unresolved_incident_is_listed_whatever_its_age(engine: AsyncEngin
             assert block is not None
             return block.rows_total
 
+        ctx.question = "Oxirgi insidentlar qaysilar?"
         assert await total() == 1  # the open one; the resolved one is outside the week
+        assert "shu davrdan eski bo'lsa ham" in ctx.blocks[-1].text
         assert await total(status="open") == 1
-        assert await total(since_hours=168) == 0  # an explicit period stays a period
+        assert await total(since_hours=24) == 1
+        ctx.question = "Oxirgi 7 kunda nechta insident ochildi?"
+        assert await total() == 0  # the question names a period: only what began in it
         assert await total(from_date="2026-12-05") == 0
 
 
@@ -154,6 +254,13 @@ async def test_unresolved_incident_is_listed_whatever_its_age(engine: AsyncEngin
         ("get_server_status", "Server holati qanday?", True),
         ("get_server_status", "Serverlar holati qanday?", False),
         ("get_server_status", "Saytimiz sekinlashdi", False),
+        ("get_server_status", "Is any server down?", False),
+        ("get_server_status", "Nechta server onlayn?", False),
+        ("get_server_status", "Onlayn server bormi?", False),
+        ("get_server_status", "Is the server up?", True),
+        ("get_metric_summary", "Qayerda CPU ko'p ishlatilyapti?", False),
+        ("get_metric_summary", "Kimda disk to'lib qolyapti?", False),
+        ("get_metric_summary", "Где самая высокая загрузка CPU?", False),
         ("list_alerts", "Server alertlari", False),
     ],
 )

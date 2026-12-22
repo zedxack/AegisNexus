@@ -42,6 +42,7 @@ from app.assistant.format import (
     ts,
     utf8_bytes,
 )
+from app.assistant.grounding import names_period
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.core.config import Settings
 from app.core.metric_catalog import METRIC_CATALOG
@@ -907,7 +908,7 @@ INCIDENT_WHERE = (
     "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
     "AND (CAST(:st AS text) IS NULL OR i.status = :st) "
     "AND ((i.detected_at >= :since AND i.detected_at < :until) "
-    # without a given period an unresolved incident is current whatever its age, like a firing alert
+    # a question without a period: an unresolved incident is current whatever its age
     "OR (:current AND i.status IN ('open', 'acknowledged', 'mitigating')))"
 )
 
@@ -925,9 +926,12 @@ async def list_incidents(ctx: ToolContext, a: ListIncidents | CurrentOpenInciden
         start, end = window(ctx, a, 168)
         where, shown = INCIDENT_WHERE, _shown_args(a, 168)
         params = {"h": a.hostname, "st": a.status, "since": start, "until": end,
-                  "current": not a.has_dates and a.since_hours is None}  # fmt: skip
+                  "current": not a.has_dates and not names_period(ctx.question)}  # fmt: skip
     rs = await _incident_rows(ctx, where, params)
     with_alerts = f"{INCIDENT_FROM} JOIN alerts a ON a.incident_id = i.id"
+    extra: dict[str, Any] = {}
+    if params.get("current") and any(r.detected_at < params["since"] for r in rs):
+        extra["izoh"] = "hal bo'lmaganlar shu davrdan eski bo'lsa ham kiritilgan"
     g = await groups(ctx, params, [
         ("host", "s.hostname", "count(*)", INCIDENT_FROM, where),
         ("daraja", "i.severity", "count(*)", INCIDENT_FROM, where),
@@ -940,7 +944,7 @@ async def list_incidents(ctx: ToolContext, a: ListIncidents | CurrentOpenInciden
     total = rs[0].total if rs else 0
     return await _emit(
         ctx, "list_incidents", shown, cols, rows, times, common,
-        {"guruhlar": g} if g else None, total=total,
+        {**extra, **({"guruhlar": g} if g else {})} or None, total=total,
     )  # fmt: skip
 
 
