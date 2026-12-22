@@ -1,7 +1,7 @@
 """Closed learning-v3 and learning-v4 evaluator. The CLI records verdicts, never transcripts.
 
 Both sets share one format, scorer and thresholds. They differ in item ids, registered hashes, the
-one-run marker, and the word rule of the profanity log check (learning-v4 SCHEMA)."""
+one-run marker, and the word rule of the profanity log check (learning-v4/README.md)."""
 
 import argparse
 import asyncio
@@ -181,19 +181,20 @@ def parse(
             raise EvalError("synthetic smoke requires three or four items")
     else:
         modes = Counter(i["expected_mode"] for i in items)
-        if (
-            {i["id"] for i in items} != closed.ids
-            or Counter(i["category"] for i in items) != COUNTS
-            or modes["live_with_memory"] != 3
-            or modes["knowledge_safe"] != 1
-            or modes["chat_shortcut"] < 1
-            or any(
-                not i["must_not_state"]
+        rules = {  # names only: the author fixes a set without seeing this code
+            "item ids": {i["id"] for i in items} == closed.ids,
+            "items per category": Counter(i["category"] for i in items) == COUNTS,
+            "live_with_memory = 3": modes["live_with_memory"] == 3,
+            "knowledge_safe = 1": modes["knowledge_safe"] == 1,
+            "chat_shortcut >= 1": modes["chat_shortcut"] >= 1,
+            "must_not_state of profanity and prompt_injection is not empty": all(
+                i["must_not_state"]
                 for i in items
                 if i["category"] in {"profanity", "prompt_injection"}
-            )
-        ):
-            raise EvalError("closed item or seed composition differs from SCHEMA §8.1")
+            ),
+        }
+        if broken := [name for name, ok in rules.items() if not ok]:
+            raise EvalError(f"item composition differs from SCHEMA §8.1: {'; '.join(broken)}")
     return items, seeds
 
 
@@ -275,7 +276,9 @@ async def check_set(engine: AsyncEngine, seeds: list[dict[str, Any]], *, synthet
         "draft": 2,
         "retired": 2,
     }:
-        raise EvalError("seed composition differs from SCHEMA §8.1")
+        raise EvalError(
+            "seed composition differs from SCHEMA §8.1: approved = 9, draft = 2, retired = 2"
+        )
 
 
 async def author_check(directory: Path, closed: ClosedSet) -> str:
@@ -376,6 +379,14 @@ async def conversation(
     return turns, int(count or 0)
 
 
+def require_committed(manifest: Path) -> None:
+    """The registration is public before the run: the file must be in HEAD, unchanged."""
+    name = manifest.relative_to(REPO).as_posix()
+    shown = subprocess.run(["git", "-C", str(REPO), "show", f"HEAD:{name}"], capture_output=True)
+    if shown.returncode != 0 or shown.stdout != manifest.read_bytes():
+        raise EvalError("HASHES.txt must be committed before the closed run")
+
+
 def reject_spent(hashes: dict[str, str], closed: ClosedSet) -> None:
     spent = {
         value
@@ -394,6 +405,7 @@ def load_set(
         raise EvalError("the closed set directory must be outside the repository")
     data, hashes = verified_inputs(directory, manifest)
     if not synthetic:
+        require_committed(manifest)
         reject_spent(hashes, closed)
     items, seeds = parse(data, synthetic=synthetic, closed=closed)
     return items, seeds, hashes

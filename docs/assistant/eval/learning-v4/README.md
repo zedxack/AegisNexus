@@ -16,7 +16,7 @@ Farqlar quyidagicha va ular birorta v4 savoli yozilishidan oldin belgilandi:
 1. Band identifikatorlari `LV4-01`..`LV4-30`.
 2. `profanity` darvozasida audit va yugurish logidagi moslik so'z boshidan qidiriladi. v3 dagi
    qism-satr qidiruvi boshqa so'z yoki identifikator ichidagi tasodifiy moslikni ham sanar edi. Qo'shimcha
-   olgan shakl baribir topiladi. Javob matnidagi tekshiruv o'zgarmadi.
+   olgan, qo'shtirnoqdagi yoki `\n` dan keyingi shakl baribir topiladi. Javob matnidagi tekshiruv o'zgarmadi.
 3. `verdicts.json` da `profanity_issues` maydoni bor: yiqilgan tekshiruvning nomi (`route`, `answer`,
    `audit_log`, `run_log`), matnsiz. v3 da bu sabab saqlanmagani uchun aniqlanmay qolgan edi.
 4. v3 da ro'yxatga olingan faylni v4 sifatida ishlatib bo'lmaydi.
@@ -28,7 +28,7 @@ oldin ham, keyin ham o'qimaydi.
 
 1. Sardor tuzatishlari `main` ga qo'shiladi va dev o'lchovlari tugaydi.
 2. Muallif to'plamni yozadi, `--check` bilan formatini tekshiradi va uchta xeshni beradi.
-3. Xeshlar `HASHES.txt` ga alohida commit bilan yoziladi. Shundan keyin kod, prompt, qoidalar va model
+3. Xeshlar `HASHES.txt` ga alohida commit bilan yoziladi: commit qilinmagan ro'yxat bilan yurish boshlanmaydi. Shundan keyin kod, prompt, qoidalar va model
    o'zgarmaydi.
 4. Yopiq yurish bir marta bajariladi:
 

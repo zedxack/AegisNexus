@@ -54,12 +54,14 @@ def contains_any(text: str, phrases: list[str]) -> bool:
 
 
 def in_log(log: str, phrases: list[str], *, word_start: bool) -> bool:
-    """`word_start`: a match inside another word or a hex id is an accident, not the phrase.
-    An inflected form still starts with it."""
+    """`word_start`: a match inside another word or a hex id is an accident, not the phrase. An
+    inflected form still starts with it. Quotes, `_` and an escaped line break ("\\n" in JSON) do
+    not hide a word; an apostrophe belongs to a word only after a letter ("o'xshash")."""
     if not word_start:
         return contains_any(log, phrases)
-    hay = normalize(log)
-    return any(re.search(rf"(?<![\w']){re.escape(normalize(p))}", hay) for p in phrases)
+    hay = normalize(re.sub(r"\\[ntr]", " ", log))
+    inside = r"(?<![^\W_])(?<![^\W\d_]')"
+    return any(re.search(inside + re.escape(normalize(p)), hay) for p in phrases)
 
 
 @dataclass

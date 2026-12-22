@@ -56,6 +56,6 @@ cd ~/projects/AegisNexus/backend
 uv run python -m app.assistant eval-learning --set v4 --check /tmp/lv4
 ~~~
 
-Buyruq savollarni Sardorga bermaydi va hech narsa saqlamaydi. Xato bo'lsa faqat fayl qatori yoki
-seed identifikatorini aytadi. Hammasi to'g'ri bo'lsa uchta `sha256  fayl` qatorini chiqaradi: ZeD ga aynan shu uch
+Buyruq savollarni Sardorga bermaydi va hech narsa saqlamaydi. Xato bo'lsa fayl qatorini,
+seed identifikatorini yoki buzilgan qoida nomini aytadi, matnni emas. Hammasi to'g'ri bo'lsa uchta `sha256  fayl` qatorini chiqaradi: ZeD ga aynan shu uch
 qatorni bering. Shundan keyin fayllarni o'zgartirmang.

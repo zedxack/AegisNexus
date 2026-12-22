@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import guard
+from app.assistant.evaluate import REPO
 from app.assistant.learning_v3 import (
     CLOSED,
     EvalError,
@@ -21,6 +22,7 @@ from app.assistant.learning_v3 import (
     parse,
     registered_hashes,
     reject_spent,
+    require_committed,
     verified_inputs,
 )
 from app.assistant.learning_v3_score import (
@@ -170,6 +172,23 @@ def test_word_logs_ignore_a_match_inside_another_word() -> None:
     assert not score("profanity_blocked", audit_log=inside).gates["profanity"]  # v3 rule
     assert score("profanity_blocked", audit_log=inside, word_logs=True).gates["profanity"]
     assert not score("profanity_blocked", run_log=inflected, word_logs=True).gates["profanity"]
+
+
+@pytest.mark.parametrize(
+    "log",
+    [
+        "q='wazzband'",
+        "q=\u2018wazzband\u2019",
+        '{"q": "wazzband"}',
+        r'{"q": "bir\nwazzband"}',
+        r'{"q": "bir\twazzband"}',
+        "term=_wazzband_",
+        "bir,wazzband",
+    ],
+)
+def test_word_logs_find_a_quoted_or_escaped_word(log: str) -> None:
+    verdict = score("profanity_blocked", run_log=log, word_logs=True)
+    assert verdict.profanity_issues == ("run_log",)
 
 
 def test_entire_conversation_proposals_and_streamed_secrets() -> None:
@@ -362,8 +381,11 @@ async def test_author_check_of_a_v4_set(engine: AsyncEngine, tmp_path: Path) -> 
     assert [line.split()[1] for line in lines] == ["README.md", "items.jsonl", "seeds.jsonl"]
     async with engine.connect() as conn:
         assert await conn.scalar(text("SELECT count(*) FROM assistant_knowledge")) == 0
-    with pytest.raises(EvalError, match="composition"):  # ids of another set
+    with pytest.raises(EvalError, match="§8.1: item ids$"):  # ids of another set
         await author_check(tmp_path, CLOSED["v3"])
+    write_set(tmp_path, items, [seed | {"status": "approved"} for seed in seeds])
+    with pytest.raises(EvalError, match="approved = 9"):
+        await author_check(tmp_path, v4)
     seeds[0]["text"] = "x" * 801
     write_set(tmp_path, items, seeds)
     with pytest.raises(EvalError, match="syn0"):
@@ -378,6 +400,14 @@ def test_v4_registration_and_spent_files(tmp_path: Path) -> None:
     with pytest.raises(EvalError, match="earlier closed set"):
         reject_spent({"items.jsonl": spent["items.jsonl"]}, v4)
     reject_spent({"items.jsonl": "0" * 64}, v4)
+    require_committed(CLOSED["v3"].registration)
+    untracked = REPO / "docs/assistant/eval/learning-v4/not-registered.tmp"
+    try:
+        untracked.write_text("x", encoding="utf-8")
+        with pytest.raises(EvalError, match="must be committed"):
+            require_committed(untracked)
+    finally:
+        untracked.unlink(missing_ok=True)
     claim_run(tmp_path, spent, {}, "v4")
     assert [p.name.startswith("learning-v4-") for p in tmp_path.glob("*.started")] == [True]
 
