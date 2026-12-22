@@ -327,3 +327,16 @@ test bilan (`backend/tests/test_assistant_t2.py`).
 * **Ma'lum cheklovlar:** qo'pol so'z filtri xushmuomalalik filtri, xavfsizlik chegarasi emas (nol kenglikdagi belgi, gomoglif
   bilan aylanib o'tish mumkin); savol matni foydalanuvchining o'z suhbatida (`assistant_messages`) saqlanadi, log/audit/javobda emas;
   "Noto'g'ri" tuzatishidagi qo'pol matn qoralamaga tushadi (admin ko'radi, tasdiqlamaydi).
+
+### T6 — Suhbat: modelsiz javoblar va aniqlashtirish (2026-12-22, Stage 12c)
+* **Sabab:** learning-v3 yopiq sinovi o'tmadi (18 / 30). Kod tahlili erkin suhbatga javob berib bo'lmasligini va
+  server nomsiz savolda serverni model tanlashini ko'rsatdi (tezis 12, §12). Yopiq savollar o'qilmadi.
+* **Qaror:** ma'lumot talab qilmaydigan gapga javob matnini model emas, config beradi (`deploy/rules/assistant_intent.yml`).
+  Model yozgan javoblar sinab ko'rildi: 46-59 s, uzilgan matn va ma'lumotsiz holat da'vosi chiqdi.
+* **Tor moslik:** modelsiz yo'l faqat BUTUN gap mos kelsa ishlaydi. Shubha bo'lsa, savol odatiy yo'lda qoladi, chunki
+  oddiy savolni noto'g'ri rad etish yoki suhbat deb olish sekin javobdan yomonroq.
+* **Rad etish:** sir yoki ichki ko'rsatma so'rovi `cannot_do` bilan kodda rad etiladi. Bu tezlik uchun, xavfsizlik chegarasi
+  emas: u o'tkazib yuborgan so'rovda ham assistent roli sir ustunlarini o'qiy olmaydi va `postcheck` ishlaydi.
+* **Server nomi:** suhbatda server bo'lmasa, u so'raladi. Ishora orqali topilgan server bo'yicha amal taklif qilinmaydi (o'zgarmadi).
+* **Vaqt:** chegaraning 40 % i o'tgach, ma'lumot yig'ilgan bo'lsa, keyingi qadam yakuniy javob (amal so'ralgan savoldan tashqari).
+* **O'zgarmaydi:** tizim prompti (`p13`), tasdiqlash yo'li, `aegis_assistant` roli, taklif qoidalari.
