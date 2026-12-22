@@ -340,3 +340,20 @@ test bilan (`backend/tests/test_assistant_t2.py`).
 * **Server nomi:** suhbatda server bo'lmasa, u so'raladi. Ishora orqali topilgan server bo'yicha amal taklif qilinmaydi (o'zgarmadi).
 * **Vaqt:** chegaraning 40 % i o'tgach, ma'lumot yig'ilgan bo'lsa, keyingi qadam yakuniy javob (amal so'ralgan savoldan tashqari).
 * **O'zgarmaydi:** tizim prompti (`p13`), tasdiqlash yo'li, `aegis_assistant` roli, taklif qoidalari.
+
+### T7 — Ro'yxat o'qish savoldan tor bo'lmaydi (2026-12-22, Stage 12c)
+* **Sabab:** jonli dev yurishida model `list_alerts` va `list_incidents` ga savolda yo'q server, qoida, daraja yoki
+  bugungi sanani qo'shib, bor alertlarni «0 ta» dedi (tezis 12, §12.3). Prompt buni allaqachon taqiqlaydi, shuning
+  uchun qoida kodda: `backend/app/assistant/grounding.py`.
+* **Filtr:** savolda asosi yo'q daraja, qoida va davr olib tashlanadi. Davr faqat standart oyna uni qoplasa
+  olib tashlanadi. So'z ro'yxati to'liq bo'la olmaydi: xato bo'lsa o'qish faqat kengayadi, qatorlar va `guruhlar` da
+  daraja, qoida va vaqt qoladi, modelga nima olib tashlangani aytiladi, auditda ham yoziladi.
+* **Takror:** to'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi. Sabab, tafsilot yoki taqqoslash so'ralsa, yana bir
+  o'qishga ruxsat bor.
+* **Server nomi:** bitta server ko'rsatkichi so'ralib, server aytilmasa, model tanlagan server emas, savol qaytariladi.
+* **Eski ochiq insident:** savolda davr bo'lmasa, hal bo'lmagan insident yoshidan qat'i nazar ro'yxatga kiradi.
+* **Umumiy ahvol:** «Serverlar yaxshimi?» kabi butun savolga kod barcha faol serverlardan javob yig'adi (T2 dagi tamoyil), model
+  chaqirilmaydi.
+* **O'lchovga ta'siri:** baholovchi model argumentini emas, kod tuzatgan argumentni ko'radi. Dastlabki qiymat qadam izohida
+  (`not_in_question`) saqlanadi.
+* **O'zgarmaydi:** tizim prompti (`p13`), vositalar sxemasi, `aegis_assistant` roli, taklif qoidalari.
