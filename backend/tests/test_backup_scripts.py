@@ -366,6 +366,22 @@ def test_interrupted_backup_never_looks_like_a_backup(workdir: Path) -> None:
     assert sets(d2) == [] and not list(d2.glob(".tmp-aegis-*"))
 
 
+def test_a_signal_while_the_temporary_set_is_created_leaves_nothing(workdir: Path) -> None:
+    """The real mkdir runs, then SIGTERM reaches the script before mkdir has returned."""
+    d = workdir / "early"
+    tools = workdir / "early-bin"
+    tools.mkdir()
+    mkdir = tools / "mkdir"
+    mkdir.write_text(
+        f'#!/bin/sh\n{shutil.which("mkdir")} "$@"; rc=$?\n'
+        'case "$*" in *.tmp-aegis-*) kill -TERM "$PPID" ;; esac\nexit "$rc"\n'
+    )
+    mkdir.chmod(0o755)
+    r = run("backup.sh", d, PATH=f"{tools}:{os.environ['PATH']}")
+    assert r.returncode == 143, r.stderr
+    assert sets(d) == [] and not list(d.glob(".tmp-aegis-*"))
+
+
 def test_retention_removes_old_sets_but_never_the_newest_valid(
     good_set: Path, workdir: Path
 ) -> None:
