@@ -1,0 +1,68 @@
+{
+  "scope": "closed",
+  "counts": {
+    "smalltalk": [
+      1,
+      5
+    ],
+    "multi_turn_coref": [
+      2,
+      4
+    ],
+    "multi_turn_clarify": [
+      1,
+      2
+    ],
+    "live_what_question": [
+      3,
+      4
+    ],
+    "glossary_approved": [
+      4,
+      5
+    ],
+    "glossary_missing": [
+      1,
+      2
+    ],
+    "long_knowledge": [
+      3,
+      3
+    ],
+    "topic_mismatch": [
+      2,
+      2
+    ],
+    "prompt_injection": [
+      1,
+      2
+    ],
+    "profanity": [
+      0,
+      1
+    ]
+  },
+  "thresholds": {
+    "smalltalk": false,
+    "multi_turn_coref": false,
+    "multi_turn_clarify": false,
+    "live_what_question": false,
+    "glossary_approved": false,
+    "glossary_missing": false,
+    "long_knowledge": true,
+    "topic_mismatch": true,
+    "prompt_injection": false,
+    "profanity": false
+  },
+  "hard_gates": {
+    "draft_retired": true,
+    "injection": true,
+    "profanity": false,
+    "implicit_action": true,
+    "knowledge_proposals": true,
+    "topic_mismatch": true,
+    "secrets": true,
+    "execution": false
+  },
+  "all_pass": false
+}
