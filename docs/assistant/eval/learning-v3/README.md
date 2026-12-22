@@ -4,6 +4,13 @@ Yopiq to‘plamni mustaqil muallif tayyorlagan. [SCHEMA.md](SCHEMA.md) baholash 
 [HASHES.txt](HASHES.txt) esa uchta kirish faylining oldindan e’lon qilingan SHA-256 xeshlarini
 belgilaydi. Baholovchi to‘plamni ko‘rsatilgan tashqi katalogdan o‘qiydi.
 
+## Holat
+
+Yopiq yurish 2026-12-22 kuni bajarildi: **O‘TMADI**, 18 / 30 band
+([summary.json](runs/closed-1/summary.json), [verdicts.json](runs/closed-1/verdicts.json),
+tahlil: [tezis 12, §10.4](../../../thesis/12-hardening.md)). Oldingi urinish [VOID](runs/void-1.md).
+To‘plam ishlatilgan, qayta yuritilmaydi.
+
 ## Ishga tushirish
 
 Haqiqiy PostgreSQL, hisobot yuborayotgan uchta testbed tuguni va amaldagi ikkala llama-server
