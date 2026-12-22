@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 **Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`.
 
 ### Fixed
+- Stage 12c B1 backup: SIGTERM or SIGINT that arrived while `scripts/backup.sh` was creating its temporary directory left an empty `.tmp-aegis-<id>/` behind (never a set, but `backup-status` cannot tell whose it is and the next run does not remove it). The cleanup is now armed before the directory is created.
 - Stage 12c learning-v3: accept a whole cited note for `long_knowledge`. Notes within the 800-character limit normally fit the 600-token tool budget (358-455 tokens measured on 5 samples), so requiring an excerpt could fail a correct answer. Amended in SCHEMA 4.1 before any closed result.
 - Stage 12c learning-v3: validate seeds against migrated database constraints, trial INSERT with rollback, and probe chat/embedding inference before claiming a closed run. Invalid inputs or unavailable endpoints leave no new marker or results. Document the first run as VOID and amend the seed length specification.
 - Stage 12c assistant chat: glossary misses fall through to ordinary question routing. Questions that select servers keep their own scope, and history only asks for clarification when it is ambiguous.
