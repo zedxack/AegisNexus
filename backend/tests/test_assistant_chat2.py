@@ -155,9 +155,9 @@ def test_chat_answers_state_nothing_about_the_system() -> None:
 
 
 def test_one_unknown_word_leaves_the_shortcut() -> None:
-    assert rules().reply("Salom, yaxshimisiz, disk to'ldimi?", "Sardor") is None
-    assert rules().reply("Yaxshi serverlar qaysi?", "Sardor") is None
-    assert rules().reply("ha", "Sardor") is None  # a filler alone is not a chat phrase
+    assert rules().reply("Salom, yaxshimisiz, disk to'ldimi?", "Jarvis") is None
+    assert rules().reply("Yaxshi serverlar qaysi?", "Jarvis") is None
+    assert rules().reply("ha", "Jarvis") is None  # a filler alone is not a chat phrase
 
 
 @pytest.mark.parametrize(

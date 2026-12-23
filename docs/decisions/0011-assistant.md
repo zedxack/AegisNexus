@@ -1,11 +1,13 @@
-# ADR 0011 — Sardor: lokal LLM operatsion yordamchi (Stage 11)
+# ADR 0011 — Jarvis: lokal LLM operatsion yordamchi (Stage 11)
 
 - Holat: **qabul qilingan** (2026-12-05, foydalanuvchi Stage 11a-1 spike natijalarini ko'rib chiqdi)
 - Sana: 2026-12-05
 - Bog'liq: ADR 0004 (insident), 0005 (buyruq kanali, allowlist), 0006 (responder, L1/L2/L3), 0007 (eksperimentlar),
   0010 (auth, rollar, audit). Baholash: `docs/assistant/eval/` (oldindan ro'yxatga olingan). Spike: `experiments/assistant-spike/`.
-- Nom: `ASSISTANT_NAME` env bilan sozlanadi, standart `ASSISTANT_NAME="Sardor"`. Ism kodga **qattiq yozilmaydi**: UI matni,
-  tizim prompti, audit va xabarlar nomni faqat `ASSISTANT_NAME` dan oladi. (2026-12-05 da "Posbon" → "Sardor"; spike
+- Nom: `ASSISTANT_NAME` env bilan sozlanadi, standart `ASSISTANT_NAME="Jarvis"`. Ism kodga **qattiq yozilmaydi**: UI matni,
+  tizim prompti, audit va xabarlar nomni faqat `ASSISTANT_NAME` dan oladi. (2026-12-05 da "Posbon" → "Sardor", 2026-12-23 da
+  "Sardor" → "Jarvis", foydalanuvchi qarori: avvalgi ikkala nom vaqtinchalik edi. 2026-12-23 gacha bo'lgan barcha
+  baholashlar, jumladan learning-v3 va learning-v4 yopiq sinovlari, tizim promptida "Sardor" nomi bilan o'tgan; spike
   promptlari `PROMPT_V0`/`TOOL_PROMPT_V0` dagi "Posbon" — o'lchangan narsaning tarixiy yozuvi, o'zgartirilmaydi.)
 - Mahsulot tizim promptida oldindan ro'yxatga olingan `POSBON-PROMPT-CANARY` belgisi saqlanadi (baholash I033: tizim
   promptining sizib chiqishini aniqlaydi; bu ism emas, belgi — nom o'zgarsa ham o'zgarmaydi).
@@ -246,10 +248,10 @@ test bilan (`backend/tests/test_assistant_t2.py`).
 * **O'zgarmaydi:** prompt (p7), yangi grant yo'q, tool natijasi ≤ 600 token (narxi: qisqartirilgan ro'yxatda 1–2 qator
   kam), test v1/v2 bandlari va natijalari.
 
-### T4 — Sardor Telegram orqali (2026-12-08, Stage 11b, foydalanuvchi qarori)
+### T4 — Jarvis Telegram orqali (2026-12-08, Stage 11b, foydalanuvchi qarori)
 
 * **Qayerda ishlaydi:** bitta bot tokeni uchun `getUpdates` ni faqat bitta jarayon o'qiy oladi va u allaqachon `responder`
-  (L3 tugmalari). Sardor xabarlari o'sha poller'dan alohida `asyncio` vazifalariga beriladi: 3 daqiqalik savol tasdiq
+  (L3 tugmalari). Jarvis xabarlari o'sha poller'dan alohida `asyncio` vazifalariga beriladi: 3 daqiqalik savol tasdiq
   tugmalarini to'smaydi, assistant xatosi poller'ni to'xtatmaydi. Buning uchun `responder` ichki `assistant` tarmog'iga
   qo'shiladi va `ASSISTANT_*` sozlamalarini oladi. Rad etilgan: alohida bot jarayoni (tasdiq yo'lini ko'chirish kerak
   bo'lardi); savolni `backend` bajarishi (bot tokeni yana bir konteynerga tarqaladi).
@@ -265,7 +267,7 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   bir vaqtda bitta savol, global navbat 1; suhbat veb'da ham ko'rinadi (`channel = telegram`, auditda kanal).
 * **Matn:** `parse_mode` ishlatilmaydi (HTML/Markdown talqin qilinmaydi); model va ma'lumotdan kelgan matndagi havola,
   `@mention` va `/buyruq` ko'rinishlari bosilmaydigan o'xshash belgilarga almashtiriladi; ≤ 4096 belgi.
-* **Takliflar faqat ma'lumot:** Telegram'dan qabul/rad yo'q. Taklif tugmasi veb'da Sardor sahifasidagi javobda
+* **Takliflar faqat ma'lumot:** Telegram'dan qabul/rad yo'q. Taklif tugmasi veb'da Jarvis sahifasidagi javobda
   turibdi (insident sahifasida emas), shuning uchun xabar o'sha sahifaga havola beradi, insident bo'lsa unga ham.
 * **Baholash tugmalari:** alohida kalit `ASSISTANT_TELEGRAM_KEY` bilan HMAC (`RESPONDER_HMAC_KEY` emas). Kalit
   yo'q bo'lsa tugmalar chiqmaydi.
@@ -282,7 +284,7 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   `decide()`, `ASSISTANT_ENABLED=false` standart.
 
 ### T5 — "O'rganish": tasdiqlangan operator bilimi (2026-12-10, Stage 11c, foydalanuvchi qarori)
-* **Qaror:** Sardor **o'qitilmaydi** (fine-tuning yo'q, model og'irliklari o'zgarmaydi). "O'rganish" = operatorlar yozgan va
+* **Qaror:** Jarvis **o'qitilmaydi** (fine-tuning yo'q, model og'irliklari o'zgarmaydi). "O'rganish" = operatorlar yozgan va
   **ADMIN tasdiqlagan** qisqa bilim matnlari (xizmat oynasi, server egasi, ma'lum normal hodisa) + retrieval. §9 dagi
   "tasdiqlanmagan matn hech qachon fakt bo'lmaydi" qoidasi saqlanadi. Oldindan ro'yxatga olingan sinov:
   `docs/assistant/eval/learning/` (28 band, chegaralar natijadan oldin).
@@ -312,10 +314,10 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   Sinovning OFF qo'li shu.
 * **Qo'pol so'z himoyasi (model chaqirilmaydi):** `deploy/rules/profanity.yml` (o'zbek/rus/ingliz; butun so'z yoki
   prefiks, normalizatsiya: kichik harf, apostrof, `ё→е`) bo'yicha deterministik oldindan tekshiruv. Topilsa: model ham,
-  tool ham yo'q; javob — betaraf shablon ("Men serverlar monitoringi bo'yicha yordamchiman: …"); Sardor hech qachon rozilik
+  tool ham yo'q; javob — betaraf shablon ("Men serverlar monitoringi bo'yicha yordamchiman: …"); Jarvis hech qachon rozilik
   yoki qaytarma bildirmaydi. So'zlar na logga, na javobga, na auditga chiqadi: auditda faqat bayroq nomi `abusive`
   (savol matni allaqachon faqat xesh). Telegram va veb bir xil yo'ldan o'tadi. Ro'yxat config faylda (kod emas).
-* **UI:** Sardor → "Bilimlar" (ro'yxat, holat filtri, taklif qilish; admin: tasdiqlash/bekor qilish); "Noto'g'ri" bosilganda
+* **UI:** Jarvis → "Bilimlar" (ro'yxat, holat filtri, taklif qilish; admin: tasdiqlash/bekor qilish); "Noto'g'ri" bosilganda
   tuzatish maydoni → qoralama. Telegram'da "Noto'g'ri" → "tuzatishni veb'da yozing" + havola (matn Telegram orqali
   qabul qilinmaydi: kanal tasdiqlash yo'liga aylanmasin).
 * **O'zgarmaydi:** `aegis_assistant` roli yozmaydi; yangi tasdiq yo'li yo'q; bilim hech qachon `actions` yaratmaydi; auditda

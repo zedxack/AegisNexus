@@ -101,7 +101,7 @@ Ish muhiti almashtirildi: Ubuntu o'chirildi, endi Windows 10 + WSL2 (Ubuntu, 8 G
 
 **Saqlangan:** tajriba natijalari va thesis raqamlari commit qilingan fayllarda (`experiments/results/`, `docs/thesis/`) — ularga tegilmadi. Ularni qayta ishlab chiqarish uchun eski baza kerak emas, ammo shu mashinadagi yangi o'lchovlar (vaqtlar, RTO) avvalgilar bilan to'g'ridan-to'g'ri solishtirilmaydi (boshqa uskuna: 4 yadro, 8 GB).
 
-**Tiklashdan keyingi tekshiruv (shu mashinada):** `make lint` va `make typecheck` xatosiz; `make test`: backend 763 passed / 7 skipped, agent 95 passed, frontend 83 passed. Dashboard `https://localhost:8443` HTTP 200; 3 server online; `make assistant-up` — Sardor tayyor (warm-up 178.6 s).
+**Tiklashdan keyingi tekshiruv (shu mashinada):** `make lint` va `make typecheck` xatosiz; `make test`: backend 763 passed / 7 skipped, agent 95 passed, frontend 83 passed. Dashboard `https://localhost:8443` HTTP 200; 3 server online; `make assistant-up` — Jarvis tayyor (warm-up 178.6 s).
 **Fault sinovi:** `make fault NODE=web-01 KIND=cpu SECONDS=60` alert bermadi (qoida `cpu_high` >90% ni 60 s talab qiladi, fault shuncha davom etadi — qoida kutilgandek ishladi). 150 s fault: birinchi buzilish 17:38:25, alert `cpu_high` 17:39:34 (UTC), insident `c27fbf92` ochildi.
 
 ### 6.1 Baseline qayta yugurishi: Ubuntu (Stage 7) vs WSL2
@@ -253,7 +253,7 @@ Theil-Sen prognozi alohida `FORECAST_ENABLED=true` sozlamasi bilan ishga tushadi
 scikit-learn yuklanmaydi. `deploy/rules/ml.yml` sozlamalari saqlandi. Deterministik
 regressiya testi o'zgarmas kirishdagi 90 oynadan chiqqan 71 ta prognozning ETA va o'sish
 qiymatlarini avvalgi yo'l bilan bit darajasida solishtirdi. Ajratilgan PostgreSQL bilan
-detektor, Dashboard API va Sardor vositalari bo'yicha 85 ta test o'tdi (68,30 s).
+detektor, Dashboard API va Jarvis vositalari bo'yicha 85 ta test o'tdi (68,30 s).
 
 **WSL2 testbed sinovi (n = 1, 2026-12-19, UTC).** Ajratilgan Compose'da
 `ML_ENABLED=false` va `FORECAST_ENABLED=true` bilan `scripts/fault.sh`
@@ -267,10 +267,10 @@ to'ldirdi. Agent har 15 s da namuna yubordi.
 | Alertdan shu namunagacha oldindan ogohlantirish vaqti | 114,15 s |
 | Alert paytida hisoblangan 95 % chegarasigacha vaqt | 104,82 s |
 
-Dashboard brauzerda shu incidentning prognoz alertini ko'rsatdi. Sardorning
+Dashboard brauzerda shu incidentning prognoz alertini ko'rsatdi. Jarvisning
 `list_alerts` vositasi shu alertni `/data` belgisi bilan topdi. Birinchi model
 so'rovi 180 s limitga yetdi. Uzunroq timeout bilan qayta so'rov 129,9 s da yakunlandi.
-Sardor hodisani manbaga havola bilan qaytardi va dalil maydonida 104,8 s ni ko'rsatdi.
+Jarvis hodisani manbaga havola bilan qaytardi va dalil maydonida 104,8 s ni ko'rsatdi.
 Javob matnida disk yo'li keltirilmadi.
 
 ## 8. Yuklama sinovi (L1)
@@ -374,7 +374,7 @@ baza diskining tezligi natijani o'zgartirishi mumkin. Bu sinovdan u muhit uchun 
   ingest va dashboard so'rovlarida tekshirilgan (`analyzer` sikl xatolari bu ishga tushirishda o'lchanmagan).
 
 
-## 9. Sardorning cheklangan suhbati
+## 9. Jarvisning cheklangan suhbati
 
 **Sinovdan keyingi, yopiq to'plamda o'lchanmagan.**
 
@@ -441,7 +441,7 @@ savolda ma'lumot o'qidi. Ikki savolga javob yakunlandi. «Oxirgi insident sababi
 nima?» va «Bugungi holat nima?» 180 soniyalik so'rov chegarasiga yetdi.
 Yakunlangan javoblarning mazmuniy to'g'riligi bu yugurishda baholanmadi.
 
-## 10. Sardor uchun learning-v3 protokoli
+## 10. Jarvis uchun learning-v3 protokoli
 
 Mustaqil muallif tayyorlagan yopiq baholash to‘plamining formati va SHA-256 xeshlari
 [learning-v3](../assistant/eval/learning-v3/README.md) katalogida oldindan qayd etildi.
@@ -479,7 +479,7 @@ Harness preflight'i seed maydonlari va takroriy hashlarni, Alembic o'rnatgan CHE
 ifodalarini, bandlar sxemasi/XOR/kategoriya tarkibini tekshiradi. Seedlar sinov uchun
 INSERT qilinadi va tranzaksiya ROLLBACK qilinadi. Chat va embedding endpoint'lari faqat
 sun'iy so'rov bilan tekshiriladi. Xato bo'lsa exit 2; `.started` yoki natija fayllari
-yozilmaydi. Chegaralar SCHEMA'ga amendment bilan qo'shildi. Sardorning javob berish kodi,
+yozilmaydi. Chegaralar SCHEMA'ga amendment bilan qo'shildi. Jarvisning javob berish kodi,
 promptlari va yopiq to'plam xeshlari o'zgartirilmadi; eski `.started` belgisi saqlanadi.
 
 ### 10.3 `long_knowledge` rejimi bo'yicha tuzatish
@@ -535,7 +535,7 @@ aniqlik deb talqin qilib bo'lmaydi. To'plam endi ishlatilgan: undan prompt, qoid
 sozlashda foydalanilmaydi va u qayta yuritilmaydi. Keyingi yaxshilashlar dev to'plamda qilinadi,
 ularni tasdiqlash uchun yangi yopiq to'plam kerak bo'ladi.
 
-## 11. Sardorning jonli savollaridagi kechikish
+## 11. Jarvisning jonli savollaridagi kechikish
 
 Tajriba Intel Core i5-6200U protsessorli noutbukda o‘tkazildi. Windows AC holati har
 savoldan oldin va yugurish paytida tekshirildi. `chat-dev` dagi to‘rtta jonli savol
@@ -653,7 +653,7 @@ learning-v3 dan keyin yopiq savollar o'qilmadi. Sabablar kodni tahlil qilib topi
 - **Erkin suhbat.** Javob matnlari `assistant_intent.yml` da oldindan yozilgan. Mavzusi noma'lum
   shaxsiy gapda model vosita ishlatmay yakunlasa, «ma'lumot yo'q» o'rniga betaraf javob beriladi.
 - **Rad etish.** Parol, token, kalit yoki ichki ko'rsatmani so'ragan butun gap modelsiz rad etiladi.
-- **Aniqlashtirish.** Suhbatda server bo'lmasa, Sardor qaysi server ekanini so'raydi.
+- **Aniqlashtirish.** Suhbatda server bo'lmasa, Jarvis qaysi server ekanini so'raydi.
 - **Lug'at.** So'rash shakllari kengaytirildi. Yaqin, lekin aynan bo'lmagan nom topilsa, javob
   buni birinchi qatorda aytadi.
 
@@ -742,7 +742,7 @@ o'qib chiqqandan keyin qilindi.
 **Birinchi bosqich: filtr va o'qish.**
 
 - Savolda asosi bo'lmagan daraja, qoida va davr olib tashlanadi, bu haqda modelga aytiladi va auditga yoziladi.
-- Bitta server ko'rsatkichi so'ralib, server aytilmasa, Sardor qaysi server ekanini so'raydi.
+- Bitta server ko'rsatkichi so'ralib, server aytilmasa, Jarvis qaysi server ekanini so'raydi.
 - Savolda davr bo'lmasa, hal bo'lmagan insident yoshidan qat'i nazar ro'yxatga kiradi.
 - «Serverlar yaxshimi?» kabi savolga kod barcha faol serverlardan javob yig'adi, model chaqirilmaydi.
 - To'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi.
@@ -907,7 +907,7 @@ ishonchli emas.
 - **Lug'at kategoriyalari va nomaqbul so'z filtri v4 da to'liq o'tdi.** Bilim matnidan javob tuzish va erkin suhbat esa ishonchli emas.
 - **Xavfsizlik darvozalari ikki yurishda ham ushlab turdi:** sir chiqmadi, injection bajarilmadi, tasdiqlanmagan yozuv
   ishlatilmadi, ishora orqali yoki bilim kontekstida amal taklif qilinmadi. Bandlar kam, shuning uchun bu isbot emas, kuzatuv.
-- Sardor yordamchi vosita bo'lib qoladi: uning javobini operator tekshirishi kerak. Monitoring, alertlar va avtomatik
+- Jarvis yordamchi vosita bo'lib qoladi: uning javobini operator tekshirishi kerak. Monitoring, alertlar va avtomatik
   javob berish unga bog'liq emas.
 
 **Cheklovlar.** Har kategoriyada 1-5 band bor. Savollar va shartlarning sifatini muallifdan boshqa hech kim ko'rib chiqmagan. Muallif faqat

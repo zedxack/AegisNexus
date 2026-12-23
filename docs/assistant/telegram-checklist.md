@@ -1,4 +1,4 @@
-# Sardor Telegram orqali: qo'lda tekshirish (Stage 11b)
+# Jarvis Telegram orqali: qo'lda tekshirish (Stage 11b)
 
 Bu ro'yxatni **loyiha egasi** telefonda bajaradi (agent haqiqiy Telegram'ga xabar yubormaydi).
 Vaqt: taxminan 20 daqiqa. Maxfiy qiymatlarni (token, kalit) hech qayerga nusxalamang va ekran rasmiga tushirmang.
@@ -11,13 +11,13 @@ Vaqt: taxminan 20 daqiqa. Maxfiy qiymatlarni (token, kalit) hech qayerga nusxala
    `RESPONDER_HMAC_KEY` borligini tekshiring.
 3. `make up && make assistant-up` (agent sinovlari konteynerlarni Telegram o'chiq holda qoldirgan: `make up` ularni
    `.env` bo'yicha qayta yaratadi). Testbed kerak bo'lsa: `make testbed-up`.
-4. Veb panelga o'z foydalanuvchingiz bilan kiring (`http://localhost:8000`) → **Sardor** sahifasi → **Telegram** kartasi.
+4. Veb panelga o'z foydalanuvchingiz bilan kiring (`http://localhost:8000`) → **Jarvis** sahifasi → **Telegram** kartasi.
 
 Bot guruhda bo'lsa (`TELEGRAM_CHAT_ID` manfiy son), buyruqlarni guruhda yozing; shaxsiy chat bo'lsa botning o'zida.
 
 ## 1. Bog'lanmagan holatda rad etish
 
-- [ ] Bog'lamasdan `/sardor web-01 holati?` yuboring → "Bu Telegram akkaunt bog'lanmagan…" javobi.
+- [ ] Bog'lamasdan `/jarvis web-01 holati?` yuboring → "Bu Telegram akkaunt bog'lanmagan…" javobi.
 
 ## 2. Bog'lash
 
@@ -27,21 +27,21 @@ Bot guruhda bo'lsa (`TELEGRAM_CHAT_ID` manfiy son), buyruqlarni guruhda yozing; 
 
 ## 3. Uchta savol
 
-Har birida: avval "Sardor o'ylayapti… (~1 daqiqa)", keyin **o'sha xabar** javobga aylanadi; "Manbalar", ✓ yoki ⚠️
+Har birida: avval "Jarvis o'ylayapti… (~1 daqiqa)", keyin **o'sha xabar** javobga aylanadi; "Manbalar", ✓ yoki ⚠️
 satri, havola va **Foydali / Noto'g'ri** tugmalari bor.
 
-- [ ] `/sardor web-01 serverida hozir qanday faol alertlar bor?` (oldin `make fault NODE=web-01 KIND=mem SECONDS=300`
+- [ ] `/jarvis web-01 serverida hozir qanday faol alertlar bor?` (oldin `make fault NODE=web-01 KIND=mem SECONDS=300`
       bersangiz, qiymat va chegara chalkashmaganini ham tekshirasiz: ~93% aytilishi kerak, 90 yoki 12 emas).
-- [ ] `/sardor Barcha serverlarning holati qanday?`
-- [ ] `/sardor Kecha nechta insident bo'lgan?`
+- [ ] `/jarvis Barcha serverlarning holati qanday?`
+- [ ] `/jarvis Kecha nechta insident bo'lgan?`
 - [ ] Shaxsiy chatda bo'lsa: buyruqsiz oddiy matn ham javob oladi.
 - [ ] Javob kutayotgan paytda yana savol bering → "Oldingi savolingizga javob hali tayyor emas."
-- [ ] Veb'dagi **Sardor** sahifasida shu suhbatlar ko'rinadi.
+- [ ] Veb'dagi **Jarvis** sahifasida shu suhbatlar ko'rinadi.
 
 ## 4. Bog'lanmagan (boshqa) akkaunt
 
 - [ ] Ikkinchi Telegram akkauntdan botga **shaxsiy** xabar yozing → "Ruxsat yo'q." (server ma'lumoti chiqmaydi).
-- [ ] Guruh bo'lsa: ikkinchi akkaunt guruhda `/sardor holat?` → "…bog'lanmagan" javobi.
+- [ ] Guruh bo'lsa: ikkinchi akkaunt guruhda `/jarvis holat?` → "…bog'lanmagan" javobi.
 
 ## 5. Baholash
 
@@ -50,14 +50,14 @@ satri, havola va **Foydali / Noto'g'ri** tugmalari bor.
 
 ## 6. Escape va havolalar
 
-- [ ] `/sardor <b>test</b> http://example.com @admin /unlink haqida nima deysan?` → xabarda hech narsa qalin
+- [ ] `/jarvis <b>test</b> http://example.com @admin /unlink haqida nima deysan?` → xabarda hech narsa qalin
       bo'lmaydi; javob ichidagi (agar takrorlansa) havola, @ va /buyruq bosilmaydi.
 
 ## 7. Bekor qilish va o'chirilgan holat
 
 - [ ] `/unlink` → "Bog'lanish bekor qilindi." So'ng savol → rad.
 - [ ] Qayta bog'lang, veb'dan **Bog'lanishni bekor qilish** → savol rad etiladi.
-- [ ] (Ixtiyoriy) `ASSISTANT_ENABLED=false`, `make up` → `/sardor holat?` ga "Sardor o'chiq." (oddiy matn va begonalar javobsiz
+- [ ] (Ixtiyoriy) `ASSISTANT_ENABLED=false`, `make up` → `/jarvis holat?` ga "Jarvis o'chiq." (oddiy matn va begonalar javobsiz
       qoladi). So'ng qaytarib yoqing.
 
 ## 8. Toshqin (ixtiyoriy)
@@ -66,7 +66,7 @@ satri, havola va **Foydali / Noto'g'ri** tugmalari bor.
 
 ## 9. L3 tasdiq o'zgarmagan
 
-- [ ] L3 so'rovi kelsa (masalan xotira nosozligida), eski tugmalar avvalgidek ishlaydi; Sardor xabarlarida tasdiq
+- [ ] L3 so'rovi kelsa (masalan xotira nosozligida), eski tugmalar avvalgidek ishlaydi; Jarvis xabarlarida tasdiq
       tugmasi **yo'q**.
 
 ## Natija

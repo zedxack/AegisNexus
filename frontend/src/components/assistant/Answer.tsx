@@ -86,7 +86,7 @@ function ProposalCard({ p }: { p: Proposal }) {
   );
 }
 
-function FeedbackRow({ messageId, saved }: { messageId: string; saved: Feedback | null }) {
+function FeedbackRow({ name, messageId, saved }: { name: string; messageId: string; saved: Feedback | null }) {
   const mut = useFeedback();
   const [wrong, setWrong] = useState(false);
   const [text, setText] = useState(saved?.correction ?? "");
@@ -109,7 +109,7 @@ function FeedbackRow({ messageId, saved }: { messageId: string; saved: Feedback 
           <div className="field">
             <label htmlFor={`fix-${messageId}`}>{s.assistant.correction}</label>
             <textarea id={`fix-${messageId}`} className="input" rows={3} maxLength={800} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`fixh-${messageId}`} />
-            <span id={`fixh-${messageId}`} className="tiny dim">{s.assistant.correctionHint}</span>
+            <span id={`fixh-${messageId}`} className="tiny dim">{s.assistant.correctionHint(name)}</span>
           </div>
           <div><button type="submit" className="btn" disabled={mut.isPending}>{s.assistant.send}</button></div>
         </form>
@@ -157,7 +157,7 @@ export function Answer({ name, a, phase, proposals, feedback, footer }: {
           <Cites a={a} />
           <Checks a={a} />
           {proposals.map((p) => <ProposalCard key={p.id} p={p} />)}
-          {a.messageId && <FeedbackRow key={a.messageId} messageId={a.messageId} saved={feedback} />}
+          {a.messageId && <FeedbackRow key={a.messageId} name={name} messageId={a.messageId} saved={feedback} />}
         </>
       )}
       {footer}

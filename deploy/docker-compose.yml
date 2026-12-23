@@ -85,7 +85,7 @@ services:
       AUTOREMEDIATION_ENABLED: ${AUTOREMEDIATION_ENABLED:-true}
       RESPONDER_HMAC_KEY: ${RESPONDER_HMAC_KEY:-}
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
-      ASSISTANT_NAME: ${ASSISTANT_NAME:-Sardor}
+      ASSISTANT_NAME: ${ASSISTANT_NAME:-Jarvis}
       ASSISTANT_MEMORY_TURNS: ${ASSISTANT_MEMORY_TURNS:-4}
       ASSISTANT_KNOWLEDGE_ENABLED: ${ASSISTANT_KNOWLEDGE_ENABLED:-true}
       PROFANITY_FILE: /etc/aegis/rules/profanity.yml
@@ -130,7 +130,7 @@ services:
       # Assistant (ADR 0011): off by default; the model containers run only with
       # `make assistant-up` (profile "assistant"). Tools use the read-only aegis_assistant role.
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
-      ASSISTANT_NAME: ${ASSISTANT_NAME:-Sardor}
+      ASSISTANT_NAME: ${ASSISTANT_NAME:-Jarvis}
       ASSISTANT_MEMORY_TURNS: ${ASSISTANT_MEMORY_TURNS:-4}
       ASSISTANT_KNOWLEDGE_ENABLED: ${ASSISTANT_KNOWLEDGE_ENABLED:-true}
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}
@@ -265,7 +265,7 @@ services:
       # Assistant over Telegram (ADR 0011 T4): the one process that reads the bot's updates also
       # answers questions. Same switch, role and name as the backend.
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
-      ASSISTANT_NAME: ${ASSISTANT_NAME:-Sardor}
+      ASSISTANT_NAME: ${ASSISTANT_NAME:-Jarvis}
       ASSISTANT_MEMORY_TURNS: ${ASSISTANT_MEMORY_TURNS:-4}
       ASSISTANT_KNOWLEDGE_ENABLED: ${ASSISTANT_KNOWLEDGE_ENABLED:-true}
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}

@@ -275,7 +275,7 @@ o'tkazilmagan — "v3 yaxshiroq o'qiladi" degan da'vo o'lchanmagan.
 (internetsiz). L3 tasdiq: belgi ("Nishon, qadamlar va dry-run natijasini tekshirdim") → "Tasdiqlash" faollashadi;
 "Rad etish" har doim faol; qaror o'sha `decide()` yo'lidan o'tadi. Kill switch: tasdiq oynasi, faqat admin, env=false ustun.
 Grafiklarda adaptiv kutilgan oraliq va statik chegaralar (DESIGN §5); foizli ko'rsatkichlar doim 0–100 shkalada.
-Moslashuv: ≤ 1100 px ikonkali menyu, ≤ 760 px pastki menyu va bitta ustun. API shartnomasi o'zgarmadi; Sardor sahifasi
+Moslashuv: ≤ 1100 px ikonkali menyu, ≤ 760 px pastki menyu va bitta ustun. API shartnomasi o'zgarmadi; Jarvis sahifasi
 uchun faqat o'qiydigan qo'shimchalar kiritildi (thesis 11 §10).
 
 **Maketdan ataylab chekinishlar** (maketda bor, API da ma'lumoti yo'q yoki qoidaga zid — qo'yilmadi yoki almashtirildi):
@@ -301,8 +301,8 @@ havolasining `aria-label`i ko'rinadigan matnga mos emas edi (`label-content-name
 
 **Skrinshotlar** (`docs/thesis/10-dashboard/`, o'tgan yugurishdan): 01 login, 02 umumiy holat, 02b kill switch oynasi,
 03/03b/04 insident (kutilmoqda / belgi qo'yilgan / tasdiqlangan), 05/05b server, 06 insidentlar, 07/08 amallar,
-09 playbooklar, 10 himoyalar, 11 eksperimentlar, 12 Sardor o'chiq, 13 planshet 1024; 21–31 telefon 390 (login, umumiy,
-serverlar, ro'yxatlar, menyu, Sardor o'chiq, tasdiq, server). Suratlar reviewer tuzatishlaridan keyingi yugurishdan;
+09 playbooklar, 10 himoyalar, 11 eksperimentlar, 12 Jarvis o'chiq, 13 planshet 1024; 21–31 telefon 390 (login, umumiy,
+serverlar, ro'yxatlar, menyu, Jarvis o'chiq, tasdiq, server). Suratlar reviewer tuzatishlaridan keyingi yugurishdan;
 o'sha yugurishda ham desktop 6/6, telefon 2/2. To'liq `make test`: backend 653 (5 skipped), agent 95, Vitest 64.
 
 **Cheklovlar.** 29-suratda cpu tasdig'i xotira nomli insidentda turibdi (bitta serverda bitta ochiq insident, §8);

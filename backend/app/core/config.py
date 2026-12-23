@@ -108,7 +108,7 @@ class Settings(BaseSettings):
 
     # Assistant (ADR 0011). OFF by default; the name is configuration, never hard-coded.
     assistant_enabled: bool = False
-    assistant_name: str = "Sardor"
+    assistant_name: str = "Jarvis"
     assistant_llm_url: str = "http://assistant-llm:8080"
     assistant_embed_url: str = "http://assistant-embed:8080"
     # Read-only Postgres role for the tools (migration 0010); password from the env only.

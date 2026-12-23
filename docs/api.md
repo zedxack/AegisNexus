@@ -69,7 +69,7 @@ server baribir 403/409 bilan tekshiradi. Dev: `make frontend-dev` (Vite `/api` n
 ## Yordamchi (Stage 11a-2, ADR 0011): `/api/v1/assistant`
 Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa olmaydi) → barcha endpoint'lar **404**.
 `experiment_runs` da `running` yozuv bo'lsa → **503** (runner model konteynerlarini to'xtatadi). Yordamchi nomi
-`ASSISTANT_NAME` dan (standart "Sardor"). Model konteynerlari: `make assistant-up` / `make assistant-down`.
+`ASSISTANT_NAME` dan (standart "Jarvis"). Model konteynerlari: `make assistant-up` / `make assistant-down`.
 
 | Metod va yo'l | Rol | Tavsif |
 |---|---|---|
@@ -121,7 +121,7 @@ band bo'lsa `queued` hodisasi, 120 s dan keyin `queue_timeout`). Butun savolga 1
 `answer_sha256` xeshini saqlaydi. Taklif 30 daqiqadan keyin `expired` bo'ladi (har savol va sessiyani o'qishdan oldin
 tekshiriladi); taklif o'zi tayangan bloklarni `citations` da saqlaydi.
 
-**Bilim (ADR 0011 T5):** Sardor modeli o'qitilmaydi; operatorlar yozgan va admin tasdiqlagan matnlar `search_knowledge` tool'i
+**Bilim (ADR 0011 T5):** Jarvis modeli o'qitilmaydi; operatorlar yozgan va admin tasdiqlagan matnlar `search_knowledge` tool'i
 orqali o'qiladi (`ASSISTANT_KNOWLEDGE_ENABLED=false` bo'lsa tool yo'q). `aegis_assistant` roli `assistant_knowledge`
 jadvaliga **kirmaydi**, faqat `assistant_knowledge_approved` view'iga (faqat `approved`). Natija `kN` data bloki (600 token
 umumiy byudjetda); bilim bloki ko'ringan savolda `propose_action` rad etiladi; javob oxiriga "operatorlar tasdiqlagan
@@ -137,7 +137,7 @@ hech qachon — migratsiya ham shunday; parol berilmasa mavjud rol o'zgartirilma
 SPLIT=dev|test [OUT=…]` (`python -m app.assistant eval run|score|human`, docs/assistant/eval). `--as`siz CLI host operatori
 (`cli`, admin) sifatida ishlaydi.
 
-**Sozlamalar (env)**: `ASSISTANT_ENABLED` (false), `ASSISTANT_NAME` (Sardor), `ASSISTANT_DB_PASSWORD` (majburiy; o'qish
+**Sozlamalar (env)**: `ASSISTANT_ENABLED` (false), `ASSISTANT_NAME` (Jarvis), `ASSISTANT_DB_PASSWORD` (majburiy; o'qish
 uchun `aegis_assistant` roli), `ASSISTANT_LLM_URL` / `ASSISTANT_EMBED_URL` (compose ichidagi nomlar),
 `ASSISTANT_TIMEOUT_SECONDS` (180), `ASSISTANT_QUEUE_WAIT_SECONDS` (120), `ASSISTANT_RATE_LIMIT_COUNT` (10) /
 `_WINDOW_SECONDS` (600), `ASSISTANT_PROPOSAL_TTL_SECONDS` (1800), `ASSISTANT_TOOL_TOKEN_BUDGET` (600),
@@ -154,7 +154,7 @@ Har kim faqat **o'z** akkauntini boshqaradi. Yordamchi o'chiq bo'lsa ham ishlayd
 | `DELETE /telegram-link` | viewer+ (CSRF) | Bog'lanish va ochiq kodni o'chiradi: `{linked: false, revoked}`. |
 
 Bot buyruqlari (faqat `TELEGRAM_CHAT_ID` chatida; `responder` jarayoni; `/buyruq@boshqabot` bajarilmaydi, nomsiz yoki o'z botimiz nomi bilan ishlaydi): `/link KOD`, `/unlink`, `/help`,
-`/sardor savol`; shaxsiy chatda oddiy matn ham savol. Baholash tugmalari `ASSISTANT_TELEGRAM_KEY` bilan imzolanadi.
+`/jarvis savol`; shaxsiy chatda oddiy matn ham savol. Baholash tugmalari `ASSISTANT_TELEGRAM_KEY` bilan imzolanadi.
 Takliflarni Telegram'dan qabul qilib bo'lmaydi; L3 tasdiq o'zgarmagan.
 
 Sozlamalar (`responder`): `ASSISTANT_ENABLED`, `ASSISTANT_NAME`, `ASSISTANT_DB_PASSWORD`, `ASSISTANT_TELEGRAM_KEY`,
