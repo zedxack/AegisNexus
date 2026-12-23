@@ -15,6 +15,9 @@ hammasi **audit**ga tushadi va buni Jarvisdan **o'zbekcha so'rash** mumkin. Noso
 make assistant-up     # model xotiraga yuklanadi va isitiladi
 make demo-check       # hech narsani o'zgartirmaydi; oxirgi qatori READY bo'lishi kerak
 ```
+Keyin **Jarvis** sahifasida suhbatni bir marta yoqib, salomlashishini eshiting va o'chiring: backend qayta ishga tushgach, birinchi salom 4 soniyacha kutdiradi,
+keyingilari darhol aytiladi. Shu bilan mikrofon va karnay ham tekshiriladi.
+
 `FIX` qatori sababni va buyruqni aytadi. Eng ko'p uchraydigani: mashqdan keyin playbook cooldown'da yoki soatlik limiti tugagan
 (`kill_cpu_hog`: 10 daqiqa, soatiga 2 marta; `restart_failed_service`: 2 daqiqa, soatiga 3 marta). Shuning uchun **oxirgi mashq himoyadan kamida bir soat oldin** tugasin.
 
@@ -27,7 +30,7 @@ Kutish vaqtlari `baseline-full-01a27c5a-wsl2` eksperimentidan olingan (shu noutb
 |---|---|---|---|
 | 0:00 | **Umumiy holat** sahifasi | 3 server, faol insident yo'q | Har serverda agent bor, u 15 soniyada bir marta HTTPS orqali o'lchov yuboradi. |
 | 0:45 | Terminal: `make fault NODE=web-01 KIND=stop-service SECONDS=180` | nginx to'xtadi | Bu haqiqiy nosozlik: veb-server jarayoni o'chirildi. |
-| 1:00 | **Jarvis** sahifasi, "Jarvis bilan gaplashish", "Jarvis, serverlar holati qanday?" | Javob ekranda va ovozda | Javobdagi har bir son bazadan olinadi va manbasi ko'rsatiladi. Internet ishlatilmaydi. "Rahmat" deb suhbatni tugating. |
+| 1:00 | **Jarvis** sahifasi, "Jarvis bilan gaplashish", "Jarvis, serverlar holati qanday?" | Javob ekranda va ovozda | Javobdagi har bir son bazadan olinadi va manbasi ko'rsatiladi. Internet ishlatilmaydi. Javobdan keyin "Suhbatni tugatish" tugmasini bosing. |
 | 1:30 | **Insidentlar**, yangi insident | Alert o'rtacha **44 s** da, tiklanish o'rtacha **92 s** da | L1 daraja: xavfsiz amal, odam kutilmaydi. Playbook servisni qayta ishga tushirdi va natijani o'zi tekshirdi. |
 | 3:00 | Terminal: `make fault NODE=web-01 KIND=cpu SECONDS=420` | CPU 100 % ga chiqadi (server sahifasi) | Endi xavfliroq holat: bitta jarayon protsessorni band qildi. |
 | 3:15 | **Playbook'lar**, keyin **Himoyalar** | Darajalar, cooldown, kill switch, circuit breaker | Avtomatika cheklangan: agent faqat ruxsat etilgan amal turlarini bajaradi, ixtiyoriy buyruq yo'q. |
