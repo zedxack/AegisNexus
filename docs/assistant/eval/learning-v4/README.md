@@ -26,8 +26,10 @@ oldin ham, keyin ham o'qimaydi.
 
 ### Saqlash bo'yicha tuzatish (2026-12-23, to'plam yozilishidan oldin)
 
-Muallif Gemini CLI bo'lib, uni ZeD ruxsati bilan noutbukdagi Claude sessiyasi ishga tushiradi. Gemini alohida papkada
-ishlaydi, unda faqat `AUTHOR.md` va SCHEMA nusxasi bor. Uning ekranga chiqargan matni saqlanmaydi, Claude faqat
+Muallif Gemini modeli bo'lib, uni ZeD ruxsati bilan noutbukdagi Claude sessiyasi Google'ning Antigravity CLI (`agy`)
+dasturida ishga tushiradi: Gemini CLI bu hisobda endi ishlamaydi. Model nomi ochiq ko'rsatiladi va yurish yozuvida
+qoladi, chunki `agy` da Claude modellari ham bor. Gemini alohida papkada ishlaydi, unda faqat `AUTHOR.md` va SCHEMA nusxasi
+bor, buyruq bajarishga ruxsati yo'q. Uning ekranga chiqargan matni saqlanmaydi, `agy` saqlagan suhbat o'chiriladi. Claude faqat
 `--check` natijasini, fayl nomlarini va uchta xeshni ko'radi. To'plam repodan tashqarida, noutbukdagi yopiq papkada
 turadi, shuning uchun AUTHOR.md dagi «faqat fleshkada» qoidasi kengaytirildi.
 

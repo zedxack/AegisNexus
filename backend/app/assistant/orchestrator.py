@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.assistant import facts, first_read, grounding, intent, knowledge, postcheck
+from app.assistant import denial, facts, first_read, grounding, intent, knowledge, postcheck
 from app.assistant.format import Block, render_excerpt, truncation_note, utf8_bytes
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
@@ -187,7 +187,6 @@ SCOPED_TOOLS = ("list_alerts", "list_incidents", "list_actions")
 EVERY_HOST = re.compile(
     r"boshqa|qolgan|har bir|barcha|hamma|solishtir|qaysi server|tashqari|jami|umumiy|\d+siz\b"
 )
-ROLE_HOST = re.compile(r"fayl|\bweb|\bveb|\bdb\b|baza|database")  # a server named by its role
 
 
 def host_scope(
@@ -214,7 +213,7 @@ def host_scope(
     if len(named) == 1 and (inferred or not EVERY_HOST.search(q)):
         if have != named[0]:
             return parsed.model_copy(update={"hostname": named[0]}), "host_from_question"
-    elif not named and have is not None and not ROLE_HOST.search(q):
+    elif not named and have is not None and not grounding.ROLE_HOST.search(q):
         return parsed.model_copy(update={"hostname": None}), "host_not_in_question"
     return parsed, ""
 
@@ -949,6 +948,13 @@ class Orchestrator:
             self.steps[-1].note = "; ".join(
                 filter(None, [self.steps[-1].note, f"id_as_server: {', '.join(renamed)}"])
             )
+        true, shown = denial.corrected(
+            fa.answer, self.question, self.ctx.now.date(), self.ctx.enums.hosts, texts
+        )
+        if shown:  # the new text rests on these blocks, whatever the model cited
+            cited = list(dict.fromkeys([*fa.citations, *shown]))
+            fa = fa.model_copy(update={"answer": true, "citations": cited})
+            self.steps[-1].note = "; ".join(filter(None, [self.steps[-1].note, "denied_rows"]))
         checked_text = fa.answer
         extra = ""
         kept: list[Hypothesis] = []
@@ -1049,7 +1055,7 @@ class Orchestrator:
             not known
             and getattr(parsed, "hostname", None) is not None
             and grounding.every_server(tool, self.question)
-            and not ROLE_HOST.search(normalise(self.question))
+            and not grounding.ROLE_HOST.search(normalise(self.question))
         ):
             parsed, note = parsed.model_copy(update={"hostname": None}), "host_not_in_question"
         today = self.ctx.now.astimezone(UTC).date()

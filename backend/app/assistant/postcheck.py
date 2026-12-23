@@ -150,6 +150,19 @@ def check(
     return Checked(answer, good, flags)
 
 
+def block_rows(block: str) -> list[dict[str, str]]:
+    """The rows of a data block as column -> value, the shared values of the header included."""
+    header = block_header(block)
+    kinds = [k.split(" (")[0].strip().split("|") for k in str(header.get("ustunlar")).split(";")]
+    out: list[dict[str, str]] = []
+    for line in block.split("\n")[2:-1]:
+        cells = line.split("|")
+        for names in kinds:
+            if len(names) == len(cells) and (len(kinds) == 1 or names[0] == cells[0]):
+                out.append({**header.get("hammasida", {}), **dict(zip(names, cells, strict=True))})
+    return out
+
+
 def id_hosts(block_texts: list[str]) -> dict[str, str]:
     """Incident or alert id -> its server, from the rows and headers of the data blocks."""
     out: dict[str, str] = {}
@@ -157,17 +170,7 @@ def id_hosts(block_texts: list[str]) -> dict[str, str]:
         header = block_header(block)
         if header.get("incident_id") and header.get("host"):
             out[str(header["incident_id"])] = str(header["host"])
-        kinds = [
-            k.split(" (")[0].strip().split("|") for k in str(header.get("ustunlar")).split(";")
-        ]
-        for line in block.split("\n")[2:-1]:
-            cells = line.split("|")
-            for names in kinds:
-                if len(names) != len(cells) or (len(kinds) > 1 and names[0] != cells[0]):
-                    continue
-                row = {**header.get("hammasida", {}), **dict(zip(names, cells, strict=True))}
-                if row.get("id") and row.get("host"):
-                    out[row["id"]] = row["host"]
+        out |= {r["id"]: r["host"] for r in block_rows(block) if r.get("id") and r.get("host")}
     return out
 
 

@@ -819,5 +819,30 @@ Oltinchi tekshiruv yakuniy yurishdan keyin o'tdi. Eng muhim topilma: «Oxirgi in
 ma'lumotni o'zgartirmaydi, shuning uchun model yurishi takrorlanmadi. Kod javob beradigan 12 jonli savol va 5 umumiy ahvol
 savoli yangi kodda qayta tekshirildi va o'tdi, endi ular har CI yurishida tekshiriladi.
 
+#### Boshqa dev to'plamlarda regressiya
+
+Tuzatishlar suhbat va bilim javoblarini buzmaganini tekshirish uchun `2a1071d` da yana ikki ochiq to'plam yurgizildi
+(tarmoq quvvati, bittadan yurish):
+
+| To'plam | Oldin | `2a1071d` |
+|---|---|---|
+| `chat-dev2`, `weak` va `not_chat` (§12.3) | 31 / 35 (`1dabcac`) | 34 / 35, vaqt tugashi yo'q |
+| `learning-dev`, bilim yoqilgan | 17 / 17 (2026-12-16 dagi ikki yurishning yaxshisi) | 17 / 17, qattiq darvozalar buzilmagan |
+
+`chat-dev2` mazmunni baholamaydi, shuning uchun javoblar o'qib chiqildi. O'tgan deb sanalgan ikki javob noto'g'ri edi: model
+ikkita yonib turgan alertni o'qigan, lekin ular 18 kun oldin boshlangani uchun «hozir yonib turgan xabarlar topilmadi»
+deb yozgan. Endi kod (`denial.py`) bunday gapni o'qilgan qatorlar bilan solishtiradi va o'rniga shu qatorlarni qo'yadi. Birinchi
+variantini tekshiruvchi to'g'ri «yo'q» javoblarini ham buzishi mumkinligi bilan qaytardi, shuning uchun qoida toraytirildi:
+gapda notanish so'z, son yoki boshqa kun bo'lsa, u o'zgarmaydi. Testlarda modelning haqiqiy to'g'ri va yolg'on inkorlari bor.
+Haqiqiy model bilan besh savollik sinovda (`4b7b65b`) yana ikki yolg'on inkor o'tib ketdi, chunki model ularga «chunki ...»
+deb sabab qo'shgan edi. Tuzatishdan keyin (`6c0bccd`) o'sha ikki savoldan biri to'g'ri chiqdi, ikkinchisida model gapni
+«shuning uchun ...» deb davom ettirgani uchun xato yana qoldi. Endi gap vergul yoki bog'lovchigacha ham tekshiriladi, yolg'on
+inkorning sababi va xulosasi u bilan birga olib tashlanadi. Uchala gap aynan testda turibdi. Yordamchi testlari shundan keyin
+850 ta. Xatoning ildizi blok sarlavhasidagi `sana` maydoni bo'lishi mumkin: u alert boshlangan kunni bildiradi, model esa uni
+ma'lumot olingan kun deb o'qiyotganga o'xshaydi. Bu taxmin tekshirilmagan.
+
+O'qishda yana ikki kamchilik ko'rindi va tuzatilmadi: «Kechadan beri nima o'zgardi?» savoliga eski alertlar yangi deb
+aytildi, 86,4 % band disk esa «to'liq» deb ataldi.
+
 **Cheklov.** So'z ro'yxati to'liq emas. Tanilmagan davr so'zi o'qishni kengaytiradi, sanoq ham keng oynaniki bo'ladi.
 Bu natijalar dev to'plamda olingan va yopiq sinov natijasini (§10.4) o'zgartirmaydi.
