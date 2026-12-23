@@ -81,7 +81,7 @@ async def _ensure_test_database() -> None:
         await conn.close()
 
 
-async def _ensure_yesterday_partition() -> None:
+async def ensure_test_partitions() -> None:
     """The migration creates partitions from TODAY on, the maintenance loop also keeps yesterday
     (days_back=1). Tests write samples up to a few minutes into the past, which fell into the
     missing yesterday partition during the first minutes after 00:00 UTC (flaky CheckViolation).
@@ -105,7 +105,7 @@ def migrated_database() -> Iterator[None]:
     cfg = alembic_config()
     command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
-    asyncio.run(_ensure_yesterday_partition())
+    asyncio.run(ensure_test_partitions())
     yield
     command.downgrade(cfg, "base")
 
