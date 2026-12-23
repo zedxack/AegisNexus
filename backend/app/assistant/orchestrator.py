@@ -463,6 +463,8 @@ class Orchestrator:
     def _refusal(self, reason: str, flags: list[dict[str, Any]] | None = None) -> Outcome:
         """12b: cannot_do (status `refused`) only when the question asks to DO something (or for a
         secret); any other question that cannot be answered is `insufficient_data`."""
+        if postcheck.degenerate(reason):
+            reason, flags = "model sababini yoza olmadi.", [{"flag": "degenerate_answer"}]
         checked = postcheck.check(reason, [], set(), [], question=self.question)
         flags = [*(flags or []), *checked.flags]
         if self._is_action():
@@ -989,7 +991,7 @@ class Orchestrator:
         )
         if isinstance(fa, FinalExplain) and not checked.rejected:
             out.hypotheses = [h.model_dump() for h in kept]
-            out.missing_data = list(fa.missing_data)
+            out.missing_data = [x for x in fa.missing_data if not postcheck.degenerate(x)]
             if dropped:
                 out.missing_data.append(f"{NO_EVIDENCE} ({', '.join(dropped)})")
                 out.flags.append({"flag": "hypothesis_without_evidence", "causes": dropped})

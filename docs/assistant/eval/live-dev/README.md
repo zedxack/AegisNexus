@@ -9,7 +9,8 @@ o'zini tekshiradi. Savollar va kutilgan qiymatlar model yurishidan oldin yozilga
 ham yozgan, shuning uchun natija umumiy aniqlikni isbotlamaydi.
 
 LD29–LD35 savollari birinchi jonli yurishdan keyin, tuzatilgan kod yurgizilishidan oldin qo'shilgan:
-tuzatishlar faqat LD01–LD28 ga moslashib qolmaganini ko'rsatadi. LD36–LD45 ham shunday, ikkinchi tuzatishdan oldin.
+tuzatishlar faqat LD01–LD28 ga moslashib qolmaganini ko'rsatadi. LD36–LD45
+ikkinchi tuzatish bilan birga, u yurgizilishidan oldin yozilgan.
 
 Shu paytda baho ham qattiqlashdi: bir so'zni to'rt marta ketma-ket takrorlagan javob o'tmaydi, LD11 va LD26 ga `must_not`
 qo'shildi. Sababi: `fe4f10c` da LD19 («CPU yuklanishi» va oltmishta bir xil belgi) va LD26 (yomonroq server noto'g'ri

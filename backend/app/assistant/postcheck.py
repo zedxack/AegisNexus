@@ -38,16 +38,20 @@ def degenerate(text: str) -> bool:
     no answer uses (live-dev LD19: "CPU yuklanishi" and 60 Arabic marks)."""
     words = text.lower().split()
     if any(
-        len(set(words[n : n + 4])) == 1 and words[n] not in ("|", "-")
+        len(set(words[n : n + 4])) == 1 and words[n] not in ("|", "-") and words[n][-1] not in ",;"
         for n in range(len(words) - 3)
     ):
         return True
-    if re.search(r"([^\W\d_][^\n]{1,60}?)(?:(?:\s*\1){3}|(?:[\s,;]*\1){5})", text):
+    if re.search(r"\b([^\W\d_][^\n]{0,60}?[^\s,;])(?:(?:\s*\1){3}|(?:[\s,;]*\1){9})", text):
+        return True
+    sentences = [s.strip().lower() for s in re.split(r"[.!?\n]+", text)]
+    if any(len(s) > 24 and sentences.count(s) > 2 for s in set(sentences)):
         return True
     foreign = [
         ch
         for ch in text
         if unicodedata.category(ch)[0] in "LM"
+        and not "\ufe00" <= ch <= "\ufe0f"  # the emoji style mark
         and not unicodedata.name(ch, "").startswith(
             ("LATIN", "CYRILLIC", "GREEK", "MICRO", "MODIFIER LETTER", "COMBINING")
         )

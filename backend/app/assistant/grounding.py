@@ -22,6 +22,8 @@ if TYPE_CHECKING:  # tools.py needs `names_period`
     from app.assistant.format import Block
     from app.assistant.tools import ToolArgs
 
+NEWEST_NOTE = "faqat eng oxirgisi"
+NEW_NOTE = "faqat shu davrda boshlanganlari"
 DEFAULT_HOURS = {"list_alerts": 24, "list_incidents": 168, "list_actions": 168}
 LATEST_HOURS = 720
 NOW_MINUTES = 15  # "now" for a metric: one minute can be empty after a short agent pause
@@ -77,7 +79,8 @@ _STATE = {
     "acknowledged": re.compile(r"\b(?:acknowledg|tasdiqlan|qabul qilin|принят|подтвержд)"),
     "mitigating": re.compile(r"\b(?:mitigat|bartaraf|yumshat)"),
 }
-_ACTIVE = {"open": re.compile(_STILL), "firing": re.compile(_STILL)}
+_STILL_RE = re.compile(_STILL)
+_ACTIVE = {"open": _STILL_RE, "firing": _STILL_RE}
 _LATEST = re.compile(r"\b(?:oxirgi|so'nggi|songgi|last|latest|последн)")
 _SEVERITY = {
     "critical": re.compile(
@@ -150,39 +153,10 @@ _NEWEST = {
     )
     for tool, noun in _NOUN.items()
 }
-_NEW = {
-    tool: re.compile(rf"\b(?:yangi|new|нов\w+) (?:\w+ )?{noun}") for tool, noun in _NOUN.items()
-}
-_BEGAN = {
-    tool: re.compile(
-        rf"{noun}\w*(?: \S+){{0,3}}? (?:chiq|paydo|boshlan|ochil|kel(?:di|gan)|yuz ber|appear"
-        r"|start|open(?:ed)?\b|trigger|raised|fired|появи|возник)"
-    )
-    for tool, noun in _NOUN.items()
-}
 
 
 def names_period(question: str) -> bool:
     return _PERIOD.search(_GREETING.sub(" ", normalise(question))) is not None
-
-
-def newest_only(tool: str, question: str) -> bool:
-    """ "The latest incident" is one row. Given the whole list, the model read out another one."""
-    q = normalise(question)
-    pattern = _NEWEST.get(tool)
-    if pattern is None or len(re.findall("|".join(_NOUN.values()), q)) != 1:
-        return False
-    return pattern.search(q) is not None and re.search(r"nechta|necha ta|how many", q) is None
-
-
-def asks_new(tool: str, question: str) -> bool:
-    """Only what BEGAN in the period: "did a new alert appear in the last hour?". A list call also
-    returns the older alerts that still fire, and the model reported those as new."""
-    q = _GREETING.sub(" ", normalise(question))
-    if tool not in _NOUN:
-        return False
-    began = _BEGAN[tool].search(q) is not None and _PERIOD.search(q) is not None
-    return began or _NEW[tool].search(q) is not None
 
 
 def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolArgs, dict[str, Any]]:
@@ -203,15 +177,19 @@ def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolAr
     given = {k: v for k, v in args.model_dump().items() if v is not None}
     drop: set[str] = set()
     latest = not period and (
-        newest_only(tool, q) or (tool == "list_incidents" and _LATEST.search(q) is not None)
+        (tool in _NEWEST and _NEWEST[tool].search(q) is not None)
+        or (tool == "list_incidents" and _LATEST.search(q) is not None)
     )
     if name := {"list_alerts": "state", "list_incidents": "status"}.get(tool):
         value = given.get(name)
+        newest = _NEWEST[tool].search(q)
+        if newest and value and value not in _qualified(newest[0]):
+            drop.add(name)  # "is the last incident resolved?" asks for the state
         asked = _STATE.get(str(value))
         if asked and not asked.search(_NOT_DONE.sub(" ", q)):
             drop.add(name)
         if (
-            (latest or asks_new(tool, q))
+            (latest or asks_new(tool, args, q))
             and value in _ACTIVE
             and not (_ACTIVE[value].search(q) or _NOT_DONE.search(q))
         ):
@@ -245,6 +223,8 @@ def contained(tool: str, args: ToolArgs, reads: list[tuple[str, ToolArgs, Block]
     for earlier_tool, earlier_args, block in reads:
         if earlier_tool != tool or type(earlier_args) is not type(args) or block.truncated:
             continue
+        if NEWEST_NOTE in block.text:  # one row of many
+            continue
         have = earlier_args.model_dump()
         if all(
             have[name] == value or (name not in _OWN_FIELDS and have[name] is None)
@@ -275,7 +255,7 @@ _AMOUNT = re.compile(r"qancha|necha(?! ?ta)|foiz|%|how much|percent|скольк
 _ANY_WORD = (
     r"hozir\w*|hali|ham|endi|unda|shu|o'sha|bu|iltimos|please|menga|men|uchun|now|currently|me|the|an?"
     r"|in|on|of|is|are|was|were|do|does|we|have|has|there|any|jami|hammasi|umumiy|bo'lib|ta|total|all"
-    r"|barcha\w*|hamma\w*|edi|ekan\w*|da|dan|ning|ni|server(?!lari)\w*|qaysi\w*|qayer\w*|which|where"
+    r"|barcha\w*|hamma\w*|edi|ekan\w*|da|dagi|dan|ning|ni|server(?!lari)\w*|qaysi\w*|qayer\w*|which|where"
     r"|what|ayt\w*|ber|bering|ko'rsat(?:ing|ib|chi)?|bir|sana|sanab|sanang|ro'yxat\w*|list|show|give|nechta|necha"
     r"|qancha|soni|number|count|bormi|bor|yo'qmi|mavjud\w*|в|на|по|ли|есть|сейчас|все\w*|сервер\w*"
     r"|каки\w+|како\w+|где|покажи|список|перечисли|сколько"
@@ -291,7 +271,8 @@ _WORDS = {
         r"|активн\w*|kritik|critical|warning|jiddiy|xavfli|muhim|shoshilinch|urgent|severity|severe"
         r"|daraja\w*|eng|most|критич\w*|серьезн\w*|xizmat\w*|servis\w*|service|bo'yicha|about|for|by"
         r"|qoida\w*|rule|chiq(?:qan\w*|di|dimi)|ochil\w*|kel(?:gan\w*|di|dimi)|qayd|so'ralgan|bajaril\w*"
-        r"|yangi|new|opened|created|started|muvaffaqiyatli|marta|oxirgi|so'nggi|songgi|last|latest"
+        r"|yangi|new|opened|created|start(?:ed)?|appeared|triggered|raised|fired|did|paydo"
+        r"|boshlan(?:gan\w*|di|dimi)|muvaffaqiyatli|marta|oxirgi|so'nggi|songgi|last|latest"
         r"|recent|последн\w*|ichida\w*|davomida|during|past|from|until|gacha|biror\w*|h|m|d|ч|мин|за)"
     ),
     "get_server_status": re.compile(
@@ -335,7 +316,7 @@ def answered_by(tool: str, args: ToolArgs, question: str, known: list[str]) -> b
     if needs_details(q) or "?" in q or len(known) > 1:
         return False
     for host in known:
-        q = re.sub(rf"(?<![\w-]){re.escape(host)}(?:da|dagi|ning|dan|ni)?(?![\w-])", " ", q)
+        q = _without_host(q, host)
     named = [name for name, pattern in _SUBJECT.items() if pattern.search(q)]
     metrics = [prefix for prefix, pattern in _FAMILY.items() if pattern.search(q)]
     amount = _AMOUNT.search(q) is not None
@@ -348,16 +329,92 @@ def answered_by(tool: str, args: ToolArgs, question: str, known: list[str]) -> b
         fits = tool == "get_server_status" and bool(known)
     if not fits:
         return False
+    return _all_known(tool, q)
+
+
+def _all_known(tool: str, q: str, extra: re.Pattern[str] | None = None) -> bool:
+    """Every word of a normalised question, without its host names, is in the vocabulary."""
     words = [w.strip("'%\"«»()") for w in re.split(r"[\s,;!]+|:(?!\d)", _KIND.sub(" ", q))]
-    plain = _WORDS["list" if tool in DEFAULT_HOURS else tool]
     dates = tool in DEFAULT_HOURS
+    plain = _WORDS["list" if dates else tool]
     return all(
         not w
         or plain.fullmatch(w)
         or re.fullmatch(r"\d+", w)
+        or (extra and extra.fullmatch(w))
         or (dates and (_PERIOD.search(w) or re.fullmatch(r"[\d.:/-]+", w)))
         for w in words
     )
+
+
+def _without_host(q: str, host: str) -> str:
+    return re.sub(rf"(?<![\w-]){re.escape(host)}(?:da|dagi|ning|dan|ni)?(?![\w-])", " ", q)
+
+
+_NEWEST_WORD = re.compile(
+    r"qachon|haqida|ma'lumot\w*|nima|when|about|tell|happen\w*|когда|был\w*|произош\w*"
+)
+_SEVERAL = re.compile(r"\b(?:hamma|barcha|har|all|every|each|все|nech|how many|сколько|since|beri)")
+# A qualifier of "the latest ... incident" -> the arguments that apply it.
+_QUALIFIER = {
+    r"kritik|critical": {"critical"},
+    r"warning": {"warning"},
+    r"hal (?:qilingan|bo'lgan)|yechilgan|yopilgan|resolved|closed": {"resolved", "closed"},
+    r"ochiq|open|yonib turgan|firing": {"open", "firing"},
+}
+_NEW = {
+    tool: re.compile(rf"\b(?:yangi|new|нов\w+) (?:\w+ )?{noun}") for tool, noun in _NOUN.items()
+}
+_BEGAN = re.compile(
+    r"\b(?:chiq(?:qan|di)|paydo bo'l|boshlan(?:gan|di)|ochil(?:gan|di)|kel(?:gan|di)|yuz ber"
+    r"|appeared|start(?:ed)?\b|opened|triggered|raised|fired|появил|возник)"
+)
+
+
+def _qualified(phrase: str) -> set[str]:
+    """The argument values that "the latest critical open ..." asks for."""
+    return {
+        value
+        for words, applied in _QUALIFIER.items()
+        if re.search(rf"\b(?:{words})\b", phrase)
+        for value in applied
+    }
+
+
+def newest_only(tool: str, args: ToolArgs, question: str) -> bool:
+    """ "The latest incident" is one row: given the whole list, the model read out another one.
+    Only for a whole question the code understands, whose qualifiers ("critical") are in `args`:
+    one row of the wrong kind would hide the right one."""
+    pattern = _NEWEST.get(tool)
+    q = normalise(question).strip(" ?!.")
+    if pattern is None or (found := pattern.search(q)) is None or _SEVERAL.search(q):
+        return False
+    given = args.model_dump()
+    if given.get("hostname"):
+        q = _without_host(q, given["hostname"])
+    if len(re.findall("|".join(_NOUN.values()), q)) != 1 or not _all_known(tool, q, _NEWEST_WORD):
+        return False
+    values = {given.get("severity"), given.get("state"), given.get("status")}
+    return all(
+        applied & values
+        for words, applied in _QUALIFIER.items()
+        if re.search(rf"\b(?:{words})\b", found[0])
+    )
+
+
+def asks_new(tool: str, args: ToolArgs, question: str) -> bool:
+    """Only what BEGAN in the period: "did a new alert appear in the last hour?". A list call also
+    returns the older alerts that still fire, and the model reported those as new. As above, only
+    for a whole question the code understands: otherwise nothing is left out."""
+    if tool not in _NEW:
+        return False
+    q = " ".join(_GREETING.sub(" ", normalise(question)).strip(" ?!.,").split())
+    if host := args.model_dump().get("hostname"):
+        q = _without_host(q, host)
+    if _STILL_RE.search(q) or _NOT_DONE.search(q) or not _all_known(tool, q):
+        return False
+    began = _BEGAN.search(q) is not None and _PERIOD.search(q) is not None
+    return began or _NEW[tool].search(q) is not None
 
 
 def every_server(tool: str, question: str) -> bool:

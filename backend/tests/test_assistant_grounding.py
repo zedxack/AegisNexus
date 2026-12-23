@@ -377,7 +377,17 @@ async def test_a_loop_of_the_model_is_not_an_answer(engine: AsyncEngine, cut: bo
     [
         ("web web web web", True),
         ("alert bor alert bor alert bor alert bor", True),
-        ("web-01, web-01, web-01, web-01, web-01, web-01", True),
+        ("web-01, " * 12, True),
+        (
+            "Serverda CPU yuklanishi yuqori bo'lgani uchun javob sekinlashgan va buni tekshirish. "
+            * 3,
+            True,
+        ),
+        ("db-01 da 6 ta alert: " + ", ".join(["disk_warn"] * 6) + ".", False),
+        (
+            "\u26a0\ufe0f web-01, \u26a0\ufe0f db-01, \u26a0\ufe0f file-01, \u26a0\ufe0f app-01.",
+            False,
+        ),
         ("Ha, ha, ha.", False),
         ("web-01: cpu_high, web-02: cpu_high, web-03: cpu_high, web-04: cpu_high.", False),
         ("db-01 da 1 ta, db-02 da 1 ta, db-03 da 1 ta, db-04 da 1 ta, db-05 da 1 ta.", False),
@@ -612,43 +622,74 @@ async def test_the_model_does_not_choose_the_server_of_a_metric(engine: AsyncEng
     assert len(model.requests) == 1
 
 
+INCIDENTS, ALERTS = "list_incidents", "list_alerts"
+
+
 @pytest.mark.parametrize(
-    ("tool", "question", "newest"),
+    ("tool", "args", "question", "newest"),
     [
-        ("list_incidents", "Oxirgi insident qaysi serverda bo'lgan?", True),
-        ("list_incidents", "What was the last incident?", True),
-        ("list_incidents", "Oxirgi hal qilingan insident qaysi serverda bo'lgan?", True),
-        ("list_incidents", "Oxirgi insidentlar", False),
-        ("list_incidents", "Latest incidents", False),
-        ("list_incidents", "Oxirgi 3 insident", False),
-        ("list_incidents", "Oxirgi 5 kunda hal qilingan insident qaysi serverda edi?", False),
-        ("list_incidents", "Oxirgi insident va ochiq insidentlar nechta?", False),
-        ("list_alerts", "Eng oxirgi alert qaysi serverda chiqqan?", True),
-        ("list_alerts", "Oxirgi bir soatda yangi alert chiqdimi?", False),
-        ("list_actions", "Oxirgi amal qaysi?", False),
+        (INCIDENTS, {}, "Oxirgi insident qaysi serverda bo'lgan?", True),
+        (INCIDENTS, {}, "What was the last incident?", True),
+        (INCIDENTS, {}, "Oxirgi insident qachon bo'lgan?", True),
+        (INCIDENTS, {"status": "resolved"}, "Oxirgi hal qilingan insident qaysi serverda?", True),
+        (INCIDENTS, {"hostname": "web-01"}, "web-01 dagi oxirgi insident haqida ayt", True),
+        (ALERTS, {}, "Eng oxirgi alert qaysi serverda chiqqan?", True),
+        (ALERTS, {"severity": "critical"}, "What was the last critical alert?", True),
+        # one row of any kind would hide the one that is asked for
+        (INCIDENTS, {}, "Oxirgi hal qilingan insident qaysi serverda?", False),
+        (ALERTS, {}, "What was the last critical alert?", False),
+        (INCIDENTS, {}, "web-01 dagi oxirgi insident haqida ayt", False),
+        # several rows are needed
+        (INCIDENTS, {}, "Oxirgi insidentlar", False),
+        (INCIDENTS, {}, "Latest incidents", False),
+        (INCIDENTS, {}, "Oxirgi 3 insident", False),
+        (INCIDENTS, {}, "Oxirgi 5 kunda ochilgan insident qaysi serverda edi?", False),
+        (INCIDENTS, {}, "Oxirgi insident va ochiq insidentlar nechta?", False),
+        (INCIDENTS, {}, "web-01 va db-01 dagi oxirgi insidentni ko'rsat", False),
+        (INCIDENTS, {}, "Compare the last incident with the one before it", False),
+        (INCIDENTS, {}, "Oxirgi insident va undan oldingisini solishtir", False),
+        (INCIDENTS, {}, "What happened since the last incident?", False),
+        (INCIDENTS, {}, "Последний инцидент по каждому серверу", False),
+        (ALERTS, {}, "Har bir serverdagi oxirgi alert qaysi?", False),
+        (ALERTS, {}, "Hamma serverlardagi oxirgi alert qaysi?", False),
+        (ALERTS, {}, "What was the last alert on each server?", False),
+        (ALERTS, {}, "Oxirgi alert necha marta chiqqan?", False),
+        (ALERTS, {}, "Oxirgi bir soatda yangi alert chiqdimi?", False),
+        ("list_actions", {}, "Oxirgi amal qaysi?", False),
     ],
 )
-def test_the_latest_one_is_not_the_latest_ones(tool: str, question: str, newest: bool) -> None:
-    assert grounding.newest_only(tool, question) is newest
+def test_the_latest_one_is_not_the_latest_ones(
+    tool: str, args: dict[str, object], question: str, newest: bool
+) -> None:
+    assert grounding.newest_only(tool, T.validate_args(tool, args, ENUMS), question) is newest
 
 
 @pytest.mark.parametrize(
     ("tool", "question", "new"),
     [
-        ("list_alerts", "Oxirgi bir soatda yangi alert chiqdimi?", True),
-        ("list_alerts", "Yangi alert bormi?", True),
-        ("list_alerts", "Did any alert start today?", True),
-        ("list_alerts", "Bugun qanday alertlar chiqdi?", True),
-        ("list_alerts", "Oxirgi 2 soatda alertlar bormi?", False),
-        ("list_alerts", "Qaysi alertlar chiqqan?", False),
-        ("list_alerts", "Yangi yil bilan! Alertlar bormi?", False),
-        ("list_alerts", "Yangi serverda nechta alert bor?", False),
-        ("list_incidents", "Yangi insident bormi?", True),
-        ("list_incidents", "Hal bo'lmagan insidentlar", False),
+        (ALERTS, "Oxirgi bir soatda yangi alert chiqdimi?", True),
+        (ALERTS, "Oxirgi 3 soatda yangi alert bo'ldimi?", True),
+        (ALERTS, "Yangi alert bormi?", True),
+        (ALERTS, "Did any alert start today?", True),
+        (ALERTS, "Bugun qanday alertlar chiqdi?", True),
+        (INCIDENTS, "Yangi insident bormi?", True),
+        (INCIDENTS, "Bugun insident ochildimi?", True),
+        (ALERTS, "Oxirgi 2 soatda alertlar bormi?", False),
+        (ALERTS, "Qaysi alertlar chiqqan?", False),
+        (ALERTS, "Yangi yil bilan! Alertlar bormi?", False),
+        (ALERTS, "Yangi serverda nechta alert bor?", False),
+        (ALERTS, "Are any alerts still open this morning?", False),
+        (ALERTS, "Bugun yonib turgan alertlarni chiqarib ber", False),
+        (ALERTS, "Bugungi alertlarni chiqarib ber", False),
+        (ALERTS, "Hozir yonib turgan alertlar qachon boshlangan, bugunmi?", False),
+        (ALERTS, "Alertlarni bugun kim ko'rib chiqdi?", False),
+        (ALERTS, "Yangi alertlar va hali yonib turganlarini ko'rsat", False),
+        (INCIDENTS, "Are there any incidents still open today?", False),
+        (INCIDENTS, "Hal bo'lmagan insidentlar", False),
     ],
 )
 def test_new_ones_began_in_the_period(tool: str, question: str, new: bool) -> None:
-    assert grounding.asks_new(tool, question) is new
+    assert grounding.asks_new(tool, T.validate_args(tool, {}, ENUMS), question) is new
 
 
 async def test_the_latest_one_and_the_new_ones(engine: AsyncEngine) -> None:
@@ -674,13 +715,21 @@ async def test_the_latest_one_and_the_new_ones(engine: AsyncEngine) -> None:
 
     for tool, noun in (("list_alerts", "alert"), ("list_incidents", "insident")):
         body, total = await rows(tool, f"Oxirgi {noun} qaysi serverda?", since_hours=720)
-        assert total == 1 and "web-01" in body and "db-01" not in body and T.NEWEST_NOTE in body
+        assert (
+            total == 1
+            and "web-01" in body
+            and "db-01" not in body
+            and grounding.NEWEST_NOTE in body
+        )
         body, total = await rows(tool, f"Yangi {noun} bormi?")
         assert total == 1 and "web-01" in body and "db-01" not in body
         assert (await rows(tool, f"Hozir {noun}lar bormi?"))[1] == 2
+        # the newest row is of another severity than the one that is asked for: nothing is hidden
+        body, total = await rows(tool, f"Oxirgi warning {noun} qaysi serverda?", since_hours=720)
+        assert total == 2 and "db-01" in body
     question = "Oxirgi bir soatda yangi alert chiqdimi?"
     body, total = await rows("list_alerts", question, since_hours=1)
-    assert total == 1 and T.NEW_NOTE in body and "db-01" not in body
+    assert total == 1 and grounding.NEW_NOTE in body and "db-01" not in body
 
 
 def test_a_new_alert_may_be_resolved_already() -> None:
@@ -692,6 +741,32 @@ def test_a_new_alert_may_be_resolved_already() -> None:
     assert widened("list_alerts", args, asked)[0] == args
 
 
+def test_the_state_of_the_latest_one_is_what_is_asked() -> None:
+    month = {"since_hours": 720}
+    for args, question, kept in (
+        ({"status": "resolved"}, "Oxirgi insident hal bo'lganmi?", {}),
+        ({"status": "resolved"}, "Is the last incident resolved?", {}),
+        ({"status": "resolved"}, "Oxirgi hal qilingan insident qaysi?", {"status": "resolved"}),
+        ({"status": "open"}, "Oxirgi ochiq insident qaysi?", {"status": "open"}),
+    ):
+        assert widened("list_incidents", args, question)[0] == {**month, **kept}
+    asked = "Oxirgi alert hali yonib turibdimi?"
+    assert widened("list_alerts", {"state": "firing"}, asked)[0] == month
+
+
+def test_the_newest_row_does_not_stand_for_the_list() -> None:
+    args = T.validate_args("list_incidents", {}, ENUMS)
+    later = T.validate_args("list_incidents", {"hostname": "db-01"}, ENUMS)
+    for body, within in (
+        (f"<data>\n{{'izoh': '{grounding.NEWEST_NOTE}'}}", None),
+        ("<data>", "d1"),
+    ):
+        block = Block("d1", body, 1, 1, 10)
+        assert grounding.contained("list_incidents", later, [("list_incidents", args, block)]) == (
+            within
+        )
+
+
 @pytest.mark.parametrize(
     ("question", "hosts"),
     [
@@ -699,6 +774,11 @@ def test_a_new_alert_may_be_resolved_already() -> None:
         ("Which is worse, web-01 or db-01?", ("web-01", "db-01")),
         ("Qaysi serverda ahvol eng yomon?", ()),
         ("Which server has problems?", ()),
+        ("Which of web-01 and db-01 is worse off?", ("web-01", "db-01")),
+        ("Which server is worse off, web-01 or db-01?", ("web-01", "db-01")),
+        ("Qaysi server muammosiz?", None),
+        ("Qaysi serverlar muammosiz ishlayapti?", None),
+        ("Qaysi serverda ahvol yomonmas?", None),
         ("Qaysi serverda muammo yo'q?", None),
         ("Qaysi serverda kecha muammo bo'ldi?", None),
         ("Qaysi serverda muammo bor, tuzatib ber", None),
@@ -736,6 +816,9 @@ async def test_the_worst_server_comes_first(engine: AsyncEngine) -> None:
         ]
         two = await said("db-01 va web-01 dan qaysi birida ahvol yomonroq?")
         assert [line.split(":")[0] for line in two[1:-1]] == ["1. web-01", "2. db-01"]
+        most = await said("Qaysi serverda eng ko'p muammo bor?")
+        assert [line.split(":")[0] for line in most[1:4]] == ["1. web-01", "2. db-01", "3. file-01"]
+        assert "soni" in most[-1]
         fine = await said("app-01 va web-01 dan qaysi biri yomonroq?")
         assert fine[1].startswith("1. web-01") and fine[2] == "Muammosiz: app-01"
 

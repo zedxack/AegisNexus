@@ -76,12 +76,13 @@ FLEET_ROWS = 10
 # blocks and put a warning above a critical alert.
 _WHICH_ONE = re.compile(r"\bqaysi (?:bir)?(?:i|ida|isi|isida|ining|isining)\b|\bwhich\b")
 _BAD = re.compile(
-    r"\b(?:yomon|og'ir|jiddiy|xavfli|muammo|wors[et]|problem|issue|trouble|хуже|худш|проблем)"
+    r"\b(?:yomon(?!mas)|og'ir(?!mas)|jiddiy(?!mas)|xavfli(?!mas)|muammo(?!siz)|wors[et]|problem|issue|trouble|хуже|худш|проблем)"
 )
 _WORSE = re.compile(
-    r"(?:ahvol\w*|holat\w*|vaziyat\w*|muammo\w*|yomon\w*|og'ir\w*|jiddiy\w*|xavfli\w*|ko'p\w*|eng"
+    r"(?:ahvol\w*|holat\w*|vaziyat\w*|muammo(?!siz)\w*|yomon(?!mas)\w*|og'ir(?!mas)\w*|jiddiy(?!mas)\w*"
+    r"|xavfli(?!mas)\w*|ko'p\w*|eng"
     r"|juda|hozir\w*|bor|ishlayapti\w*|va|yoki|bilan|ham|dan|da|ning|ichida|orasida|ekan\w*|ayt\w*"
-    r"|state|shape|condition|problems?|issues?|trouble|worse|worst|most|more|has|have|is|in|the|or|and"
+    r"|state|shape|condition|problems?|issues?|trouble|worse|worst|off|most|more|has|have|is|in|the|or|and"
     r"|of|server|хуже|худш\w*|сам\w+|больше|всего|состояни\w*|проблем\w*|у|в|и|или)"
 )
 _CLOSING = re.compile(r",? (?:bilasanmi|bilasizmi|ko'ryapsanmi|ayt|ayting|aytchi)$")
@@ -129,6 +130,7 @@ class Spec:
     incident: str | None = None
     metric: str = ""
     hosts: tuple[str, ...] = ()
+    by_count: bool = False
 
     @property
     def tool(self) -> str:
@@ -148,7 +150,8 @@ class Spec:
         if self.kind == "status":
             return {"overview": True}
         if self.kind == "worst":
-            return {"ranked": True} | ({"hosts": list(self.hosts)} if self.hosts else {})
+            by = "count" if self.by_count else "severity"
+            return {"ranked": by} | ({"hosts": list(self.hosts)} if self.hosts else {})
         if self.kind == "fleet":
             return {"metric": self.metric, "all_servers": True, "window_minutes": FLEET_MINUTES}
         if self.kind == "postmortem":
@@ -203,7 +206,8 @@ def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     if metric := _fleet_metric(q.strip(" ?!.")):
         return Spec("fleet", metric=metric)
     if (compared := _compared(q.strip(" ?!."), hosts)) is not None:
-        return Spec("worst", hosts=compared)
+        most = re.search(r"\bko'p|\bmost\b|\bmore\b|больше", q) is not None
+        return Spec("worst", hosts=compared, by_count=most)
     if not any(w in q for w in BRIEF_WORDS) and not TODAY_STATUS.fullmatch(q.strip(" ?!.")):
         return None
     days = list(dict.fromkeys(DAY.findall(q)))
@@ -429,7 +433,8 @@ async def _overview_block(ctx: ToolContext, args: dict[str, Any], rows: list[str
 
 async def _worst(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     """Servers in trouble, the worst first. The rule is printed with the answer: an offline server,
-    then the number of critical alerts, of warning alerts, of unresolved incidents."""
+    then the number of critical alerts, of warning alerts, of unresolved incidents. "The most
+    problems" counts alerts and unresolved incidents first."""
     servers, alerts = await _servers_now(ctx)
     servers = [s for s in servers if not spec.hosts or s.hostname in spec.hosts]
     if not servers:
@@ -443,7 +448,8 @@ async def _worst(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
             level: sum(a.n for a in firing.get(s.hostname, []) if a.severity == level)
             for level in ("critical", "warning")
         }
-        return (s.status == "offline", n["critical"], n["warning"], s.incidents,
+        total = n["critical"] + n["warning"] + s.incidents if spec.by_count else 0
+        return (total, s.status == "offline", n["critical"], n["warning"], s.incidents,
                 s.status != "online")  # fmt: skip
 
     servers.sort(key=rank, reverse=True)
@@ -471,11 +477,15 @@ async def _worst(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
         rest = len(lines) - FLEET_ROWS
         text_ = "\n".join(
             [
-                "Serverlar ahvoli, eng og'iridan boshlab:",
+                "Serverlar ahvoli, "
+                + ("muammosi ko'pidan" if spec.by_count else "eng og'iridan")
+                + " boshlab:",
                 *lines[:FLEET_ROWS],
                 *([f"... yana {rest} ta server"] if rest > 0 else []),
                 *([f"Muammosiz: {_listed(fine)}"] if fine else []),
-                "(Tartib: oflayn server, critical alertlar, warning alertlar, hal bo'lmagan "
+                "(Tartib: alertlar va hal bo'lmagan insidentlar soni.)"
+                if spec.by_count
+                else "(Tartib: oflayn server, critical alertlar, warning alertlar, hal bo'lmagan "
                 "insidentlar soni.)",
             ]
         )

@@ -42,7 +42,7 @@ from app.assistant.format import (
     ts,
     utf8_bytes,
 )
-from app.assistant.grounding import asks_new, names_period, newest_only
+from app.assistant.grounding import NEW_NOTE, NEWEST_NOTE, asks_new, names_period, newest_only
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.core.config import Settings
 from app.core.metric_catalog import METRIC_CATALOG
@@ -795,8 +795,6 @@ async def groups(
     return {k: v for k, v in out.items() if v}
 
 
-NEWEST_NOTE = "faqat eng oxirgisi"
-NEW_NOTE = "faqat shu davrda boshlanganlari"
 ALERT_FROM = "alerts a JOIN servers s ON s.id = a.server_id"
 ALERT_WHERE = (
     "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
@@ -812,8 +810,8 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
     start, end = window(ctx, a, 24)
     params = {"h": a.hostname, "st": a.state, "sev": a.severity, "rk": a.rule_key,
               "since": start, "until": end,
-              "dated": a.has_dates or asks_new("list_alerts", ctx.question)}  # fmt: skip
-    newest = newest_only("list_alerts", ctx.question)
+              "dated": a.has_dates or asks_new("list_alerts", a, ctx.question)}  # fmt: skip
+    newest = newest_only("list_alerts", a, ctx.question)
     order = "a.started_at DESC LIMIT 1" if newest else (
         "(a.state = 'firing') DESC, a.started_at DESC LIMIT 200"
     )  # fmt: skip
@@ -937,8 +935,8 @@ async def list_incidents(ctx: ToolContext, a: ListIncidents | CurrentOpenInciden
         where, shown = INCIDENT_WHERE, _shown_args(a, 168)
         params = {"h": a.hostname, "st": a.status, "since": start, "until": end,
                   "current": not a.has_dates and not names_period(ctx.question)
-                  and not asks_new("list_incidents", ctx.question)}  # fmt: skip
-    newest = newest_only("list_incidents", ctx.question)
+                  and not asks_new("list_incidents", a, ctx.question)}  # fmt: skip
+    newest = newest_only("list_incidents", a, ctx.question)
     rs = await _incident_rows(ctx, where, params, 1 if newest else 200)
     with_alerts = f"{INCIDENT_FROM} JOIN alerts a ON a.incident_id = i.id"
     extra: dict[str, Any] = {}
