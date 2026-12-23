@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Link } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SummaryCard } from "../components/assistant/SummaryCard";
 import { setup, type Routes } from "../test-utils";
 import { Assistant } from "./Assistant";
@@ -115,6 +115,39 @@ describe("flags of the knowledge feature", () => {
     show(<Assistant />, "/assistant?s=s1");
     expect(await screen.findByText(/tasdiqlagan bilimga asoslangan \(k2\)/)).toBeTruthy();
     expect(screen.getByText(/qoʻpol soʻz bor: model chaqirilmadi/)).toBeTruthy();
+  });
+});
+
+describe("speech", () => {
+  const mic = () => screen.queryByRole("button", { name: "Ovoz bilan yozish" });
+  const listen = () => screen.queryByRole("button", { name: "Eshittirish" });
+
+  it("is offered only while the speech service is up, and names the author of the voice", async () => {
+    const off = setup("viewer", { ...base, "GET /assistant/sessions/s1": session() });
+    off.show(<Assistant />, "/assistant?s=s1");
+    await screen.findByText("CPU 92 %.");
+    expect([mic(), listen(), screen.queryByText(/Gapiring Nano/)]).toEqual([null, null, null]);
+    cleanup();
+    const on = setup("viewer", { ...base, "GET /assistant-status": status({ voice: true }), "GET /assistant/sessions/s1": session() });
+    on.show(<Assistant />, "/assistant?s=s1");
+    await screen.findByText("CPU 92 %.");
+    expect(mic()).toHaveProperty("disabled", true); // jsdom has no microphone
+    expect(listen()).toHaveProperty("disabled", false);
+    expect(screen.getByText(/Gapiring Nano.*CC BY 4\.0/)).toBeTruthy();
+  });
+
+  it("asks for the stored answer by its id, sends no text, and says when the service is busy", async () => {
+    vi.stubGlobal("AudioContext", class { close = () => Promise.resolve(); });
+    const { calls, show } = setup("viewer", {
+      ...base, "GET /assistant-status": status({ voice: true }), "GET /assistant/sessions/s1": session(),
+      "POST /assistant/messages/m1/speech": () => Response.json({ detail: "busy" }, { status: 503 }),
+    });
+    show(<Assistant />, "/assistant?s=s1");
+    await screen.findByText("CPU 92 %.");
+    fireEvent.click(listen()!);
+    await screen.findByText(/Ovoz xizmati band yoki ishlamayapti/);
+    expect(calls.filter((c) => c.method === "POST")).toEqual([{ method: "POST", path: "/assistant/messages/m1/speech", body: {} }]);
+    expect(listen()).toHaveProperty("disabled", false);
   });
 });
 

@@ -18,7 +18,7 @@ export function setup(role: Role, routes: Routes): { calls: Call[]; show: (ui: R
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const path = String(input).replace("/api/v1", "");
-    const body = init?.body ? JSON.parse(init.body as string) : undefined;
+    const body: unknown = init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(init.body as string) : undefined;
     calls.push({ method, path, body });
     const hit = table[`${method} ${path}`] ?? table[`${method} ${path.split("?")[0]}`];
     if (typeof hit === "function") return Promise.resolve((hit as (b: unknown) => Response)(body));

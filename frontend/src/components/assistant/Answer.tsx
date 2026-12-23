@@ -13,6 +13,7 @@ import { s } from "../../strings";
 import { Icon } from "../icons";
 import { Chip, Dot } from "../ui";
 import { DataBlock } from "./DataBlock";
+import { SpeakButton } from "./Voice";
 
 function Step({ x }: { x: StepView }) {
   const meta = [x.label, argText(x.args), x.rows ? `${x.rows}` : "", x.duplicate ? s.assistant.duplicate : "", x.auto ? s.assistant.auto : ""].filter(Boolean).join(" · ");
@@ -119,8 +120,8 @@ function FeedbackRow({ name, messageId, saved }: { name: string; messageId: stri
   );
 }
 
-export function Answer({ name, a, phase, proposals, feedback, footer }: {
-  name: string; a: AnswerView; phase?: "queued" | "started"; proposals: Proposal[]; feedback: Feedback | null; footer?: ReactNode;
+export function Answer({ name, a, phase, proposals, feedback, voice = false, footer }: {
+  name: string; a: AnswerView; phase?: "queued" | "started"; proposals: Proposal[]; feedback: Feedback | null; voice?: boolean; footer?: ReactNode;
 }) {
   const waiting = a.provisional && phase !== undefined;
   const status = a.status && a.status !== "ok" ? s.assistant.status[a.status] ?? a.status : null;
@@ -154,6 +155,7 @@ export function Answer({ name, a, phase, proposals, feedback, footer }: {
               {a.missing.length > 0 && <p className="small mute">{s.assistant.missing}: {a.missing.join("; ")}</p>}
             </div>
           )}
+          {voice && a.messageId && a.text && <div className="row"><SpeakButton messageId={a.messageId} /></div>}
           <Cites a={a} />
           <Checks a={a} />
           {proposals.map((p) => <ProposalCard key={p.id} p={p} />)}

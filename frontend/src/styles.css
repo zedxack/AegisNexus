@@ -250,6 +250,7 @@ dialog h2 { font-size: 16px; font-weight: 600; }
 .verify .dot { margin-top: 6px; }
 .composer { display: flex; gap: 8px; align-items: flex-end; }
 .composer textarea { flex: 1; min-height: 44px; resize: vertical; }
+.composer .mic { min-width: 44px; padding: 6px; }
 .bullets { padding-left: 18px; color: var(--mute); font-size: 13px; }
 
 /* ---------------- misc pages */

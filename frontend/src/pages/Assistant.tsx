@@ -57,7 +57,7 @@ function Chat({ status, sessionId, initial, onSession }: { status: AssistantStat
       {q.isError && <EmptyState title={s.states.errorTitle} hint={q.error.message} />}
       {shown.map((m) => m.role === "user"
         ? <Question key={m.id} text={m.content} meta={dateAndTime(m.created_at)} />
-        : <Answer key={m.id} name={status.name} a={fromMessage(m)} proposals={proposals.filter((p) => p.message_id === m.id)} feedback={m.feedback} />)}
+        : <Answer key={m.id} name={status.name} a={fromMessage(m)} proposals={proposals.filter((p) => p.message_id === m.id)} feedback={m.feedback} voice={status.voice} />)}
       {mine && live && (
         <>
           {!kept && <Question text={live.question} meta={me?.username ?? ""} />}
@@ -66,7 +66,7 @@ function Chat({ status, sessionId, initial, onSession }: { status: AssistantStat
         </>
       )}
       {ready && nothing && sessionId === null && <EmptyState title={s.assistant.crumbNew} hint={s.assistant.placeholder} />}
-      <Composer key={initial} name={status.name} initial={initial} busy={busy} disabled={!ready}
+      <Composer key={initial} name={status.name} initial={initial} voice={status.voice} busy={busy} disabled={!ready}
         onAsk={(text) => { if (!busy) dismiss(); if (initial) onSession(sessionId); void ask(text, sessionId); }} />
     </div>
   );
@@ -89,6 +89,7 @@ function Side({ status }: { status: AssistantStatus }) {
       <TelegramLink name={status.name} />
       <Card title={a.canTitle}><ul className="bullets">{a.can.map((x) => <li key={x}>{x}</li>)}</ul></Card>
       <div className="card dashed small mute">{a.limits(status.name)}</div>
+      {status.voice && <p className="tiny dim">{a.voice.credit}</p>}
     </aside>
   );
 }

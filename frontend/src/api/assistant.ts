@@ -5,6 +5,8 @@ import { deleteJson, getJson, postJson, postStream } from "./client";
 
 export interface AssistantStatus {
   name: string; enabled: boolean; state: "off" | "ready" | "paused" | "not_ready"; model_up: boolean; busy: boolean;
+  /** the optional speech service is switched on and answers (ADR 0012) */
+  voice: boolean;
 }
 export interface SessionRow { id: string; channel: string; created_at: string; last_activity_at: string; title: string | null; questions: number }
 export interface Flag { flag: string; values?: unknown[]; value?: unknown; ids?: string[]; hosts?: string[]; blocks?: string[] }
@@ -64,6 +66,13 @@ export function useDeleteSession() {
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["assistant"] }); },
   });
 }
+
+/** Speech to text. The result is a draft for the question box, not a question. */
+export const transcribe = (wav: Blob): Promise<{ text: string; audio_s: number; took_s: number }> => postJson("/assistant/transcribe", wav);
+
+/** One of the user's own stored answers, read aloud (WAV). */
+export const speech = async (messageId: string): Promise<ArrayBuffer> =>
+  (await postStream(`/assistant/messages/${encodeURIComponent(messageId)}/speech`, {})).arrayBuffer();
 
 export function useFeedback() {
   const qc = useQueryClient();
