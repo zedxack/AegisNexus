@@ -67,6 +67,20 @@ def post(url: str, body: bytes, kind: str) -> tuple[bytes, float]:
         return r.read(), time.monotonic() - start
 
 
+def speak(url: str, text: str) -> tuple[float, float, float]:
+    """Seconds to the first samples, to the last ones, and of speech (24 kHz, 16-bit, raw)."""
+    request = urllib.request.Request(
+        url, data=json.dumps({"text": text}).encode(), headers={"Content-Type": "application/json"}
+    )
+    start = time.monotonic()
+    with urllib.request.urlopen(request, timeout=300) as r:
+        size = len(r.read1())
+        first = time.monotonic() - start
+        while piece := r.read1():
+            size += len(piece)
+    return first, time.monotonic() - start, size / 48_000
+
+
 def pcm16(path: Path) -> tuple[bytes, float]:
     """FLEURS stores some clips as float WAV, which the service refuses: convert those."""
     data = path.read_bytes()
@@ -116,11 +130,7 @@ def main() -> None:
         heard = json.loads(reply)["text"]
         clips.append({"file": row[1], "gender": row[-1], "audio_s": round(seconds, 2),
                       "took_s": round(took, 3), "reference": row[2], "heard": heard})  # fmt: skip
-    speech = []
-    for answer in ANSWERS:
-        reply, took = post(a.url + "/tts", json.dumps({"text": answer}).encode(), "application/json")
-        with wave.open(io.BytesIO(reply)) as w:
-            speech.append((took, w.getnframes() / w.getframerate()))
+    speech = [speak(a.url + "/tts", answer) for answer in ANSWERS]
 
     pairs = [(normal(c["reference"]), normal(c["heard"])) for c in clips]
     audio_s = sum(c["audio_s"] for c in clips)
@@ -135,9 +145,13 @@ def main() -> None:
         "digits": rates([x for x in pairs if re.search(r"\d", x[0])]),
         "stt_s_per_audio_s": round(sum(took_all) / audio_s, 4),
         "stt_s": {"median": round(statistics.median(took_all), 3), "max": max(took_all)},
-        "tts_s": {"median": round(statistics.median(t for t, _ in speech), 3),
-                  "max": round(max(t for t, _ in speech), 3),
-                  "per_audio_s": round(sum(t for t, _ in speech) / sum(s for _, s in speech), 4)},
+        "tts_s": {
+            "first_median": round(statistics.median(f for f, _, _ in speech), 3),
+            "first_max": round(max(f for f, _, _ in speech), 3),
+            "median": round(statistics.median(t for _, t, _ in speech), 3),
+            "max": round(max(t for _, t, _ in speech), 3),
+            "per_audio_s": round(sum(t for _, t, _ in speech) / sum(s for _, _, s in speech), 4),
+        },
     }  # fmt: skip
     a.out.mkdir(parents=True, exist_ok=True)
     text = json.dumps(summary, ensure_ascii=False, indent=2)

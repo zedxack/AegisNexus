@@ -19,7 +19,7 @@ Bu hujjat **o'lchangan** holatni yozadi (`docker inspect`, `ss -tlnp`, `trivy`, 
 | Backend/analyzer/responder → DB | ilova → PostgreSQL | ichki Docker tarmog'i, `127.0.0.1` dan boshqa portga chiqmaydi |
 | Yordamchi → DB | LLM tool'lari → faqat o'qish | `aegis_assistant` roli (SELECT, sirli ustunlarsiz; bilimlar faqat tasdiqlangan view) |
 | Yordamchi → model | backend → llama | `internal` tarmoq (tashqariga yo'l yo'q), model konteynerlari root'siz, read-only |
-| Mikrofon → panel → `assistant-voice` | foydalanuvchi → nutq modeli | brauzer ruxsati + `Permissions-Policy microphone=(self)`; WAV ≤ 30 s, faqat backend orqali: xizmat o'zining `internal` tarmog'ida; audio saqlanmaydi, matn log/auditga yozilmaydi; tanilgan matn o'zi yuborilmaydi |
+| Mikrofon → panel → `assistant-voice` | foydalanuvchi → nutq modeli | brauzer ruxsati + `Permissions-Policy microphone=(self)`; WAV ≤ 30 s, faqat backend orqali: xizmat o'zining `internal` tarmog'ida; audio saqlanmaydi, matn log/auditga yozilmaydi; suhbat rejimini foydalanuvchi o'zi yoqadi, yordamchi ismisiz aytilgan gap serverda tashlanadi va sahifaga ham qaytmaydi; ovoz faqat savol beradi, amalni qabul qilish yoki tasdiqlash qo'lda |
 | Telegram → responder | bot yangilanishlari | faqat sozlangan chat, imzolangan tugmalar, havola bog'lash bir martalik kod |
 
 **Aktorlar.** (a) tarmoqdagi begona (LAN); (b) buzilgan yoki soxta agent (bitta server tokeni); (c) past huquqli foydalanuvchi (viewer/operator),
