@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.assistant.voice import MAX_SPOKEN, REST_ON_SCREEN, to_speak
+from app.assistant.voice import MAX_SPOKEN, REST_ON_SCREEN, heard, to_speak
 from app.core.config import get_settings
 from tests.api_helpers import audit_rows, logged_in
 
@@ -224,3 +224,33 @@ def test_a_long_answer_is_cut_at_a_sentence() -> None:
     assert len(cut) <= MAX_SPOKEN and cut.endswith("97.5 foiz." + REST_ON_SCREEN)
     assert to_speak("so'z " * 500).endswith("so'z" + REST_ON_SCREEN)
     assert len(to_speak("a" * 5000)) == MAX_SPOKEN
+
+
+HOSTS = ["web-01", "db-01", "file-01", "db-12"]
+
+
+@pytest.mark.parametrize(
+    ("said", "want"),
+    [
+        # the first four: spellings the real speech model produced
+        ("Veb nol birda protsessor yuklanishi qancha?", "web-01 da protsessor yuklanishi qancha?"),
+        ("Baza serverida disk toʻlayaptimi?", "Baza serverida disk to'layaptimi?"),
+        ("Fayl serverlari ishlayaptimi?", "Fayl serverlari ishlayaptimi?"),
+        ("EnGinix xizmatini qayta ishga tushir.", "nginx xizmatini qayta ishga tushir."),
+        ("di bi nol birning xotirasi", "db-01 ning xotirasi"),
+        ("Fayl bir ishlayaptimi", "file-01 ishlayaptimi"),
+        ("dibi oʻn ikkida nima gap", "db-12 da nima gap"),
+        ("veb-01 va web 1", "web-01 va web-01"),
+        ("web-01 da alert bormi", "web-01 da alert bormi"),
+        ("veb birinchi navbatda", "veb birinchi navbatda"),
+        ("veb nol ikkida", "veb nol ikkida"),  # not registered: left for the user
+        ("si pi yu qancha", "CPU qancha"),
+    ],
+)
+def test_spoken_server_names_are_written_as_registered(said: str, want: str) -> None:
+    assert heard(said, HOSTS) == want
+
+
+def test_a_name_that_fits_two_servers_is_left_alone() -> None:
+    assert heard("veb birda", ["web-1", "web-01"]) == "veb birda"
+    assert heard("veb nol birda", ["web-1", "web-01"]) == "web-01 da"

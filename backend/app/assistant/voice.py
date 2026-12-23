@@ -5,6 +5,7 @@ it, corrects it and sends it. Only a stored answer is read aloud, never text sen
 No audio is stored; the audit holds lengths and times, not words."""
 
 import re
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -23,6 +24,60 @@ SPOKEN = "assistant.voice_spoken"
 MAX_SPOKEN = 1500  # as voice/aegis_voice/tts.py: longer answers are cut at a sentence
 REST_ON_SCREEN = " Davomi ekranda."
 _SENTENCE = re.compile(r"[.!?\n](?=\s|$)")
+
+
+# How a server's name is said (and how the model writes it down): "web-01" as "veb nol bir".
+_ONES = ("nol", "bir", "ikki", "uch", "to'rt", "besh", "olti", "yetti", "sakkiz", "to'qqiz")
+_TENS = ("", "o'n", "yigirma", "o'ttiz", "qirq", "ellik", "oltmish", "yetmish", "sakson", "to'qson")
+_NAME_PARTS = {
+    "web": ("veb",), "db": ("di bi", "dibi", "de be", "debe"), "file": ("fayl", "fail"),
+    "mail": ("meyl",), "app": ("ep", "app"), "cache": ("kesh",),
+}  # fmt: skip
+_TERMS = {
+    "nginx": re.compile(r"\b(?:en ?[gj]i?niks|en ?ginix)(?![a-z])", re.IGNORECASE),
+    "CPU": re.compile(r"\bsi ?pi ?yu(?![a-z])", re.IGNORECASE),
+}
+_SUFFIX = r"(da|dagi|dan|ning|ni|ga|gacha|mi|dami)?(?![\w'-])"
+_APOSTROPHES = str.maketrans(dict.fromkeys("ʻʼ’‘`´", "'"))
+
+
+def _said(digits: str) -> set[str]:
+    """ "01": nol bir, bir, 01, 1. "12": o'n ikki, bir ikki, 12."""
+    value = int(digits)
+    zeros = len(digits) - len(str(value))
+    words = {" ".join(_ONES[int(d)] for d in str(value))}
+    if 10 <= value <= 99:
+        words.add(f"{_TENS[value // 10]} {_ONES[value % 10]}" if value % 10 else _TENS[value // 10])
+    forms = {" ".join(["nol"] * zeros + [w]) for w in words} | words
+    return forms | {digits, str(value)}
+
+
+def heard(recognised: str, hosts: Iterable[str]) -> str:
+    """The recognised text with server names written the way they are registered. Only a name that
+    fits exactly one server is replaced; everything else stays for the user to correct."""
+    owners: dict[str, set[str]] = {}
+    for host in hosts:
+        m = re.fullmatch(r"([a-z]+)-?(\d{1,3})", host.lower())
+        if m is None:
+            continue
+        for name in (m[1], *_NAME_PARTS.get(m[1], ())):
+            for digits in _said(m[2]):
+                owners.setdefault(f"{name} {digits}", set()).add(host)
+    text_ = recognised.translate(_APOSTROPHES).strip()
+    for term, pattern in _TERMS.items():
+        text_ = pattern.sub(term, text_)
+    for form in sorted(owners, key=len, reverse=True):
+        if len(owners[form]) > 1:
+            continue
+        [host] = owners[form]
+        said = re.escape(form).replace(r"\ ", "[ -]?")
+        text_ = re.sub(
+            rf"(?<![\w'-]){said}{_SUFFIX}",
+            lambda m, h=host: f"{h} {m[1]}" if m[1] else h,  # type: ignore[misc]
+            text_,
+            flags=re.IGNORECASE,
+        )
+    return text_
 
 
 async def _open(
@@ -72,9 +127,11 @@ async def transcribe(
     r = await _post(settings, "/stt", content=wav, headers={"Content-Type": "audio/wav"})
     got = r.json()
     async with engine.begin() as conn:
-        details = {"audio_s": got["audio_s"], "took_s": got["took_s"], "chars": len(got["text"])}
+        hosts = await conn.scalars(text("SELECT hostname FROM servers WHERE is_active"))
+        words = heard(got["text"], hosts)
+        details = {"audio_s": got["audio_s"], "took_s": got["took_s"], "chars": len(words)}
         await _audit(conn, now, actor, HEARD, None, details)
-    return {"text": got["text"], "audio_s": got["audio_s"], "took_s": got["took_s"]}
+    return {"text": words, "audio_s": got["audio_s"], "took_s": got["took_s"]}
 
 
 def to_speak(answer: str) -> str:

@@ -86,6 +86,9 @@ def test_ordinals() -> None:
          "besh soniya."),
         ("1 250 000 qator, 100.0 %", "bir million ikki yuz ellik ming qator, yuz foiz."),
         ("[d1]", ""),
+        ("Insident ochiq (i144d5a): db-01.", "Insident ochiq: di bi nol bir."),
+        ("iaa3e0d insidenti yopildi", "insidenti yopildi."),
+        ("load1 1.85", "loud bir bir butun yuzdan sakson besh."),
     ],
 )  # fmt: skip
 def test_an_answer_is_spoken_in_words(written: str, heard: str) -> None:
