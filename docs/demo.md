@@ -4,7 +4,7 @@ Maqsad: tizimning butun zanjirini jonli ko'rsatish. Nosozlik **topiladi**, xavfs
 hammasi **audit**ga tushadi va buni Jarvisdan **o'zbekcha so'rash** mumkin. Nosozliklar haqiqiy: ular testbed konteynerlarida yaratiladi, bazaga tayyor yozuv qo'shilmaydi.
 
 ## 1. Bir kun oldin
-1. Noutbuk quvvatda, uyqu rejimi o'chirilgan. Internet kerak emas (Telegram ko'rsatilsa, kerak).
+1. Noutbuk quvvatda, uyqu rejimi o'chirilgan. Internet kerak emas (Telegram ko'rsatilsa, kerak). Tizim birinchi marta o'rnatilayotgan bo'lsa, avval [README](../README.md) dagi qadamlar.
 2. `make up && make testbed-up && make assistant-up && make voice-up`
 3. Foydalanuvchi: `make cli ARGS="users add --username demo --role operator"` (parol ekranda so'raladi). Kill switch'ni ko'rsatish uchun `admin` kerak.
 4. Ssenariyni boshidan oxirigacha bir marta o'tkazing va ekranni video qilib yozib oling: bu §5 dagi zaxira.
@@ -15,21 +15,22 @@ hammasi **audit**ga tushadi va buni Jarvisdan **o'zbekcha so'rash** mumkin. Noso
 make assistant-up     # model xotiraga yuklanadi va isitiladi
 make demo-check       # hech narsani o'zgartirmaydi; oxirgi qatori READY bo'lishi kerak
 ```
-Keyin **Jarvis** sahifasida suhbatni bir marta yoqib, salomlashishini eshiting va o'chiring: backend qayta ishga tushgach, birinchi salom 4 soniyacha kutdiradi,
-keyingilari darhol aytiladi. Shu bilan mikrofon va karnay ham tekshiriladi.
+Keyin **Jarvis** sahifasida suhbatni bir marta yoqib, salomlashishini eshiting va o'chiring: backend qayta ishga tushgach, birinchi salom taxminan 4 soniya kutdiradi
+(thesis 12 §14.3), keyingilari darhol aytiladi. Shu bilan mikrofon va karnay ham tekshiriladi.
 
 `FIX` qatori sababni va buyruqni aytadi. Eng ko'p uchraydigani: mashqdan keyin playbook cooldown'da yoki soatlik limiti tugagan
 (`kill_cpu_hog`: 10 daqiqa, soatiga 2 marta; `restart_failed_service`: 2 daqiqa, soatiga 3 marta). Shuning uchun **oxirgi mashq himoyadan kamida bir soat oldin** tugasin.
 
-Ekranda ikkita oyna: brauzer `https://localhost:8443` (demo bilan kirilgan) va loyiha papkasida terminal.
+Ekranda: brauzer `https://localhost:8443` (demo bilan kirilgan) va loyiha papkasida terminal. `make fault` ko'rsatilgan vaqt tugaguncha terminalni band qiladi:
+birinchi buyruq 2:45 da tugaydi, ikkinchisi 3:00 da kiritiladi.
 
 ## 3. Ssenariy
-Kutish vaqtlari `baseline-full-01a27c5a-wsl2` eksperimentidan olingan (shu noutbuk, har biri 5 marta). O'sha eksperimentda L3 tasdig'i avtomatik, 60 soniyadan keyin berilgan.
+Kutish vaqtlari `baseline-full-01a27c5a-wsl2` eksperimentining o'rtachalari (shu noutbuk, har biri 5 marta). O'sha eksperimentda L3 tasdig'i avtomatik, 60 soniyadan keyin berilgan.
 
 | Vaqt | Qilinadi | Ko'rinadi | Aytiladi |
 |---|---|---|---|
 | 0:00 | **Umumiy holat** sahifasi | 3 server, faol insident yo'q | Har serverda agent bor, u 15 soniyada bir marta HTTPS orqali o'lchov yuboradi. |
-| 0:45 | Terminal: `make fault NODE=web-01 KIND=stop-service SECONDS=180` | nginx to'xtadi | Bu haqiqiy nosozlik: veb-server jarayoni o'chirildi. |
+| 0:45 | Terminal: `make fault NODE=web-01 KIND=stop-service SECONDS=120` | nginx to'xtadi | Bu haqiqiy nosozlik: veb-server jarayoni o'chirildi. |
 | 1:00 | **Jarvis** sahifasi, "Jarvis bilan gaplashish", "Jarvis, serverlar holati qanday?" | Javob ekranda va ovozda | Javobdagi har bir son bazadan olinadi va manbasi ko'rsatiladi. Internet ishlatilmaydi. Javobdan keyin "Suhbatni tugatish" tugmasini bosing. |
 | 1:30 | **Insidentlar**, yangi insident | Alert o'rtacha **44 s** da, tiklanish o'rtacha **92 s** da | L1 daraja: xavfsiz amal, odam kutilmaydi. Playbook servisni qayta ishga tushirdi va natijani o'zi tekshirdi. |
 | 3:00 | Terminal: `make fault NODE=web-01 KIND=cpu SECONDS=420` | CPU 100 % ga chiqadi (server sahifasi) | Endi xavfliroq holat: bitta jarayon protsessorni band qildi. |
@@ -45,7 +46,7 @@ Kutish vaqtlari `baseline-full-01a27c5a-wsl2` eksperimentidan olingan (shu noutb
 |---|---|---|
 | Sun'iy intellekt serverga buyruq bera oladimi? | Yo'q. U faqat o'qiydi. Taklifini odam alohida qabul qiladi va u oddiy playbook yo'lidan o'tadi. | ADR 0011, 0012 |
 | Jarvis xato javob bersa-chi? | Bo'ladi: yopiq sinovda 30 savoldan 17 tasi o'tdi, belgilangan mezon bajarilmadi. Shuning uchun u yordamchi, qaror manbai emas. | thesis 12 §13 |
-| Ma'lumot tashqariga chiqadimi? | Yo'q. Til modeli ham, ovoz ham shu noutbukda. Ovoz konteynerining tashqi tarmog'i yo'q. | `security.md` |
+| Ma'lumot tashqariga chiqadimi? | Til modeli ham, ovoz ham shu noutbukda, ularning konteynerlaridan tashqariga yo'l yo'q. Faqat Telegram yoqilsa, ogohlantirish va tasdiq xabarlari Telegram orqali ketadi. | `security.md` |
 | Noto'g'ri tuzatib qo'ysa-chi? | Dry-run, keyingi tekshiruv, cooldown, soatlik limit, circuit breaker va kill switch bor. | `playbooks.md` |
 | Nega faqat 3 server? | Bu testbed. Yuklama sinovi alohida o'tkazilgan. | thesis 12 |
 

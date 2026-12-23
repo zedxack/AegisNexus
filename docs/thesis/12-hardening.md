@@ -1012,6 +1012,7 @@ aytilganda suhbatni to'xtatdi, undan kech aytilganda esa ismsiz gap sifatida tas
 | Gap tugashi → savol ekranda (0,8 s gap tugaganini bildiruvchi jimlik bilan) | 1,5 / 1,3 s |
 | Savol yuborilishi → birinchi tovush | 0,73 / 0,74 s |
 | Gap tugashi → birinchi tovush (bekor qilish uchun 1,5 s kutish bilan) | 3,8 / 3,6 s |
+| Tugma bosilishi → salomlashish (1-yurish: backend qayta ishga tushgandan keyingi birinchi marta) | 4,1 / 0,3 s |
 
 Bu savolga kod javob beradi. Til modeli kerak bo'lgan savolda javob §12 dagidek sekin: ovoz uni tezlashtirmaydi.
 

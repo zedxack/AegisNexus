@@ -32,6 +32,13 @@ for s in assistant-llm assistant-embed; do
 done
 st=$(state aegisnexus-assistant-voice-1)
 if [[ $st == "running healthy" ]]; then ok "assistant-voice"; else note "assistant-voice: $st (make voice-up; without it Jarvis is asked by typing)"; fi
+setting() { docker exec aegisnexus-backend-1 printenv "$1" 2>/dev/null || true; } # never print a password
+if [[ $(setting ASSISTANT_ENABLED) == true && -n $(setting ASSISTANT_DB_PASSWORD) ]]; then
+  ok "the assistant is switched on"
+else
+  bad "the assistant is switched off or has no database password" "ASSISTANT_ENABLED and ASSISTANT_DB_PASSWORD in .env, then make up"
+fi
+if [[ $(setting ASSISTANT_VOICE_ENABLED) == true ]]; then ok "the conversation is switched on"; else note "ASSISTANT_VOICE_ENABLED is not true in .env: no conversation button"; fi
 
 echo "Dashboard"
 if curl -fsS -m 5 --cacert deploy/certs/ca.pem -o /dev/null https://localhost:8443/api/v1/health; then
@@ -42,9 +49,11 @@ fi
 
 echo "Monitoring"
 if ! facts=$(db_sql <<'SQL'
-SELECT 'stale', coalesce(string_agg(hostname, ' ' ORDER BY hostname), '') FROM servers
- WHERE is_active AND hostname IN ('web-01', 'db-01', 'file-01')
-   AND (last_seen_at IS NULL OR last_seen_at < now() - interval '60 seconds');
+SELECT 'stale', coalesce(string_agg(h, ' ' ORDER BY h), '')
+  FROM unnest(ARRAY['web-01', 'db-01', 'file-01']) h
+ WHERE NOT EXISTS (SELECT FROM servers s WHERE s.hostname = h AND s.is_active
+   AND s.status <> 'maintenance' AND s.last_seen_at > now() - interval '60 seconds');
+SELECT 'users', count(*) FROM users WHERE is_active AND role IN ('operator', 'admin');
 SELECT 'paused', coalesce(string_agg(hostname, ' ' ORDER BY hostname), '') FROM servers
  WHERE is_active AND auto_remediation_paused;
 SELECT 'firing', count(*) FROM alerts WHERE state = 'firing';
@@ -73,7 +82,8 @@ SQL
 fi
 fact() { sed -n "s/^$1|//p" <<<"$facts"; }
 if [[ -n $facts ]]; then
-  if [[ -z $(fact stale) ]]; then ok "the three agents reported within the last minute"; else bad "no fresh data from: $(fact stale)" "make testbed-up"; fi
+  if [[ -z $(fact stale) ]]; then ok "the three agents reported within the last minute"; else bad "no fresh data from (or not enrolled, inactive, in maintenance): $(fact stale)" "make testbed-up"; fi
+  if [[ $(fact users) != 0 ]]; then ok "a user who may approve exists"; else bad "no active operator or admin" 'make cli ARGS="users add --username demo --role operator"'; fi
   if [[ -z $(fact paused) ]]; then ok "no circuit breaker is open"; else bad "automatic actions are paused on: $(fact paused)" 'make cli ARGS="servers resume-auto --hostname H"'; fi
   if [[ $(fact firing) == 0 && $(fact open) == 0 ]]; then
     ok "no alert is firing, no incident is open"

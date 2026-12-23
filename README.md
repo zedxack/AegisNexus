@@ -31,8 +31,16 @@ make lint                   # ruff tekshiruvi
 make down
 ```
 
-Ixtiyoriy: `assistant-up` (Jarvis, `ASSISTANT_ENABLED=true`), `voice-up` (ovoz, `ASSISTANT_VOICE_ENABLED=true`), `demo-check` (himoya demosiga tayyorlik).
-Model fayllari bir marta yuklab olinadi: `experiments/assistant-spike/fetch-models.sh`, `make voice-models`.
+Jarvis (ixtiyoriy, modellar uchun 3 GB dan ortiq yuklanadi, bir marta):
+
+```bash
+experiments/assistant-spike/fetch-models.sh qwen35-4b && experiments/assistant-spike/fetch-models.sh nomic-embed-v2
+make voice-models           # ovoz uchun
+# .env: ASSISTANT_DB_PASSWORD (openssl rand -hex 24), ASSISTANT_ENABLED=true, ASSISTANT_VOICE_ENABLED=true
+make up assistant-up voice-up
+```
+
+Himoya demosiga tayyorlikni `make demo-check` tekshiradi ([docs/demo.md](docs/demo.md)).
 
 Asosiy buyruqlar: `up`, `down`, `logs`, `test`, `lint`, `fmt`, `migrate`.
 Frontend (Node faqat konteynerda): `frontend-install`, `frontend-dev` (http://127.0.0.1:5173, `/api` backend'ga proksi),
