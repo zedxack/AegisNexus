@@ -516,6 +516,7 @@ export const s = {
       denied: "Brauzer mikrofonga ruxsat bermadi. Manzil satridagi belgidan ruxsat bering.",
       noMicrophone: "Mikrofon topilmadi.",
       tooShort: "Yozuv juda qisqa boʻldi: tugmani bosib, gapirib, keyin yana bosing.",
+      nothingToRead: "Bu javobda oʻqib beradigan matn yoʻq.",
       limit: "Ovoz limiti tugadi: birozdan keyin urinib koʻring.",
       unavailable: "Ovoz xizmati band yoki ishlamayapti. Savolni yozib yuborishingiz mumkin.",
       failed: "Ovoz bilan ishlashda xato chiqdi.",

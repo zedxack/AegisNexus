@@ -2,8 +2,11 @@
 run in the tests marked `voice_model` (files from `make voice-models`; skipped when absent)."""
 
 import asyncio
+import contextlib
 import io
+import json
 import os
+import re
 import wave
 from pathlib import Path
 
@@ -11,9 +14,10 @@ import httpx
 import numpy as np
 import pytest
 
-from aegis_voice import server, wav
+from aegis_voice import server, tts, wav
 from aegis_voice.front import number, ordinal, spoken
 from aegis_voice.stt import greedy
+from aegis_voice.tts import PUNCTUATION, TextToSpeech
 
 MODELS = Path(__file__).resolve().parents[2] / "deploy/models/voice"
 
@@ -88,6 +92,9 @@ def test_ordinals() -> None:
         ("[d1]", ""),
         ("Insident ochiq (i144d5a): db-01.", "Insident ochiq: di bi nol bir."),
         ("iaa3e0d insidenti yopildi", "insidenti yopildi."),
+        ("05.12.2026 da yopildi", "beshinchi dekabr da yopildi."),
+        ("2026-12-05T20:05:00Z", "beshinchi dekabr yigirma nol besh."),
+        ("10.0.1.12 dan", "o'n nuqta nol nuqta bir nuqta o'n ikki dan."),
         ("load1 1.85", "loud bir bir butun yuzdan sakson besh."),
     ],
 )  # fmt: skip
@@ -110,11 +117,84 @@ def test_a_bad_request_never_reaches_a_model() -> None:
     assert asyncio.run(post("/tts", json={"text": "salom", "voice": "m1"})) == 422
 
 
+def test_a_broken_chunk_size_is_bad_audio_not_a_crash() -> None:
+    data = bytearray(clip(1))
+    for at in range(4, 44):
+        for value in (0, 1, 0x7F, 0xFF):
+            changed = bytes(data[:at]) + bytes([value]) + bytes(data[at + 1 :])
+            with contextlib.suppress(wav.BadAudio):
+                wav.read(changed)
+
+
+class Silent:
+    """In place of the ONNX model: one sample per symbol, so the length tells what was spoken."""
+
+    def __init__(self) -> None:
+        self.fed: list[int] = []
+
+    def run(self, _: list[str], feed: dict[str, np.ndarray]) -> list[np.ndarray]:
+        self.fed.append(feed["tokens"].shape[1])
+        return [np.zeros((1, feed["tokens"].shape[1]), dtype=np.float32)]
+
+
+@pytest.fixture
+def say(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> TextToSpeech:
+    symbols = ["<pad>", "<bos>", "<eos>", "<sp>", "<unk>", *PUNCTUATION]
+    symbols += ["o'", "g'", "sh", "ch", "ng", "'", *"abcdefghijklmnopqrstuvwxyz"]
+    config = {"sample_rate": 24_000, "symbols": symbols}
+    (tmp_path / "nano.json").write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setattr(tts, "session", lambda *_: Silent())
+    return TextToSpeech(tmp_path, 1)
+
+
+def test_no_word_of_a_long_answer_is_lost(say: TextToSpeech) -> None:
+    back = {i: s for s, i in say.ids.items()}
+
+    def words(text: str) -> list[str]:
+        out = "".join(back[i] for ids in say.utterances(text) for i in ids)
+        return re.findall(r"[a-z']+", re.sub(r"<\w+>", " ", out))
+
+    sentence = "Serverda uchta alert bor, xotira to'lgan. "
+    assert words(sentence * 30) == ["serverda", "uchta", "alert", "bor", "xotira", "to'lgan"] * 30
+    endless = " ".join(["so'z"] * 300)  # no punctuation at all
+    assert words(endless) == ["so'z"] * 300
+    assert all(len(ids) <= tts.PIECE for ids in say.utterances(endless))
+    assert say.utterances("... !!") == [] and len(say("— — —")) == 0
+
+
+def test_the_service_answers_and_lets_the_next_request_wait(
+    say: TextToSpeech, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    models = server.Models.__new__(server.Models)
+    models.say, models.lock = say, asyncio.Lock()
+    models.hear = lambda audio: f"{len(audio)} samples"  # type: ignore[assignment]
+    monkeypatch.setattr(server.app.state, "models", models, raising=False)
+
+    async def scenario() -> None:
+        transport = httpx.ASGITransport(app=server.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://voice") as c:
+            r = await c.post("/stt", content=clip(1))
+            assert r.json()["text"] == "16000 samples" and r.json()["audio_s"] == 1.0
+            r = await c.post("/tts", json={"text": "Salom."})
+            assert r.headers["content-type"] == "audio/wav" and r.content[:4] == b"RIFF"
+            assert (await c.post("/tts", json={"text": "[d1]"})).status_code == 422
+            await models.lock.acquire()
+            waiting = asyncio.create_task(c.post("/stt", content=clip(1)))
+            await asyncio.sleep(0.05)
+            models.lock.release()
+            assert (await waiting).status_code == 200
+            monkeypatch.setattr(server, "WAIT_SECONDS", 0.05)
+            await models.lock.acquire()
+            busy = await c.post("/stt", content=clip(1))
+            assert busy.status_code == 503 and busy.headers["retry-after"] == "2"
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.voice_model
 def test_real_models_understand_each_other() -> None:
     """Text -> speech -> text with both real models. Not a quality figure: see ADR 0012."""
     from aegis_voice.stt import SpeechToText
-    from aegis_voice.tts import TextToSpeech
 
     if not (MODELS / "stt/ctc.int8.onnx").is_file() or not (MODELS / "tts/nano.onnx").is_file():
         pytest.skip("speech models missing: make voice-models")

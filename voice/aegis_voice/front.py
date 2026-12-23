@@ -89,7 +89,10 @@ _STEPS = (
     (re.compile(r"\[[dk]\d+\]"), ""),  # citations are for the eye
     (re.compile(r"[*`#]+"), ""),
     (re.compile(r"\s*\(i[0-9a-f]{6}\)|\bi(?=[a-f]*\d)[0-9a-f]{6}\b"), ""),  # incident ids: too
-    (re.compile(r"\b(\d{4})-(\d\d)-(\d\d)\b"), _date),
+    (re.compile(r"(\d{4}-\d\d-\d\d)T(\d\d:\d\d)[\d:.]*(?:Z|[+-]\d\d:?\d\d)?"), r"\1 \2"),
+    (re.compile(r"\b(\d\d)\.(\d\d)\.(\d{4})\b"), r"\3-\2-\1"),
+    (re.compile(r"\b(\d{4})-(\d\d)-(\d\d)(?!\d)"), _date),
+    (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), lambda m: m[0].replace(".", " nuqta ")),
     (re.compile(r"\b(\d\d?):(\d\d)(?::\d\d)?\b"),
      lambda m: f"{number(int(m[1]))} {_digits(m[2]) if int(m[2]) else 'nol nol'}"),
     (re.compile(r"\b([A-Za-z]{2,})-(\d{1,4})\b"), lambda m: f"{m[1]} {_digits(m[2])}"),  # web-01

@@ -65,18 +65,12 @@ export function SpeakButton({ messageId }: { messageId: string }) {
   useEffect(() => { gone.current = false; return () => { gone.current = true; hush(); }; }, []);
 
   const start = async (): Promise<void> => {
-    const context = new AudioContext(); // inside the click: browsers allow no sound otherwise
     setState("loading");
     setNote("");
     try {
-      const wav = await speech(messageId);
-      if (gone.current) { void context.close(); return; }
-      await play(context, wav, () => { if (!gone.current) setState("idle"); });
-      if (gone.current) hush();
-      else setState("playing");
+      await play(() => speech(messageId), () => setState("playing"), () => { if (!gone.current) setState("idle"); });
     } catch (e) {
-      void context.close();
-      if (!gone.current) { setNote(reason(e)); setState("idle"); }
+      if (!gone.current) setNote(e instanceof ApiError && e.status === 422 ? v.nothingToRead : reason(e));
     }
   };
   return (

@@ -149,6 +149,82 @@ describe("speech", () => {
     expect(calls.filter((c) => c.method === "POST")).toEqual([{ method: "POST", path: "/assistant/messages/m1/speech", body: {} }]);
     expect(listen()).toHaveProperty("disabled", false);
   });
+
+  // jsdom has no audio: the smallest browser objects the two buttons touch
+  function browserAudio() {
+    const track = { stop: vi.fn() };
+    const played: { stop: ReturnType<typeof vi.fn> }[] = [];
+    const audio = { length: 16_000, numberOfChannels: 1, getChannelData: () => new Float32Array(16_000) };
+    vi.stubGlobal("MediaRecorder", class {
+      state = "inactive"; mimeType = "audio/webm";
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() { this.state = "recording"; }
+      stop() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob(["x"]) }); this.onstop?.(); }
+    });
+    vi.stubGlobal("OfflineAudioContext", class { decodeAudioData = () => Promise.resolve(audio); });
+    vi.stubGlobal("AudioContext", class {
+      decodeAudioData = () => Promise.resolve(audio);
+      createBufferSource = () => { const n = { connect: vi.fn(), start: vi.fn(), stop: vi.fn(), onended: null }; played.push(n); return n; };
+      close = () => Promise.resolve();
+    });
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as Navigator, { mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [track] }) } }));
+    return { track, played };
+  }
+  const withVoice: Routes = { ...base, "GET /assistant-status": status({ voice: true }), "GET /assistant/sessions/s1": session() };
+
+  it("puts the recognised text into the question box and never sends it", async () => {
+    const { track } = browserAudio();
+    const { calls, show } = setup("viewer", { ...withVoice, "POST /assistant/transcribe": { text: "web-01 da alert bormi", audio_s: 1, took_s: 0.1 } });
+    show(<Assistant />, "/assistant?s=s1");
+    await screen.findByText("CPU 92 %.");
+    fireEvent.change(input(), { target: { value: "Salom," } });
+    fireEvent.click(mic()!);
+    fireEvent.click(await screen.findByRole("button", { name: "Yozib olishni tugatish" }));
+    await waitFor(() => expect(input()).toHaveProperty("value", "Salom, web-01 da alert bormi"));
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual(["/assistant/transcribe"]);
+    expect((calls.find((c) => c.path === "/assistant/transcribe")!.body as Blob).type).toBe("audio/wav");
+  });
+
+  it("closes the microphone and sends nothing when the page is left while recording", async () => {
+    const { track } = browserAudio();
+    const { calls, show } = setup("viewer", withVoice);
+    show(<Assistant />, "/assistant?s=s1");
+    await screen.findByText("CPU 92 %.");
+    fireEvent.click(mic()!);
+    await screen.findByRole("button", { name: "Yozib olishni tugatish" });
+    cleanup();
+    expect(track.stop).toHaveBeenCalledOnce();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("opening the microphone cancels an answer that is still being fetched", async () => {
+    const { played } = browserAudio();
+    let answer: (r: Response) => void = () => {};
+    const { show } = setup("viewer", { ...withVoice, "POST /assistant/messages/m1/speech": (() => new Promise<Response>((r) => { answer = r; })) as unknown as () => Response });
+    show(<Assistant />, "/assistant?s=s1");
+    await screen.findByText("CPU 92 %.");
+    fireEvent.click(listen()!);
+    fireEvent.click(mic()!);
+    await screen.findByRole("button", { name: "Yozib olishni tugatish" });
+    answer(new Response(new ArrayBuffer(8)));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(played).toHaveLength(0);
+    expect(listen()).toHaveProperty("disabled", false);
+  });
+
+  it("reads one answer at a time and stops on request", async () => {
+    const { played } = browserAudio();
+    const { show } = setup("viewer", { ...withVoice, "POST /assistant/messages/m1/speech": () => new Response(new ArrayBuffer(8)) });
+    show(<Assistant />, "/assistant?s=s1");
+    await screen.findByText("CPU 92 %.");
+    fireEvent.click(listen()!);
+    fireEvent.click(await screen.findByRole("button", { name: "Toʻxtatish" }));
+    expect(played[0]!.stop).toHaveBeenCalledOnce();
+    await waitFor(() => expect(listen()).toBeTruthy());
+  });
 });
 
 describe("review regressions", () => {

@@ -30,25 +30,36 @@ export async function clipToWav(clip: Blob): Promise<Blob> {
 
 export const canRecord = (): boolean => typeof MediaRecorder !== "undefined" && navigator.mediaDevices !== undefined;
 
+let finish: (() => void) | null = null; // the recording that is open
+
 export interface Recording { stop: () => void; cancel: () => void; clip: Promise<Blob | null> }
 
 /** Opens the microphone (the browser asks the user the first time) and records until `stop`. */
 export async function record(): Promise<Recording> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-  const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128_000 });
+  const release = (): void => stream.getTracks().forEach((t) => t.stop()); // the browser's "microphone in use" sign goes off
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(stream, { audioBitsPerSecond: 128_000 });
+    recorder.start();
+  } catch (e) {
+    release();
+    throw e;
+  }
   const parts: Blob[] = [];
   let keep = true;
   const clip = new Promise<Blob | null>((resolve) => {
     recorder.ondataavailable = (e) => { parts.push(e.data); };
     recorder.onstop = () => {
       clearTimeout(limit);
-      stream.getTracks().forEach((t) => t.stop()); // the browser's "microphone in use" sign goes off
+      finish = null;
+      release();
       resolve(keep ? new Blob(parts, { type: recorder.mimeType }) : null);
     };
   });
   const stop = (): void => { if (recorder.state !== "inactive") recorder.stop(); };
   const limit = setTimeout(stop, MAX_CLIP_S * 1000);
-  recorder.start();
+  finish = stop;
   return { stop, cancel: () => { keep = false; stop(); }, clip };
 }
 
@@ -58,26 +69,39 @@ export const appendText = (typed: string, heard: string, max = 1000): string =>
 
 let silence: (() => void) | null = null;
 
-/** Stops the answer that is being read aloud, if any. */
+/** Stops the answer that is being read aloud or still being fetched, if any. */
 export const hush = (): void => silence?.();
 
-/** Plays a WAV; `onEnd` runs once, at the end or when something else stops it. Web Audio, because
- *  the page's CSP allows no blob: media. */
-export async function play(context: AudioContext, wav: ArrayBuffer, onEnd: () => void): Promise<void> {
+/** Fetches and plays a WAV, one at a time on the page; `onEnd` runs once, at the end or when
+ *  something else stops it. Called inside the click: browsers allow no sound otherwise. Web Audio,
+ *  because the page's CSP allows no blob: media. */
+export async function play(load: () => Promise<ArrayBuffer>, onStart: () => void, onEnd: () => void): Promise<void> {
   hush();
-  const source = context.createBufferSource();
-  source.buffer = await context.decodeAudioData(wav);
-  source.connect(context.destination);
+  finish?.(); // the microphone must not hear the answer
+  const context = new AudioContext();
+  let source: AudioBufferSourceNode | null = null;
   let ended = false;
   const end = (): void => {
     if (ended) return;
     ended = true;
-    if (silence === stop) silence = null;
+    if (silence === end) silence = null;
+    source?.stop();
     void context.close();
     onEnd();
   };
-  const stop = (): void => { source.stop(); end(); };
-  source.onended = end;
-  silence = stop;
-  source.start();
+  silence = end;
+  try {
+    const buffer = await context.decodeAudioData(await load());
+    if (ended) return;
+    source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.onended = end;
+    source.start();
+    onStart();
+  } catch (e) {
+    if (ended) return; // stopped meanwhile: the user no longer waits for it
+    end();
+    throw e;
+  }
 }

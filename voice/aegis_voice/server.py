@@ -1,12 +1,12 @@
 """HTTP face of the two models. Reachable only by the backend (compose network `assistant`, no route
 outside), which checks the user, the CSRF token and the size. Nothing is stored; no text or audio
-is logged. One request at a time: the laptop has four threads."""
+is logged. One request at a time (the laptop has four threads); the next one waits a little."""
 
+import asyncio
 import os
-import threading
 import time
-from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -16,6 +16,8 @@ from starlette.concurrency import run_in_threadpool
 from aegis_voice import tts, wav
 from aegis_voice.stt import SpeechToText
 from aegis_voice.tts import TextToSpeech
+
+WAIT_SECONDS = 5.0
 
 
 class Speech(BaseModel):
@@ -33,12 +35,14 @@ class Models:
     def __init__(self, folder: Path, threads: int) -> None:
         self.hear = SpeechToText(folder / "stt", threads)
         self.say = TextToSpeech(folder / "tts", threads)
-        self.lock = threading.Lock()
+        self.lock = asyncio.Lock()
 
-    @contextmanager
-    def turn(self) -> Iterator[float]:
-        if not self.lock.acquire(blocking=False):
-            raise HTTPException(503, "busy", headers={"Retry-After": "2"})
+    @asynccontextmanager
+    async def turn(self) -> AsyncIterator[float]:
+        try:
+            await asyncio.wait_for(self.lock.acquire(), WAIT_SECONDS)
+        except TimeoutError:
+            raise HTTPException(503, "busy", headers={"Retry-After": "2"}) from None
         try:
             yield time.monotonic()
         finally:
@@ -76,7 +80,7 @@ async def stt(request: Request) -> Heard:
     except wav.BadAudio as e:
         raise HTTPException(422, str(e)) from None
     models: Models = request.app.state.models
-    with models.turn() as start:
+    async with models.turn() as start:
         text = await run_in_threadpool(models.hear, audio)
         took = time.monotonic() - start
     return Heard(text=text, audio_s=round(len(audio) / wav.RATE_IN, 2), took_s=round(took, 2))
@@ -85,7 +89,7 @@ async def stt(request: Request) -> Heard:
 @app.post("/tts")
 async def speak(speech: Speech, request: Request) -> Response:
     models: Models = request.app.state.models
-    with models.turn():
+    async with models.turn():
         audio = await run_in_threadpool(models.say, speech.text)
     if not len(audio):
         raise HTTPException(422, "nothing to pronounce")

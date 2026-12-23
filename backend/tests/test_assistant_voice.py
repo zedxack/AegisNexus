@@ -205,6 +205,28 @@ async def test_a_refusal_of_the_service_is_said_and_costs_no_limit(
     assert await audit_rows(engine, "assistant.voice_heard", actor_id=username) == []
 
 
+async def test_speech_pauses_with_the_assistant_during_an_experiment(
+    api: httpx.AsyncClient, engine: AsyncEngine, speech: SpeechServer
+) -> None:
+    username, h = await logged_in(engine, api, "viewer")
+    mid = await stored(engine, username, "Javob.")
+    async with engine.begin() as conn:
+        run = await conn.scalar(
+            text(
+                "INSERT INTO experiment_runs (name, mode, plan_sha256) "
+                "VALUES ('t', 'full', 'x') RETURNING id"
+            )
+        )
+    try:
+        r = await api.post(f"{BASE}/transcribe", content=b"x", headers=h | WAV)
+        assert r.status_code == 503 and "experiment" in r.json()["detail"]
+        assert (await api.post(f"{BASE}/messages/{mid}/speech", headers=h)).status_code == 503
+        assert speech.requests == []
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text("DELETE FROM experiment_runs WHERE id = :i"), {"i": run})
+
+
 async def test_a_stopped_service_hides_the_buttons_and_answers_503(
     api: httpx.AsyncClient, engine: AsyncEngine, speech: SpeechServer,
     monkeypatch: pytest.MonkeyPatch,
@@ -226,7 +248,7 @@ def test_a_long_answer_is_cut_at_a_sentence() -> None:
     assert len(to_speak("a" * 5000)) == MAX_SPOKEN
 
 
-HOSTS = ["web-01", "db-01", "file-01", "db-12"]
+HOSTS = ["web-01", "db-01", "file-01", "db-12", "web-10", "web-20"]
 
 
 @pytest.mark.parametrize(
@@ -238,7 +260,14 @@ HOSTS = ["web-01", "db-01", "file-01", "db-12"]
         ("Fayl serverlari ishlayaptimi?", "Fayl serverlari ishlayaptimi?"),
         ("EnGinix xizmatini qayta ishga tushir.", "nginx xizmatini qayta ishga tushir."),
         ("di bi nol birning xotirasi", "db-01 ning xotirasi"),
-        ("Fayl bir ishlayaptimi", "file-01 ishlayaptimi"),
+        ("Fayl birda nima gap", "file-01 da nima gap"),
+        ("veb o'n ikkida nima gap", "veb o'n ikkida nima gap"),  # no web-12: not web-10 either
+        ("veb yigirma birda", "veb yigirma birda"),
+        ("veb nol bir ikki", "veb nol bir ikki"),
+        ("veb o'nda", "web-10 da"),
+        ("veb bir necha marta o'chdi", "veb bir necha marta o'chdi"),  # "bir" as the article
+        ("fayl bir soatdan beri yo'q", "fayl bir soatdan beri yo'q"),
+        ("veb nol birda ikkita alert bormi", "web-01 da ikkita alert bormi"),
         ("dibi oʻn ikkida nima gap", "db-12 da nima gap"),
         ("veb-01 va web 1", "web-01 va web-01"),
         ("web-01 da alert bormi", "web-01 da alert bormi"),

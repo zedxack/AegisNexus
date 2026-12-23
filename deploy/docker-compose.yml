@@ -148,7 +148,7 @@ services:
       migrate:
         condition: service_completed_successfully
     # default: database + host port; assistant: the internal network of the model containers.
-    networks: [default, assistant]
+    networks: [default, assistant, voice]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/v1/health').status == 200 else 1)"]
       interval: 10s
@@ -348,7 +348,7 @@ services:
     cpus: 4
     volumes:
       - ./models/voice:/models:ro
-    networks: [assistant]
+    networks: [voice]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=3)"]
       interval: 10s
@@ -361,6 +361,9 @@ networks:
   # No route to the outside world: the model containers can only be reached by the backend and
   # the responder (assistant over Telegram).
   assistant:
+    internal: true
+  # Only the backend and the speech service (ADR 0012): it trusts its callers.
+  voice:
     internal: true
 
 volumes:

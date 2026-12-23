@@ -37,7 +37,9 @@ _TERMS = {
     "nginx": re.compile(r"\b(?:en ?[gj]i?niks|en ?ginix)(?![a-z])", re.IGNORECASE),
     "CPU": re.compile(r"\bsi ?pi ?yu(?![a-z])", re.IGNORECASE),
 }
-_SUFFIX = r"(da|dagi|dan|ning|ni|ga|gacha|mi|dami)?(?![\w'-])"
+_SUFFIX = r" ?(da|dagi|dan|ning|ni|ga|gacha|mi|dami)(?![\w'-])"
+# no suffix: the number must end here ("veb o'n" is not web-10 in "veb o'n ikkida")
+_END = rf"(?![\w'-])(?![ -](?:\d|{'|'.join((*_ONES, *_TENS[1:]))}))"
 _APOSTROPHES = str.maketrans(dict.fromkeys("ʻʼ’‘`´", "'"))
 
 
@@ -50,6 +52,11 @@ def _said(digits: str) -> set[str]:
         words.add(f"{_TENS[value // 10]} {_ONES[value % 10]}" if value % 10 else _TENS[value // 10])
     forms = {" ".join(["nol"] * zeros + [w]) for w in words} | words
     return forms | {digits, str(value)}
+
+
+def _article(form: str) -> bool:
+    """ "veb bir necha marta": without a case suffix "bir" is the word "a", not a number."""
+    return form.endswith(" bir") and " nol " not in form
 
 
 def heard(recognised: str, hosts: Iterable[str]) -> str:
@@ -71,8 +78,9 @@ def heard(recognised: str, hosts: Iterable[str]) -> str:
             continue
         [host] = owners[form]
         said = re.escape(form).replace(r"\ ", "[ -]?")
+        end = _SUFFIX if _article(form) else f"(?:{_SUFFIX}|{_END})"
         text_ = re.sub(
-            rf"(?<![\w'-]){said}{_SUFFIX}",
+            rf"(?<![\w'-]){said}{end}",
             lambda m, h=host: f"{h} {m[1]}" if m[1] else h,  # type: ignore[misc]
             text_,
             flags=re.IGNORECASE,

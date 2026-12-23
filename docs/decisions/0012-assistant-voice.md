@@ -27,7 +27,7 @@ Bu Allomaning umumiy bahosi emas: promptlar, qadam formati va qoidalar Qwen bila
 oflayn talabga zid. Bulut xizmatlari ham shu sababli ko'rilmadi. Whisper oilasi sinalmagan.
 
 **Tuzilishi.** `voice/` da kichik FastAPI xizmati (`onnxruntime`, 4 oqim) bor. U `assistant-voice` nomi bilan alohida `voice` compose
-profilida, `internal` tarmoqda ishlaydi. Unga faqat backend murojaat qiladi. Modellar `:ro` ulanadi, konteyner root'siz va read-only.
+profilida, o'zining `voice` tarmog'ida (`internal`) ishlaydi. Bu tarmoqda undan boshqa faqat backend bor. Modellar `:ro` ulanadi, konteyner root'siz va read-only.
 
 ## 4. Qoidalar
 1. **Nutq hech qachon o'zi savol bermaydi.** Tanilgan matn savol maydoniga tushadi, foydalanuvchi uni ko'radi, tuzatadi va o'zi
@@ -37,7 +37,8 @@ profilida, `internal` tarmoqda ishlaydi. Unga faqat backend murojaat qiladi. Mod
 3. **Audio saqlanmaydi.** Matn ham, audio ham log yoki auditga yozilmaydi: auditda davomiylik, vaqt va belgilar soni bor.
 4. **Ikki qavatli yoqish.** `ASSISTANT_VOICE_ENABLED=false` standart. Xizmat javob bermasa, sahifada tugmalar ko'rinmaydi.
 5. **Server nomlari.** Kod aytilgan nomni ro'yxatdagi nomga aylantiradi ("veb nol birda" → "web-01 da"), faqat u aynan bitta serverga
-   mos kelsa. "Baza serveri" kabi iboralar taxmin qilinmaydi.
+   mos kelsa va undan keyin yana son kelmasa ("veb o'n ikki" web-10 emas, "veb bir necha marta" web-01 emas). "Baza serveri" kabi iboralar
+   taxmin qilinmaydi.
 6. **Mikrofon.** `Permissions-Policy: microphone=(self)`, ruxsatni brauzer so'raydi. Yozuv 29 soniyada to'xtaydi.
 7. Eksperiment vaqtida ovoz ham yordamchi bilan birga to'xtaydi (`503`).
 

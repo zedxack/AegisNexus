@@ -1,5 +1,5 @@
 """The only audio format this service reads and writes: 16-bit mono PCM in a WAV container.
-The browser records it directly, so no media decoder (a large attack surface) is needed."""
+The dashboard converts its recording: no media decoder (a large attack surface) is needed here."""
 
 import io
 import wave
@@ -25,7 +25,7 @@ def read(data: bytes) -> Audio:
         with wave.open(io.BytesIO(data), "rb") as f:
             form = (f.getnchannels(), f.getsampwidth(), f.getframerate())
             frames = f.readframes(f.getnframes())
-    except (wave.Error, EOFError) as e:
+    except (wave.Error, EOFError, RuntimeError) as e:
         raise BadAudio("not a WAV file") from e
     if form != (1, 2, RATE_IN):
         raise BadAudio("expected 16 kHz, mono, 16-bit PCM")
