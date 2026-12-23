@@ -2,11 +2,39 @@
 /tokenize for exact token budgets, /v1/embeddings. No retries hidden in here: callers decide."""
 
 import json
+import os
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
+
+# EXPERIMENT (never merged): Alloma was trained with a marker token in place of every apostrophe.
+# ASSISTANT_APOSTROPHE names it; ASSISTANT_APOSTROPHE_IN=0 leaves the prompt as it is.
+MARK = os.environ.get("ASSISTANT_APOSTROPHE", "")
+MARK_IN = MARK if os.environ.get("ASSISTANT_APOSTROPHE_IN", "1") == "1" else ""
+
+
+def marked(text: str) -> str:
+    return re.sub("['’‘ʻʼ`]", MARK_IN, text) if MARK_IN else text
+
+
+class Unmark:
+    """Turns the marker back into an apostrophe, also when it is split between two deltas."""
+
+    def __init__(self) -> None:
+        self.held = ""
+
+    def feed(self, delta: str, *, last: bool = False) -> str:
+        text = (self.held + delta).replace(MARK, "'") if MARK else delta
+        self.held = ""
+        if MARK and not last:
+            for n in range(min(len(MARK) - 1, len(text)), 0, -1):
+                if text.endswith(MARK[:n]):
+                    text, self.held = text[:-n], text[-n:]
+                    break
+        return text
 
 
 class LlmUnavailable(Exception):
@@ -55,7 +83,7 @@ class LlmClient:
 
     async def count_tokens(self, text: str) -> int:
         """Exact token count with the served model's own tokenizer."""
-        return len((await self._post("/tokenize", {"content": text}))["tokens"])
+        return len((await self._post("/tokenize", {"content": marked(text)}))["tokens"])
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """One request per text: every input must fit the embedding model's window on its own."""
@@ -75,7 +103,7 @@ class LlmClient:
         """Yields content deltas, then one StreamEnd. The output is constrained by `schema`
         (llama-server turns it into a GBNF grammar); the prompt prefix is cached server-side."""
         body = {
-            "messages": messages,
+            "messages": [m | {"content": marked(m["content"])} for m in messages],
             "max_tokens": max_tokens,
             "temperature": 0,
             "cache_prompt": True,
@@ -88,6 +116,7 @@ class LlmClient:
             "chat_template_kwargs": {"enable_thinking": False},
         }
         parts: list[str] = []
+        unmark = Unmark()
         finish: str | None = None
         timings: dict[str, Any] = {}
         try:
@@ -104,11 +133,14 @@ class LlmClient:
                     if d.get("timings"):
                         timings = d["timings"]
                     for ch in d.get("choices", []):
-                        delta = ch.get("delta", {}).get("content")
+                        delta = unmark.feed(ch.get("delta", {}).get("content") or "")
                         if delta:
                             parts.append(delta)
                             yield delta
                         finish = ch.get("finish_reason") or finish
         except httpx.HTTPError as e:
             raise LlmUnavailable(f"chat: {type(e).__name__}: {e}") from e
+        if rest := unmark.feed("", last=True):
+            parts.append(rest)
+            yield rest
         yield StreamEnd("".join(parts), finish, timings)
