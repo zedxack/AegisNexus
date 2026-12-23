@@ -1,91 +1,98 @@
-"""Text to speech: Gapiring Nano by Gapi (https://gapi.uz), CC BY 4.0, one voice, 24 kHz.
+"""Text to speech: Gapiring Edge v2 by Gapi (https://gapi.uz), CC BY 4.0, the male voice, 24 kHz.
 
-The text-to-symbols part follows nano.py of the Gapiring 0.2.0 package (MIT, copyright Gapi; the
-licence is in LICENSE-gapiring): the model only knows the symbols that this code produces."""
+The runtime is the `gapiring` package (MIT). It makes the audio in small chunks, so the first words
+are heard long before the last ones are ready. `Deeper` and `Tone` give the voice its assistant
+character. The larger model of the same family adds words of its own to short phrases (measured)."""
 
-import json
-import re
-import unicodedata
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
+from gapiring.engine import PocketONNX
 
 from aegis_voice.front import spoken
-from aegis_voice.stt import session
 from aegis_voice.wav import Audio
 
 MAX_CHARS = 1500
-PIECE = 200  # symbols the model speaks in one pass
-PUNCTUATION = (",", ".", "?", "!", ";", ":", '"', "(", ")", "—", "…")
-_QUOTES = str.maketrans(dict.fromkeys("“”«»„", '"'))
-_LETTERS = re.compile(r"o'|g'|sh|ch|ng|[a-z']")
+VOICE, ROLE, MANNER = "m1", "assistant_formal", "calm"
+RATE = 24_000
+DEPTH = 0.93  # pitch and pace of the voice: 1 leaves them alone
 
 
-def normalise(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text).translate(_QUOTES).lower()
-    text = re.sub(r"\.{3,}", "…", text)
-    text = re.sub(r"-{2,}|\s[-–]\s|–", "—", text)
-    text = re.sub("c(?!h)", "k", re.sub("c(?=[eiy])", "s", text.replace("w", "v")))
-    return re.sub(r"\s+", " ", text).strip()
+def kernel(rate: int = RATE) -> Audio:
+    """The voice as if it came from the room's own speakers: no rumble, a little more presence,
+    three close reflections and a short, quiet tail. One impulse response does all of it."""
+    n = int(0.25 * rate)
+    t = np.arange(n) / rate
+    out = np.zeros(n)
+    out[0] = 1.0
+    for ms, gain in ((7, 0.22), (13, -0.16), (23, 0.10)):
+        out[int(ms / 1000 * rate)] += gain
+    tail = np.random.default_rng(1).standard_normal(n) * np.exp(-t / 0.05)
+    tail[: int(0.02 * rate)] = 0
+    out += tail * 0.12 / np.sqrt(np.sum(tail**2))
+    size = 2 * n
+    s = 1j * np.fft.rfftfreq(size, 1 / rate)
+    low = s**2 / (s**2 + np.sqrt(2) * 90 * s + 90**2)  # high-pass at 90 Hz
+    presence = (s**2 + 1.2 * 3000 * s + 3000**2) / (s**2 + 0.85 * 3000 * s + 3000**2)  # +3 dB
+    shaped = np.fft.irfft(np.fft.rfft(out, size) * low * presence, size)[:n]
+    return np.asarray(shaped / np.sqrt(np.sum(shaped**2)), dtype=np.float32)
+
+
+class Deeper:
+    """Plays a stream of chunks slower by `depth`: lower, larger and calmer, as a slower record."""
+
+    def __init__(self, depth: float) -> None:
+        self.step = depth
+        self.at = 0.0  # where the next sample is taken from, in `self.rest`
+        self.rest = np.zeros(0, dtype=np.float32)
+
+    def __call__(self, chunk: Audio) -> Audio:
+        x = np.concatenate([self.rest, chunk])
+        count = max(0, int((len(x) - 1 - self.at) // self.step) + 1)
+        out = np.interp(self.at + self.step * np.arange(count), np.arange(len(x)), x)
+        after = self.at + self.step * count
+        kept = min(int(after), len(x) - 1)
+        self.rest, self.at = x[kept:], after - kept
+        return np.asarray(out, dtype=np.float32)
+
+
+class Tone:
+    """Runs a stream of chunks through one impulse response (overlap-add)."""
+
+    def __init__(self, response: Audio) -> None:
+        self.response = response
+        self.rest = np.zeros(len(response) - 1, dtype=np.float32)
+
+    def __call__(self, chunk: Audio) -> Audio:
+        n, m = len(chunk), len(self.response)
+        size = 1 << (n + m - 2).bit_length()
+        full = np.fft.irfft(np.fft.rfft(chunk, size) * np.fft.rfft(self.response, size), size)
+        out = full[: n + m - 1].astype(np.float32)
+        out[: m - 1] += self.rest
+        self.rest = out[n:]
+        return np.clip(out[:n], -1, 1)
+
+    def end(self) -> Audio:
+        return np.clip(self.rest, -1, 1)
 
 
 class TextToSpeech:
+    rate = RATE
+
     def __init__(self, folder: Path, threads: int) -> None:
-        config = json.loads((folder / "nano.json").read_text(encoding="utf-8"))
-        self.rate: int = config["sample_rate"]
-        symbols: list[str] = config["symbols"]
-        self.ids = {symbol: i for i, symbol in enumerate(symbols)}
-        self.phones = set(symbols[5 + len(PUNCTUATION) :])
-        self.model = session(folder / "nano.onnx", threads)
+        self.engine = PocketONNX(folder, threads=threads, suffix="_int8")
+        if self.engine.meta["sample_rate"] != RATE:
+            raise ValueError(f"{folder}: expected a {RATE} Hz model")
+        self.engine.voice_state(VOICE)  # once, at the start, not in the first answer
+        self.response = kernel()
 
-    def symbols(self, text: str) -> list[int]:
-        """Symbol ids of one utterance; empty when there is nothing to pronounce."""
-        out = ["<bos>"]
-        for piece in re.findall(r"[a-z']+|[^a-z'\s]", normalise(text)):
-            if piece in PUNCTUATION:
-                if out[-1] != piece:
-                    out.append(piece)
-                continue
-            word = _LETTERS.findall(piece.strip("'")) if re.match(r"[a-z']", piece) else []
-            if word:
-                out += (["<sp>"] if out[-1] in self.phones else []) + word
-        out.append("<eos>")
-        return [self.ids[x] for x in out] if any(x in self.phones for x in out) else []
-
-    def _fit(self, part: str) -> list[list[int]]:
-        ids = self.symbols(part)
-        if len(ids) <= PIECE:
-            return [ids] if ids else []
-        clauses = re.split(r"(?<=[,;:—])\s+", part)
-        if len(clauses) == 1:
-            words = part.split(" ")
-            if len(words) < 2:
-                return []
-            half = (len(words) + 1) // 2
-            clauses = [" ".join(words[:half]), " ".join(words[half:])]
-        return [ids for clause in clauses for ids in self._fit(clause)]
-
-    def utterances(self, text: str) -> list[list[int]]:
-        """Neighbouring sentences go together while they fit into one pass."""
-        packed: list[str] = []
-        for sentence in re.split(r"(?<=[.!?…])\s+", text.strip()):
-            joined = f"{packed[-1]} {sentence}" if packed else ""
-            if joined and len(self.symbols(joined)) <= PIECE:
-                packed[-1] = joined
-            else:
-                packed.append(sentence)
-        return [ids for part in packed for ids in self._fit(part)]
-
-    def __call__(self, text: str) -> Audio:
-        pieces = []
-        for ids in self.utterances(spoken(text)):
-            feed = {
-                "tokens": np.array([ids], dtype=np.int64),
-                "stress": np.zeros((1, len(ids)), dtype=np.int64),
-                "voice": np.array([0], dtype=np.int64),
-                "speed": np.array([1.0], dtype=np.float32),
-                "pitch_shift": np.array([0.0], dtype=np.float32),
-                "pitch_range": np.array([1.0], dtype=np.float32),
-            }
-            pieces.append(self.model.run(["audio"], feed)[0][0])
-        return np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.float32)
+    def __call__(self, text: str) -> Iterator[Audio]:
+        """Chunks of speech as they are made; none when there is nothing to pronounce."""
+        words = spoken(text)
+        if not any(c.isalpha() for c in words):
+            return
+        deeper, tone = Deeper(DEPTH), Tone(self.response)
+        for chunk in self.engine.speak(words, VOICE, ROLE, MANNER):
+            yield tone(deeper(chunk))
+        yield tone.end()

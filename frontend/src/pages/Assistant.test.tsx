@@ -22,6 +22,48 @@ const session = (feedback: object | null = null) => ({
   ],
 });
 
+// jsdom has no audio: the smallest browser objects the two buttons touch
+type Played = { stopped: boolean; onended: (() => void) | null };
+const speaker = { autoEnd: false, played: [] as Played[] }; // the page keeps one output for all its sounds
+function browserAudio(autoEnd = false) {
+  const track = { stop: vi.fn(), onended: null as (() => void) | null };
+  const played: Played[] = [];
+  Object.assign(speaker, { autoEnd, played });
+  const microphone: { say: (level: number, seconds: number) => void } = { say: () => { throw new Error("closed"); } };
+  const audio = { length: 16_000, numberOfChannels: 1, getChannelData: () => new Float32Array(16_000) };
+  vi.stubGlobal("MediaRecorder", class {
+    state = "inactive"; mimeType = "audio/webm";
+    ondataavailable: ((e: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
+    start() { this.state = "recording"; }
+    stop() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob(["x"]) }); this.onstop?.(); }
+  });
+  vi.stubGlobal("OfflineAudioContext", class { decodeAudioData = () => Promise.resolve(audio); });
+  vi.stubGlobal("AudioContext", class {
+    state = "running"; currentTime = 0; destination = {};
+    audioWorklet = { addModule: () => Promise.resolve() };
+    createMediaStreamSource = () => ({ connect: (node: object) => node });
+    createBuffer = (_: number, length: number) => ({ length, copyToChannel: vi.fn() });
+    createBufferSource = () => {
+      const n = { connect: vi.fn(), stopped: false, stop: () => { n.stopped = true; }, onended: null as (() => void) | null, start: () => { if (speaker.autoEnd) setTimeout(() => n.onended?.(), 5); } };
+      speaker.played.push(n);
+      return n;
+    };
+    resume = () => Promise.resolve();
+    suspend = () => Promise.resolve();
+    close = () => { this.state = "closed"; return Promise.resolve(); };
+  });
+  vi.stubGlobal("AudioWorkletNode", class {
+    port: { onmessage: ((e: { data: Float32Array }) => void) | null } = { onmessage: null };
+    connect = vi.fn();
+    constructor() {
+      microphone.say = (level, seconds) => { for (let i = 0; i < seconds * 50; i++) this.port.onmessage?.({ data: new Float32Array(320).fill(level) }); };
+    }
+  });
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as Navigator, { mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [track], getAudioTracks: () => [track] }) } }));
+  return { track, played, microphone };
+}
+
 describe("assistant states", () => {
   it.each([
     ["off", "Yordamchi-X oʻchiq"],
@@ -126,18 +168,18 @@ describe("speech", () => {
     const off = setup("viewer", { ...base, "GET /assistant/sessions/s1": session() });
     off.show(<Assistant />, "/assistant?s=s1");
     await screen.findByText("CPU 92 %.");
-    expect([mic(), listen(), screen.queryByText(/Gapiring Nano/)]).toEqual([null, null, null]);
+    expect([mic(), listen(), screen.queryByText(/Gapiring/)]).toEqual([null, null, null]);
     cleanup();
     const on = setup("viewer", { ...base, "GET /assistant-status": status({ voice: true }), "GET /assistant/sessions/s1": session() });
     on.show(<Assistant />, "/assistant?s=s1");
     await screen.findByText("CPU 92 %.");
     expect(mic()).toHaveProperty("disabled", true); // jsdom has no microphone
     expect(listen()).toHaveProperty("disabled", false);
-    expect(screen.getByText(/Gapiring Nano.*CC BY 4\.0/)).toBeTruthy();
+    expect(screen.getByText(/Gapiring v2.*CC BY 4\.0/)).toBeTruthy();
   });
 
   it("asks for the stored answer by its id, sends no text, and says when the service is busy", async () => {
-    vi.stubGlobal("AudioContext", class { close = () => Promise.resolve(); });
+    browserAudio();
     const { calls, show } = setup("viewer", {
       ...base, "GET /assistant-status": status({ voice: true }), "GET /assistant/sessions/s1": session(),
       "POST /assistant/messages/m1/speech": () => Response.json({ detail: "busy" }, { status: 503 }),
@@ -150,27 +192,6 @@ describe("speech", () => {
     expect(listen()).toHaveProperty("disabled", false);
   });
 
-  // jsdom has no audio: the smallest browser objects the two buttons touch
-  function browserAudio() {
-    const track = { stop: vi.fn() };
-    const played: { stop: ReturnType<typeof vi.fn> }[] = [];
-    const audio = { length: 16_000, numberOfChannels: 1, getChannelData: () => new Float32Array(16_000) };
-    vi.stubGlobal("MediaRecorder", class {
-      state = "inactive"; mimeType = "audio/webm";
-      ondataavailable: ((e: { data: Blob }) => void) | null = null;
-      onstop: (() => void) | null = null;
-      start() { this.state = "recording"; }
-      stop() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob(["x"]) }); this.onstop?.(); }
-    });
-    vi.stubGlobal("OfflineAudioContext", class { decodeAudioData = () => Promise.resolve(audio); });
-    vi.stubGlobal("AudioContext", class {
-      decodeAudioData = () => Promise.resolve(audio);
-      createBufferSource = () => { const n = { connect: vi.fn(), start: vi.fn(), stop: vi.fn(), onended: null }; played.push(n); return n; };
-      close = () => Promise.resolve();
-    });
-    vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as Navigator, { mediaDevices: { getUserMedia: () => Promise.resolve({ getTracks: () => [track] }) } }));
-    return { track, played };
-  }
   const withVoice: Routes = { ...base, "GET /assistant-status": status({ voice: true }), "GET /assistant/sessions/s1": session() };
 
   it("puts the recognised text into the question box and never sends it", async () => {
@@ -222,8 +243,137 @@ describe("speech", () => {
     await screen.findByText("CPU 92 %.");
     fireEvent.click(listen()!);
     fireEvent.click(await screen.findByRole("button", { name: "Toʻxtatish" }));
-    expect(played[0]!.stop).toHaveBeenCalledOnce();
+    expect(played[0]!.stopped).toBe(true);
     await waitFor(() => expect(listen()).toBeTruthy());
+  });
+});
+
+describe("conversation", () => {
+  const done = { message_id: "m1", session_id: "s1", status: "ok", answer: "CPU 92 %.", citations: [], flags: [], blocks: {}, steps: [], metrics: {}, insufficient_data: false, hypotheses: null, missing_data: null, proposals: [] };
+  const sound = () => new Response(new ArrayBuffer(8));
+  const phrases = Object.fromEntries(["hello", "listening", "checking", "unclear", "failed", "bye"].map((k) => [`POST /assistant/phrases/${k}/speech`, sound]));
+  /** Answers of /listen, one per clip. */
+  const heard = (...events: object[]): Routes => ({ "POST /assistant/listen": () => Response.json(events.shift() ?? { event: "nothing", text: "" }) });
+  const posts = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === "POST").map((c) => c.path.replace("/assistant/", ""));
+  const until = (text: RegExp) => screen.findByText(text, undefined, { timeout: 4000 });
+  const waiting = /deb chaqiring/;
+  const open = async (extra: Routes, autoEnd = true) => {
+    const audio = browserAudio(autoEnd);
+    const page = setup("viewer", { ...base, "GET /assistant-status": status({ voice: true }), "GET /assistant/sessions/s1": session(), "POST /assistant/messages/m1/speech": sound, ...phrases, ...extra });
+    page.show(<Assistant />, "/assistant");
+    await screen.findByText("Hali suhbat yoʻq.");
+    fireEvent.click(screen.getByRole("button", { name: "Yordamchi-X bilan gaplashish" }));
+    return { ...audio, ...page };
+  };
+  const speak = (audio: { microphone: { say: (level: number, seconds: number) => void } }) => { audio.microphone.say(0, 0.5); audio.microphone.say(0.1, 1); audio.microphone.say(0, 1); };
+
+  it("name, question, answer aloud, then a second question without the name", async () => {
+    const t = await open({ ...heard({ event: "nothing", text: "" }, { event: "question", text: "Serverlar holati qanday?" }, { event: "stop", text: "" }), "POST /assistant/ask": sse([["done", done]]) });
+    await until(waiting);
+    speak(t); // said to somebody else
+    await until(waiting);
+    speak(t);
+    await screen.findByText(/Siz: Serverlar holati qanday\?/);
+    await until(/Eshitaman, gapiring/);
+    speak(t);
+    await until(waiting);
+    expect(posts(t.calls)).toEqual(["phrases/hello/speech", "listen?named=true", "listen?named=true", "ask", "messages/m1/speech", "listen?named=false", "phrases/bye/speech"]);
+    expect(t.calls.find((c) => c.path === "/assistant/ask")!.body).toEqual({ question: "Serverlar holati qanday?" });
+    expect((t.calls.find((c) => c.path.startsWith("/assistant/listen"))!.body as Blob).type).toBe("audio/wav");
+  });
+
+  it("a question can be dropped before it is sent", async () => {
+    const t = await open(heard({ event: "question", text: "Notoʻgʻri eshitilgan savol" }));
+    await until(waiting);
+    speak(t);
+    fireEvent.click(await screen.findByRole("button", { name: "Bekor qilish" }));
+    await until(waiting); // the name is needed again
+    expect(posts(t.calls)).not.toContain("ask");
+  });
+
+  it("a failed question is said aloud and the talk goes on", async () => {
+    const t = await open({ ...heard({ event: "question", text: "salom" }), "POST /assistant/ask": () => Response.json({ detail: "limit" }, { status: 429 }) });
+    await until(waiting);
+    speak(t);
+    await until(/Eshitaman, gapiring/);
+    expect(posts(t.calls)).toContain("phrases/failed/speech");
+  });
+
+  it("noise after an answer does not keep the window without a name open", async () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const t = await open({ ...heard({ event: "called", text: "" }) });
+    await until(waiting);
+    speak(t);
+    await until(/Eshitaman, gapiring/);
+    clock.mockReturnValue(7000);
+    speak(t);
+    await waitFor(() => expect(posts(t.calls).at(-1)).toBe("listen?named=false"));
+    await until(/Eshitaman, gapiring/);
+    clock.mockReturnValue(9000);
+    speak(t); // began inside the window
+    await until(waiting);
+    speak(t);
+    await waitFor(() => expect(posts(t.calls).at(-1)).toBe("listen?named=true"));
+    clock.mockRestore();
+  });
+
+  it("waits and goes on when the service is busy", async () => {
+    let busy = true;
+    const t = await open({ "POST /assistant/listen": () => { const was = busy; busy = false; return was ? Response.json({ detail: "busy" }, { status: 503, headers: { "Retry-After": "1" } }) : Response.json({ event: "stop", text: "" }); } });
+    await until(waiting);
+    speak(t);
+    await until(/Tushunib olyapman/);
+    await until(waiting);
+    speak(t);
+    await waitFor(() => expect(posts(t.calls).at(-1)).toBe("phrases/bye/speech"));
+  });
+
+  it("alone uses the microphone and the speaker, and says nothing after it was ended", async () => {
+    let answer: (r: Response) => void = () => {};
+    const t = await open({ ...heard({ event: "question", text: "Nega CPU oshdi?" }), "POST /assistant/ask": (() => new Promise<Response>((r) => { answer = r; })) as unknown as () => Response });
+    await until(waiting);
+    expect(screen.getByRole("button", { name: "Ovoz bilan yozish" })).toHaveProperty("disabled", true);
+    speak(t);
+    await until(/Tekshiryapman/);
+    fireEvent.click(screen.getByRole("button", { name: "Suhbatni tugatish" }));
+    expect(screen.getByRole("button", { name: "Ovoz bilan yozish" })).toHaveProperty("disabled", false);
+    await new Promise((r) => setTimeout(r, 2700));
+    answer(sse([["done", done]])());
+    await screen.findByRole("button", { name: "Eshittirish" });
+    expect(posts(t.calls)).toEqual(["phrases/hello/speech", "listen?named=true", "ask"]);
+  });
+
+  it("says that the microphone is gone when it is unplugged, also while the assistant speaks", async () => {
+    const t = await open({}, false);
+    await screen.findByRole("button", { name: "Jim" });
+    t.track.onended?.();
+    fireEvent.click(screen.getByRole("button", { name: "Jim" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Mikrofon topilmadi.");
+  });
+
+  it("closes the microphone when it is switched off, when the page is left and when the service stops", async () => {
+    let t = await open({});
+    await until(waiting);
+    fireEvent.click(screen.getByRole("button", { name: "Suhbatni tugatish" }));
+    expect(t.track.stop).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Yordamchi-X bilan gaplashish" })).toBeTruthy();
+    cleanup();
+    t = await open({});
+    await until(waiting);
+    cleanup();
+    expect(t.track.stop).toHaveBeenCalled();
+    t = await open({ "POST /assistant/listen": () => Response.json({ detail: "paused" }, { status: 503 }) });
+    await until(waiting);
+    speak(t);
+    await screen.findByRole("alert");
+    expect(t.track.stop).toHaveBeenCalled();
+  });
+
+  it("is quiet at once when asked", async () => {
+    const t = await open({}, false); // the greeting never ends by itself
+    fireEvent.click(await screen.findByRole("button", { name: "Jim" }));
+    await until(waiting);
+    expect(t.played[0]!.stopped).toBe(true);
   });
 });
 

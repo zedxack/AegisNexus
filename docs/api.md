@@ -86,9 +86,11 @@ Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa 
 | `POST /assistant/knowledge/{id}/approve` · `/retire` | **faqat admin** (CSRF) | `draft→approved`; `draft\|approved→retired`; boshqa o'tish `409`. Tasdiqlashda embedding hisoblanadi: `indexed:false` bo'lsa (embedding xizmati o'chiq) `python -m app.assistant index` yakunlaydi. Tasdiqlangan matn tahrirlanmaydi. |
 | `DELETE /assistant/knowledge/{id}` | muallif yoki admin (CSRF) | Faqat **qoralama** (`204`); boshqasi `404`. |
 | `POST /assistant/transcribe` (tana: `audio/wav`, 16 kHz mono 16-bit, 0,3–30 s) | viewer+ (CSRF) | Nutqni matnga aylantiradi: `{text, audio_s, took_s}`. Bu hali savol emas: matn savol maydoniga tushadi, foydalanuvchi tekshirib o'zi yuboradi. Boshqa tur `415`, noto'g'ri yozuv `422`, xizmat band yoki to'xtagan `503`. |
-| `POST /assistant/messages/{id}/speech` | faqat egasi (CSRF) | Saqlangan javobni o'qib beradi (`audio/wav`). Brauzer matn yubormaydi; 1500 belgidan uzun javob gap chegarasida kesiladi va "Davomi ekranda." qo'shiladi. |
+| `POST /assistant/messages/{id}/speech` | faqat egasi (CSRF) | Saqlangan javobni o'qib beradi: `audio/pcm;rate=24000` (16-bit mono, sarlavhasiz), tayyor bo'lgan sari oqadi; ulanish uzilsa, model ham to'xtaydi. Brauzer matn yubormaydi; 1500 belgidan uzun javob gap chegarasida kesiladi va "Davomi ekranda." qo'shiladi. |
+| `POST /assistant/listen?named=true\|false` (tana: yuqoridagidek WAV) | viewer+ (CSRF) | Suhbat rejimining bitta bo'lagi: `{event, text}`. `nothing` — gap yordamchiga aytilmagan (matn qaytarilmaydi, log va auditga ham tushmaydi), `called` — faqat ismi, `stop` — "to'xta", "rahmat", `question` — savol matni. `named=true` da ism shart, `false` (javobdan keyingi 8 s) da shart emas. Bir foydalanuvchiga daqiqasiga 60 bo'lak. |
+| `POST /assistant/phrases/{key}/speech` | viewer+ (CSRF) | Suhbatning tayyor iborasi (`hello, listening, checking, unclear, failed, bye`), `audio/pcm;rate=24000`. |
 
-**Ovoz (ADR 0012)**: standart holatda o'chiq (`ASSISTANT_VOICE_ENABLED=false` → ikkala endpoint `404`, sahifada tugmalar yo'q).
+**Ovoz (ADR 0012)**: standart holatda o'chiq (`ASSISTANT_VOICE_ENABLED=false` → to'rttala endpoint `404`, sahifada tugmalar yo'q).
 Yoqish: `make voice-models` (bir marta, internet), `make voice-up`, `.env` da `ASSISTANT_VOICE_ENABLED=true`, `make up`. Har
 yo'nalishda foydalanuvchiga 10 daqiqada 30 ta so'rov. Audio saqlanmaydi. Audit: `assistant.voice_heard`
 (`audio_s, took_s, chars`) va `assistant.voice_spoken` (javob id, `chars`), matnsiz.

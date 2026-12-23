@@ -251,6 +251,13 @@ dialog h2 { font-size: 16px; font-weight: 600; }
 .composer { display: flex; gap: 8px; align-items: flex-end; }
 .composer textarea { flex: 1; min-height: 44px; resize: vertical; }
 .composer .mic { min-width: 44px; padding: 6px; }
+.talk { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.talk .grow { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+/* the ring follows the microphone: the user sees that they are heard */
+.orb { --level: 0; width: 44px; height: 44px; flex: none; border-radius: 50%; border: 2px solid var(--line); background: radial-gradient(circle, var(--accent) 0 18%, transparent 62%); opacity: 0.35; transition: opacity 150ms; }
+.orb.waiting, .orb.listening { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 calc(var(--level) * 10px) color-mix(in srgb, var(--accent) 25%, transparent); }
+.orb.recognising, .orb.asking, .orb.thinking { opacity: 1; border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+.orb.speaking { opacity: 1; border-color: var(--ok); }
 .bullets { padding-left: 18px; color: var(--mute); font-size: 13px; }
 
 /* ---------------- misc pages */

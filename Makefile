@@ -5,6 +5,8 @@ UV_VOICE = uv run --directory voice
 # the proxy container runs as the operator's uid (private key stays mode 600), see deploy/docker-compose.yml
 export PROXY_UID := $(shell id -u)
 export PROXY_GID := $(shell id -g)
+# A changed Caddyfile must reach a running proxy: the hash is a label, so `make up` recreates the container.
+export CADDYFILE_SHA := $(shell sha256sum deploy/caddy/Caddyfile | cut -c1-12)
 TESTBED = docker compose -p aegisnexus-testbed --env-file testbed/.env -f deploy/docker-compose.testbed.yml
 
 # Frontend (Stage 10b): Node runs in a container (the host has no Node; the runtime image has none).

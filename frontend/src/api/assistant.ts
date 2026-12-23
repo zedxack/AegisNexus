@@ -70,9 +70,16 @@ export function useDeleteSession() {
 /** Speech to text. The result is a draft for the question box, not a question. */
 export const transcribe = (wav: Blob): Promise<{ text: string; audio_s: number; took_s: number }> => postJson("/assistant/transcribe", wav);
 
-/** One of the user's own stored answers, read aloud (WAV). */
-export const speech = async (messageId: string): Promise<ArrayBuffer> =>
-  (await postStream(`/assistant/messages/${encodeURIComponent(messageId)}/speech`, {})).arrayBuffer();
+/** One of the user's own stored answers, read aloud (raw samples, streamed). */
+export const speech = (messageId: string, signal: AbortSignal): Promise<Response> =>
+  postStream(`/assistant/messages/${encodeURIComponent(messageId)}/speech`, {}, signal);
+
+export type Phrase = "hello" | "listening" | "checking" | "unclear" | "failed" | "bye";
+export const phrase = (key: Phrase, signal: AbortSignal): Promise<Response> => postStream(`/assistant/phrases/${key}/speech`, {}, signal);
+
+/** One clip of a conversation. `named`: it counts only with the assistant's name in it. */
+export const listen = (wav: Blob, named: boolean): Promise<{ event: "nothing" | "called" | "stop" | "question"; text: string }> =>
+  postJson(`/assistant/listen?named=${named}`, wav);
 
 export function useFeedback() {
   const qc = useQueryClient();
