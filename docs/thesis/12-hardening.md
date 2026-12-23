@@ -941,7 +941,7 @@ sozlangan. Natija "Alloma Jarvisda hozirgi holicha" ni ko'rsatadi, modelning umu
 
 ### 14.2 Oflayn ovoz
 
-**Usul.** Mahsulotdagi `voice/` xizmatining o'zi HTTP orqali o'lchandi: Ovoz STT v1 220M (int8) va Gapiring Nano, 4 oqim, Qwen va embedding modeli
+**Usul.** `voice/` xizmatining birinchi varianti HTTP orqali o'lchandi: Ovoz STT v1 220M (int8) va Gapiring Nano (ayol ovozi, §14.3 da almashtirildi), 4 oqim, Qwen va embedding modeli
 xotirada, lekin bo'sh. Ochiq ma'lumot: FLEURS `uz_uz` test qismidan tasodifiy 100 yozuv (seed 20261223, 1134 s, CC BY 4.0). Yana operatorning
 10 ta savol yozuvi: ular noutbukdan chiqmagan va repoda yo'q. WER va CER kichik harf, tinish belgisiz va yagona apostrof bilan hisoblangan.
 
@@ -965,8 +965,27 @@ operatorning 10 savolidan 5 tasi xatosiz chiqdi. Operator savollaridagi farqlar 
 | Xotira: yuklangach / cho'qqi | 490 MB / 666 MB |
 | WSL'da bo'sh xotira: oldin / yuklangach / oxirida | 2739 / 2292 / 2028 MB |
 
-**Qaror.** Ovoz ixtiyoriy qo'shildi. Tanilgan matn faqat savol maydoniga tushadi, foydalanuvchi uni tekshirib o'zi yuboradi. Sinov ikki kamchilikni ko'rsatdi va ular
+**Qaror.** Ovoz ixtiyoriy qo'shildi. Mikrofon tugmasida tanilgan matn faqat savol maydoniga tushadi, foydalanuvchi uni tekshirib o'zi yuboradi. Sinov ikki kamchilikni ko'rsatdi va ular
 tuzatildi: insident id'si harflab o'qilardi, `load1` yopishib ketardi. Aytilgan server nomini kod ro'yxatdagi nomga aylantiradi ("veb nol birda" → "web-01 da").
 
 **Cheklovlar.** Tanlangan FLEURS yozuvlarining hammasi ayol ovozi deb belgilangan. Operator namunasi bitta odam va 10 gapdan iborat. FLEURS modelning o'quv ma'lumotida
 bo'lgan-bo'lmagani noma'lum. Model javob yozayotgan paytdagi nutq tezligi, shovqinli muhit va ovozning tabiiyligi o'lchanmagan.
+
+### 14.3 Erkak ovozi va qo'lsiz suhbat
+
+**Sabab.** Foydalanuvchi Nano ovozini tinglab rad etdi: ovoz ayolniki edi, u esa filmdagi Jarvis kabi ishlaydigan erkak ovozini xohladi. Haqiqiy aktyor ovozi
+nusxalanmadi. Gapiring v2 oilasining tayyor `m1` ovozi olindi va ikki o'lchami noutbukda solishtirildi (2026-12-23, `db8fdd4`, xizmat WSL'da konteynersiz,
+Qwen xotirada va bo'sh, bitta 15 soniyalik matn).
+
+| | Edge, 2 oqim | Edge, 4 oqim | Large, 2 oqim | Large, 4 oqim |
+|---|---:|---:|---:|---:|
+| Birinchi tovushgacha | 0,10–0,14 s | o'lchanmagan | 0,31–0,42 s | o'lchanmagan |
+| Butun matn | 5,99–6,60 s | 15,70–18,03 s | 13,52–13,76 s | 32,73–32,99 s |
+| Xizmat xotirasi, cho'qqi | 663 MB | 675 MB | 1065 MB | 1071 MB |
+| Qisqa namunalar ortiqcha yoki noto'g'ri so'zsiz (qayta tanib tekshirildi) | 12 / 12 | — | 2 / 12 | — |
+
+**Qaror.** Edge, 2 oqim. Bu noutbukda ikki yadro bor: 4 oqim yordam bermadi, aksincha ovoz nutqdan sekinroq tayyorlanib, uzilib qolardi.
+
+**Ismni tanish.** Alohida uyg'otish modeli yo'q: jimlikdan keyingi bo'lakni §14.2 dagi STT taniydi, backend esa ismni qidiradi. `m1` va `f1` ovozlarida sintez qilingan
+namunalarda ism har safar tanildi, ba'zan "Jarviz" yoki "Heyjarvis" shaklida: kod bu shakllarni ham qabul qiladi. Bitta ibora 0,15–0,44 s da tanildi.
+Qwen javob yozayotgan paytda tanish medianasi 1,34 s dan 2,66–3,01 s ga chiqdi, shuning uchun sahifa o'sha paytda eshitmaydi.

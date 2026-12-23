@@ -19,7 +19,7 @@ Bu Allomaning umumiy bahosi emas: promptlar, qadam formati va qoidalar Qwen bila
 ## 3. Ovoz: ixtiyoriy xizmat sifatida qo'shildi
 | | Nutqni tanish (STT) | O'qib berish (TTS) |
 |---|---|---|
-| Model | Ovoz STT v1 220M (`ali10x/ovoz-stt-v1-220m`, int8 ONNX, 234,6 MB) | Gapiring v2 (`islomov/gapi-uz-gapiring-v2`, int8 ONNX), erkak ovozi `m1` |
+| Model | Ovoz STT v1 220M (`ali10x/ovoz-stt-v1-220m`, int8 ONNX, 234,6 MB) | Gapiring Edge v2 (`islomov/gapi-uz-gapiring-v2`, int8 ONNX, 117,6 MB), erkak ovozi `m1` |
 | Litsenziya | Apache-2.0 | model CC BY 4.0: muallif ko'rsatiladi (Gapi, gapi.uz; Kyutai Pocket TTS asosida); kodi MIT |
 | Qadash | reviziya + sha256, `voice/models.lock` | shu fayl |
 
@@ -32,15 +32,16 @@ filmdagi Jarvis kabi ishlaydigan erkak ovozli suhbatni so'radi. Tanlov:
 
 | Variant | Qaror |
 |---|---|
-| Gapiring v2, `m1` | **olindi**: tayyor erkak ovozi, vazmin ohang (`assistant_formal`, `calm`), ONNX, birinchi so'zlar butun javobni kutmaydi |
+| Gapiring Edge v2, `m1` | **olindi**: tayyor erkak ovozi, vazmin ohang (`assistant_formal`, `calm`), ONNX, birinchi so'zlar butun javobni kutmaydi |
+| Gapiring Large v2, `m1` | olinmadi: ikki baravar sekin, xotirasi ko'proq va 12 ta qisqa namunaning 10 tasida ortiqcha yoki noto'g'ri so'z aytdi (Edge: 0; thesis 12 §14.3) |
 | Lumo (`jasur`, `bekzod`) | olinmadi: faqat PyTorch vazni bor, xizmatga og'ir bog'liqlik qo'shiladi |
 | Filmdagi aktyor ovozini nusxalash | **qilinmaydi**: bu haqiqiy odamning ovozi, uning roziligi yo'q |
 | Tayyor "hey jarvis" uyg'otish modeli (openWakeWord) | olinmadi: inglizcha talaffuzga o'rgatilgan, litsenziyasi tijoratni taqiqlaydi; ismni o'zimizning STT ham taniydi |
 
-"Jarvis" ohangini `voice/aegis_voice/tts.py` dagi bitta impuls javobi beradi: past gumburlash kesiladi, uchta yaqin aks-sado va juda past
+"Jarvis" ohangini `voice/aegis_voice/tts.py` beradi. Avval ovoz 7 % sekinroq va shuncha past o'qiladi (`DEPTH = 0.93`), keyin bitta impuls javobi qo'llanadi: past gumburlash kesiladi, uchta yaqin aks-sado va juda past
 xona dumi qo'shiladi. Energiyaning 90 % dan ko'pi birinchi 5 ms da qoladi, ya'ni so'zlar tiniqligicha turadi (testda tekshiriladi).
 
-**Tuzilishi.** `voice/` da kichik FastAPI xizmati (`onnxruntime`, 4 oqim) bor. U `assistant-voice` nomi bilan alohida `voice` compose
+**Tuzilishi.** `voice/` da kichik FastAPI xizmati (`onnxruntime`; tanish 4, o'qish 2 oqim: ikki yadroli noutbukda 4 oqim o'qishni ikki baravardan ko'proq sekinlashtirdi) bor. U `assistant-voice` nomi bilan alohida `voice` compose
 profilida, o'zining `voice` tarmog'ida (`internal`) ishlaydi. Bu tarmoqda undan boshqa faqat backend bor. Modellar `:ro` ulanadi, konteyner root'siz va read-only.
 
 ## 4. Qoidalar
