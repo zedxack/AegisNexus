@@ -202,8 +202,12 @@ async def restore_responder_defaults() -> None:
 # --------------------------------------------------------------------------------- assistant
 
 # The local LLM assistant (ADR 0011) shares the CPU with the analyzer/responder: it must not run
-# during a measured experiment (its model would steal CPU and distort MTTD/MTTR).
-ASSISTANT_CONTAINERS = ("aegisnexus-assistant-llm-1", "aegisnexus-assistant-embed-1")
+# during a measured experiment (its model would steal CPU and distort MTTD/MTTR). Nor its speech.
+ASSISTANT_CONTAINERS = (
+    "aegisnexus-assistant-llm-1",
+    "aegisnexus-assistant-embed-1",
+    "aegisnexus-assistant-voice-1",
+)
 
 
 async def stop_assistant() -> list[str]:
