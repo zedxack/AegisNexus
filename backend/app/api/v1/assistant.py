@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
+from starlette.background import BackgroundTask
 from starlette.types import Receive, Scope, Send
 
 from app.api.v1.stream import sse_message
@@ -269,12 +270,14 @@ async def speech(message_id: UUID, request: Request, engine: Engine, who: Viewer
 
 @router.post("/phrases/{key}/speech")
 async def phrase(key: voice.Phrase, engine: Engine, who: Viewer) -> Response:
-    """A fixed phrase of a conversation ("Eshitaman.")."""
+    """A fixed phrase of a conversation ("Eshitaman."). The first one makes the others too."""
+    settings = get_settings()
     try:
-        samples = await voice.phrase(engine, get_settings(), key)
+        samples = await voice.phrase(engine, settings, key)
     except AssistantError as e:
         raise _speech_error(e) from None
-    return Response(samples, media_type=SPEECH, headers={"Cache-Control": "no-store"})
+    others = BackgroundTask(voice.make_phrases, settings)
+    return Response(samples, 200, {"Cache-Control": "no-store"}, SPEECH, others)
 
 
 class FeedbackBody(BaseModel):

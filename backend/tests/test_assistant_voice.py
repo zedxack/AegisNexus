@@ -277,7 +277,8 @@ async def test_a_fixed_phrase_is_made_once_and_names_the_assistant(
     for _ in range(2):
         r = await api.post(f"{BASE}/phrases/hello/speech", headers=h)
         assert r.status_code == 200 and r.content == b"samples!"
-    [(_, body)] = speech.requests
+    assert len(speech.requests) == len(voice.PHRASES)  # the greeting made the others, once
+    (_, body), *_ = speech.requests
     assert f"Men {get_settings().assistant_name}man." in json.loads(body)["text"]
     assert (await api.post(f"{BASE}/phrases/other/speech", headers=h)).status_code == 422
 
@@ -289,6 +290,7 @@ async def test_a_fixed_phrase_is_made_once_and_names_the_assistant(
         ("jarviz alertlar bormi", "alertlar bormi"),
         ("jar vis alertlar bormi", "alertlar bormi"),
         ("Hey Jarvis", ""),
+        ("Heyjarvis", ""),
         ("Assalomu alaykum, Jarvis! web nol birda nima bo'ldi", "web nol birda nima bo'ldi"),
         ("Serverlar holati qanday, Jarvis?", "Serverlar holati qanday"),
         ("servis to'xtadi", None),
@@ -423,7 +425,9 @@ HOSTS = ["web-01", "db-01", "file-01", "db-12", "web-10", "web-20"]
 @pytest.mark.parametrize(
     ("said", "want"),
     [
-        # the first four: spellings the real speech model produced
+        # the first six: spellings the real speech model produced
+        ("Veb birda nima boʻldi?", "web-01 da nima bo'ldi?"),
+        ("Vebbirda nima boʻldi?", "web-01 da nima bo'ldi?"),
         ("Veb nol birda protsessor yuklanishi qancha?", "web-01 da protsessor yuklanishi qancha?"),
         ("Baza serverida disk toʻlayaptimi?", "Baza serverida disk to'layaptimi?"),
         ("Fayl serverlari ishlayaptimi?", "Fayl serverlari ishlayaptimi?"),

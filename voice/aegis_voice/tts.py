@@ -1,7 +1,8 @@
-"""Text to speech: Gapiring v2 by Gapi (https://gapi.uz), CC BY 4.0, the male voice, 24 kHz.
+"""Text to speech: Gapiring Edge v2 by Gapi (https://gapi.uz), CC BY 4.0, the male voice, 24 kHz.
 
 The runtime is the `gapiring` package (MIT). It makes the audio in small chunks, so the first words
-are heard long before the last ones are ready. `Tone` gives the voice its assistant colour."""
+are heard long before the last ones are ready. `Deeper` and `Tone` give the voice its assistant
+character. The larger model of the same family adds words of its own to short phrases (measured)."""
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -15,6 +16,7 @@ from aegis_voice.wav import Audio
 MAX_CHARS = 1500
 VOICE, ROLE, MANNER = "m1", "assistant_formal", "calm"
 RATE = 24_000
+DEPTH = 0.93  # pitch and pace of the voice: 1 leaves them alone
 
 
 def kernel(rate: int = RATE) -> Audio:
@@ -35,6 +37,24 @@ def kernel(rate: int = RATE) -> Audio:
     presence = (s**2 + 1.2 * 3000 * s + 3000**2) / (s**2 + 0.85 * 3000 * s + 3000**2)  # +3 dB
     shaped = np.fft.irfft(np.fft.rfft(out, size) * low * presence, size)[:n]
     return np.asarray(shaped / np.sqrt(np.sum(shaped**2)), dtype=np.float32)
+
+
+class Deeper:
+    """Plays a stream of chunks slower by `depth`: lower, larger and calmer, as a slower record."""
+
+    def __init__(self, depth: float) -> None:
+        self.step = depth
+        self.at = 0.0  # where the next sample is taken from, in `self.rest`
+        self.rest = np.zeros(0, dtype=np.float32)
+
+    def __call__(self, chunk: Audio) -> Audio:
+        x = np.concatenate([self.rest, chunk])
+        count = max(0, int((len(x) - 1 - self.at) // self.step) + 1)
+        out = np.interp(self.at + self.step * np.arange(count), np.arange(len(x)), x)
+        after = self.at + self.step * count
+        kept = min(int(after), len(x) - 1)
+        self.rest, self.at = x[kept:], after - kept
+        return np.asarray(out, dtype=np.float32)
 
 
 class Tone:
@@ -72,7 +92,7 @@ class TextToSpeech:
         words = spoken(text)
         if not any(c.isalpha() for c in words):
             return
-        tone = Tone(self.response)
+        deeper, tone = Deeper(DEPTH), Tone(self.response)
         for chunk in self.engine.speak(words, VOICE, ROLE, MANNER):
-            yield tone(chunk)
+            yield tone(deeper(chunk))
         yield tone.end()

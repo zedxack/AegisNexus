@@ -19,7 +19,7 @@ import pytest
 from aegis_voice import server, tts, wav
 from aegis_voice.front import number, ordinal, spoken
 from aegis_voice.stt import greedy
-from aegis_voice.tts import TextToSpeech, Tone
+from aegis_voice.tts import Deeper, TextToSpeech, Tone
 
 MODELS = Path(__file__).resolve().parents[2] / "deploy/models/voice"
 
@@ -161,8 +161,24 @@ def say(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> TextToSpeech:
 def test_an_answer_is_spoken_chunk_by_chunk(say: TextToSpeech) -> None:
     chunks = list(say("web-01 da 3 ta alert bor [d1]."))
     assert say.engine.said == ["veb nol bir da uch ta alert bor."]
-    assert [len(c) for c in chunks] == [100] * 8 + [len(say.response) - 1]
+    assert len(chunks) == 9 and sum(map(len, chunks[:-1])) == int(799 / tts.DEPTH) + 1
+    assert len(chunks[-1]) == len(say.response) - 1
     assert list(say("[d1]")) == list(say("... !!")) == []
+
+
+def test_a_deeper_voice_is_the_same_voice_slower_and_lower_however_the_sound_is_cut() -> None:
+    sound = np.sin(np.arange(24_000) * 2 * np.pi * 200 / tts.RATE).astype(np.float32)
+    whole = Deeper(0.8)(sound)
+    assert len(whole) == 29_999  # the last sample has no neighbour to blend with
+    assert np.argmax(np.abs(np.fft.rfft(whole))) * tts.RATE / len(whole) == pytest.approx(
+        160, abs=1
+    )
+    for sizes in ([1, 7, 23_992], [1920] * 12 + [960]):
+        deeper, at, out = Deeper(0.8), 0, []
+        for n in sizes:
+            out.append(deeper(sound[at : at + n]))
+            at += n
+        assert np.abs(np.concatenate(out) - whole).max() < 1e-4
 
 
 def test_the_tone_is_the_same_however_the_sound_is_cut() -> None:
@@ -201,7 +217,7 @@ def test_the_service_answers_and_lets_the_next_request_wait(
             assert r.json()["text"] == "16000 samples" and r.json()["audio_s"] == 1.0
             r = await c.post("/tts", json={"text": "Salom."})
             assert r.headers["content-type"] == "audio/pcm;rate=24000"
-            assert len(r.content) == 2 * (100 + len(say.response) - 1) and not models.lock.locked()
+            assert len(r.content) == 2 * (107 + len(say.response) - 1) and not models.lock.locked()
             assert (await c.post("/tts", json={"text": "[d1]"})).status_code == 422
             await models.lock.acquire()
             waiting = asyncio.create_task(c.post("/stt", content=clip(1)))

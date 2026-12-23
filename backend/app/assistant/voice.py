@@ -349,15 +349,27 @@ async def speak(
 _phrases: dict[str, bytes] = {}  # text -> samples: made once per process
 
 
+async def _phrase(settings: Settings, key: Phrase) -> bytes:
+    words = PHRASES[key].format(name=settings.assistant_name)
+    if words not in _phrases:
+        _phrases[words] = b"".join([chunk async for chunk in _speech(settings, words)])
+    return _phrases[words]
+
+
+async def make_phrases(settings: Settings) -> None:
+    """While the greeting plays: "Tekshiryapman." is needed when the language model is busy, and
+    the two models together are several times slower than one."""
+    with contextlib.suppress(AssistantError):
+        for key in PHRASES:
+            await _phrase(settings, key)
+
+
 async def phrase(engine: AsyncEngine, settings: Settings, key: Phrase) -> bytes:
     """A fixed phrase of a conversation. Nobody's data, so no audit row and no limit."""
     if not settings.assistant_voice_enabled:
         raise AssistantError(404, "speech is disabled (ASSISTANT_VOICE_ENABLED=false)", "disabled")
     await gate(engine, settings)
-    words = PHRASES[key].format(name=settings.assistant_name)
-    if words not in _phrases:
-        _phrases[words] = b"".join([chunk async for chunk in _speech(settings, words)])
-    return _phrases[words]
+    return await _phrase(settings, key)
 
 
 async def _audit(

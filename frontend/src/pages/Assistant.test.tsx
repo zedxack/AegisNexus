@@ -168,7 +168,7 @@ describe("speech", () => {
     const off = setup("viewer", { ...base, "GET /assistant/sessions/s1": session() });
     off.show(<Assistant />, "/assistant?s=s1");
     await screen.findByText("CPU 92 %.");
-    expect([mic(), listen(), screen.queryByText(/Gapiring Nano/)]).toEqual([null, null, null]);
+    expect([mic(), listen(), screen.queryByText(/Gapiring/)]).toEqual([null, null, null]);
     cleanup();
     const on = setup("viewer", { ...base, "GET /assistant-status": status({ voice: true }), "GET /assistant/sessions/s1": session() });
     on.show(<Assistant />, "/assistant?s=s1");
