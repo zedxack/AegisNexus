@@ -106,6 +106,7 @@ _RULE = {
         r"|down\b|unreachable|связ|недоступ|упал|отключ|оф+лайн)"
     ),
 }
+ROLE_HOST = re.compile(r"fayl|\bweb|\bveb|\bdb\b|baza|database")  # a server named by its role
 _PERIOD_FIELDS = ("from_date", "to_date", "since_hours")
 _OWN_FIELDS = (*_PERIOD_FIELDS, "severity", "rule_key")
 # Enough reason to keep reading after a repeated call: the answer needs more than the list.
@@ -461,17 +462,30 @@ def asked_family(args: ToolArgs, question: str) -> tuple[str, str] | None:
     return found[0], _ALERT_FAMILY[found[0]]
 
 
-def in_scope(row: dict[str, str], text: str, hosts: tuple[str, ...]) -> bool:
-    """An alert or incident row is about the server, the severity and the subject `text` names."""
-    named = [h for h in hosts if without_host(text, h) != text]
-    if named and row.get("host") not in named:
-        return False
-    levels = [name for name, pattern in _SEVERITY.items() if pattern.search(text)]
-    if levels and row.get("daraja") not in levels:
-        return False
-    subjects = tuple(name for name, pattern in _RULE.items() if pattern.search(text))
+def named_hosts(text: str, hosts: tuple[str, ...]) -> list[str]:
+    return [h for h in hosts if without_host(text, h) != text]
+
+
+def names_subject(text: str) -> bool:
+    return any(pattern.search(text) for pattern in _RULE.values())
+
+
+def in_scope(row: dict[str, str], clause: str, question: str, hosts: tuple[str, ...]) -> bool:
+    """An alert or incident row is about the server, the severity and the subject that `clause`
+    names, or `question` where the clause names none."""
+
+    def named(of: dict[str, re.Pattern[str]]) -> tuple[str, ...]:
+        found = [tuple(k for k, p in of.items() if p.search(t)) for t in (clause, question)]
+        return found[0] or found[1]
+
+    where = named_hosts(clause, hosts) or named_hosts(question, hosts)
+    levels, subjects = named(_SEVERITY), named(_RULE)
     rules = (row.get("qoida") or row.get("qoidalar") or "").split(",")
-    return not subjects or any(rule.startswith(subjects) for rule in rules)
+    return (
+        (not where or row.get("host") in where)
+        and (not levels or row.get("daraja") in levels)
+        and (not subjects or any(rule.startswith(subjects) for rule in rules))
+    )
 
 
 def one_period(args: Any, question: str, today: date) -> Any:
