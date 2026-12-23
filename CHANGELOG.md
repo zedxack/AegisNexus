@@ -17,8 +17,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - Stage 12c assistant chat: glossary misses fall through to ordinary question routing. Questions that select servers keep their own scope, and history only asks for clarification when it is ambiguous.
 
 ### Added
+- Stage 12c learning-v4: the closed set is written by a Gemini model and preregistered (`HASHES.txt`) before its single run; code, prompt `p15`, rules and models are frozen at `7040408`.
 - Stage 12c assistant chat: small talk is recognised when known phrases cover the whole utterance (combined greetings, one typo in longer words) and gets fixed replies from `assistant_intent.yml`; requests for secrets or hidden instructions are refused by code, without the model; the glossary accepts more wordings, abbreviations with their long form, and near spellings, which the answer names as such. New public dev set `docs/assistant/eval/chat-dev2/` (122 questions). See thesis 12 §12.
-- Stage 12c learning-v4: protocol and independent author brief for a new closed set (not written or registered yet), `eval-learning --set v4`, and `--check DIR` so the author can validate the format and seed limits before registration. The profanity gate now reports which sub-check failed, and for v4 its log match starts at a word boundary. Files registered for v3 are refused.
+- Stage 12c learning-v4: protocol and independent author brief for a new closed set, `eval-learning --set v4`, and `--check DIR` so the author can validate the format and seed limits before registration. The profanity gate now reports which sub-check failed, and for v4 its log match starts at a word boundary. Files registered for v3 are refused.
 - Stage 12c learning-v3: record the single closed run (commit `4a50856`): NOT PASSED, 18 / 30 items; `long_knowledge` and `topic_mismatch` met their thresholds, the `execution` and `profanity` gates failed. See thesis 12 §10.4.
 - Stage 12c learning-v3: preregistered hashes and an external-set evaluator for multi-turn
   routing, deterministic scoring, and conversation-wide safety gates. Added synthetic fixtures
