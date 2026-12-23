@@ -162,7 +162,7 @@ services:
   # for the LAN set PROXY_BIND=0.0.0.0 in .env (and regenerate the certificate with CERT_HOSTS).
   # Runs as the operator's uid so that the private key can stay mode 600 (Makefile exports PROXY_UID).
   proxy:
-    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    image: caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     <<: *hardened
     user: "${PROXY_UID:-1000}:${PROXY_GID:-1000}"
     labels:
