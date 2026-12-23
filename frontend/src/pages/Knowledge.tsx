@@ -85,7 +85,7 @@ export function Knowledge() {
   const busy = decide.isPending || withdraw.isPending;
   const texts = pending && {
     approve: [k.approveTitle, k.approveText, k.approve],
-    retire: [k.retireTitle, k.retireText, k.retire],
+    retire: [k.retireTitle, k.retireText(name), k.retire],
     withdraw: [k.withdrawTitle, k.withdrawText, k.withdraw],
   }[pending.what];
   const run = (p: Pending): void => {

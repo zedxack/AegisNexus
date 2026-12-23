@@ -1,7 +1,7 @@
-# Stage 11a-1 spike — lokal LLM (Sardor yordamchisi)
+# Stage 11a-1 spike — lokal LLM (Jarvis yordamchisi)
 
 > `spike.py` dagi `PROMPT_V0`/`TOOL_PROMPT_V0` "Posbon" nomini saqlaydi: bu o'lchangan promptning tarixiy yozuvi.
-> Mahsulotda nom faqat `ASSISTANT_NAME` dan olinadi (standart "Sardor").
+> Mahsulotda nom faqat `ASSISTANT_NAME` dan olinadi (standart "Jarvis").
 
 Mahsulot kodi emas: faqat o'lchov skriptlari. Natijalar va qaror — ADR 0011, `docs/thesis/11-assistant-spike.md`.
 

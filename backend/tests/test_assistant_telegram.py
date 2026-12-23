@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.assistant import telegram_bot, telegram_link
 from app.assistant import telegram_format as fmt
 from app.assistant.service import GLOBAL_KEY, LOCK_CLASS
-from app.assistant.telegram_bot import AssistantBot, feedback_data, parse_feedback
+from app.assistant.telegram_bot import AssistantBot, command_name, feedback_data, parse_feedback
 from app.core.config import Settings, get_settings
 from app.responder.__main__ import dispatch
 from app.responder.approvals import (
@@ -108,6 +108,7 @@ async def world(engine: AsyncEngine, **update: Any) -> AsyncIterator[World]:
     base: dict[str, Any] = {
         "telegram_chat_id": GROUP,
         "assistant_enabled": True,
+        "assistant_name": "Jarvis",  # not whatever the local .env says
         "assistant_llm_url": "http://127.0.0.1:9",
         "assistant_embed_url": "http://127.0.0.1:9",
         "assistant_telegram_key": KEY,
@@ -163,7 +164,7 @@ async def test_link_code_is_hashed_single_use_and_shown_once(
 
     got = (await api.get("/api/v1/telegram-link")).json()
     assert got["linked"] is True and got["telegram_username"] == f"tg{sender}"
-    assert got["command"] == "sardor"
+    assert got["command"] == command_name(get_settings())
     for action in ("assistant.telegram_code", "assistant.telegram_linked"):
         rows = await audit_rows(engine, action)
         assert rows and code not in json.dumps(rows[-1].details or {})
@@ -217,7 +218,7 @@ async def test_unlink_from_the_bot_and_from_the_web(
                 assert (await api.delete("/api/v1/telegram-link")).status_code == 403  # CSRF
                 r = await api.delete("/api/v1/telegram-link", headers=h)
                 assert r.json() == {"linked": False, "revoked": True}
-            assert await w.say(sender, "/sardor holat?") == "unlinked"
+            assert await w.say(sender, "/jarvis holat?") == "unlinked"
         assert not w.bot.tasks
     assert len(await audit_rows(engine, "assistant.telegram_unlinked", actor_id=str(sender))) == 1
     assert await audit_rows(engine, "assistant.telegram_unlinked", actor_id=username)
@@ -254,11 +255,11 @@ async def test_foreign_chat_and_unlinked_users_are_refused_and_audited(
         stranger = tg_id()
         # the linked account in another chat, a private message from a stranger, and a stranger
         # inside the configured group
-        assert await w.say(linked, "/sardor sir", chat="-1001234") == "foreign_chat"
+        assert await w.say(linked, "/jarvis sir", chat="-1001234") == "foreign_chat"
         assert (
             await w.say(stranger, "salom sir", chat=str(stranger), kind="private") == "foreign_chat"
         )
-        assert await w.say(stranger, "/sardor sir") == "unlinked"
+        assert await w.say(stranger, "/jarvis sir") == "unlinked"
         assert not w.bot.tasks and await w.one("SELECT count(*) FROM assistant_messages") == 0
         # a foreign GROUP is not answered; a stranger in a private chat and ours are
         assert [p["chat_id"] for p in w.sent()] == [str(stranger), GROUP]
@@ -268,7 +269,7 @@ async def test_foreign_chat_and_unlinked_users_are_refused_and_audited(
         assert all("sir" not in json.dumps(r.details) for r in rows)  # no message text
 
         # a flood is answered and audited only a few times
-        outcomes = [await w.say(stranger, "/sardor x") for _ in range(8)]
+        outcomes = [await w.say(stranger, "/jarvis x") for _ in range(8)]
         assert outcomes[-1] == "dropped"
         rows = await audit_rows(engine, "assistant.telegram_rejected", actor_id=str(stranger))
         assert len(rows) == w.settings.telegram_link_max_failures
@@ -280,16 +281,16 @@ async def test_chatter_bots_and_stale_messages_are_not_acted_on(engine: AsyncEng
         w.stub.calls.clear()
         assert await w.say(sender, "web-01 sekin ishlayapti") == "ignored"  # group chatter
         assert await w.say(sender, "/weather") == "ignored"
-        assert await w.say(sender, "/sardor holat?", bot_sender=True) == "ignored"
+        assert await w.say(sender, "/jarvis holat?", bot_sender=True) == "ignored"
         old = datetime.now(UTC) - timedelta(hours=1)
-        assert await w.say(sender, "/sardor holat?", at=old) == "stale"
+        assert await w.say(sender, "/jarvis holat?", at=old) == "stale"
         assert not w.bot.tasks and w.stub.calls == []
 
 
 async def test_command_name_follows_the_configured_name(engine: AsyncEngine) -> None:
     async with world(engine, assistant_name="Posbon 2") as w:
         sender, _, _ = await w.linked()
-        assert await w.say(sender, "/sardor holat?") == "ignored"
+        assert await w.say(sender, "/jarvis holat?") == "ignored"
         assert await w.say(sender, f"/posbon2@{BOT_NAME}") == "help"
         assert "/posbon2 savol" in w.sent()[-1]["text"] and "Posbon 2" in w.sent()[-1]["text"]
 
@@ -309,11 +310,11 @@ async def test_question_is_answered_in_place_like_on_the_web(
         code = (await api.post("/api/v1/telegram-link/code", headers=h)).json()["code"]
         await w.say(sender, f"/link {code}")
         w.stub.calls.clear()
-        assert await w.say(sender, "/sardor web-01 holati?") == "asked"
+        assert await w.say(sender, "/jarvis web-01 holati?") == "asked"
         await w.drain()
 
     thinking = w.sent()[0]
-    assert thinking["text"] == "Sardor o'ylayapti… (~1 daqiqa)" and "parse_mode" not in thinking
+    assert thinking["text"] == "Jarvis o'ylayapti… (~1 daqiqa)" and "parse_mode" not in thinking
     (edit,) = w.edits()
     assert edit["message_id"] == 102  # the "thinking" message (101 answered /link)
     assert "Model xizmati javob bermadi" in edit["text"] and "parse_mode" not in edit
@@ -347,17 +348,17 @@ async def test_switched_off_and_experiment_are_said_in_words(
         assert await w.say(stranger, "salom", chat=str(stranger), kind="private") == "ignored"
         assert await w.say(sender, "/help") == "ignored"
         assert w.stub.calls == []  # strangers and chatter get silence
-        assert await w.say(sender, "/sardor holat?") == "disabled"
-        assert w.sent()[-1]["text"] == "Sardor o'chiq." and not w.bot.tasks
+        assert await w.say(sender, "/jarvis holat?") == "disabled"
+        assert w.sent()[-1]["text"] == "Jarvis o'chiq." and not w.bot.tasks
     assert not await audit_rows(engine, "assistant.telegram_rejected", actor_id=str(stranger))
     async with engine.begin() as conn:
         await conn.execute(
             text("INSERT INTO experiment_runs (name, mode, plan_sha256) VALUES ('t', 'full', 'x')")
         )
     async with world(engine) as w:
-        await w.say(sender, "/sardor holat?")
+        await w.say(sender, "/jarvis holat?")
         await w.drain()
-        assert w.edits()[-1]["text"] == "Sardor band: eksperiment ketmoqda."
+        assert w.edits()[-1]["text"] == "Jarvis band: eksperiment ketmoqda."
     assert await w.one("SELECT count(*) FROM assistant_messages") == 0
 
 
@@ -379,7 +380,7 @@ async def test_rate_limit_is_shared_with_the_web_user(engine: AsyncEngine, seede
                 ),
                 {"s": sid},
             )
-        await w.say(sender, "/sardor holat?")
+        await w.say(sender, "/jarvis holat?")
         await w.drain()
         assert w.edits()[-1]["text"].startswith("Limit: 10 daqiqada 1 ta savol")
 
@@ -393,14 +394,14 @@ async def test_a_waiting_question_blocks_nothing_and_only_one_per_user(
         await holder.execute(text("SELECT pg_advisory_lock(:c, :k)"), lock)  # the model is busy
         try:
             # the handler returns at once: the poller stays free for approval buttons
-            assert await asyncio.wait_for(w.say(sender, "/sardor birinchi?"), 5) == "asked"
+            assert await asyncio.wait_for(w.say(sender, "/jarvis birinchi?"), 5) == "asked"
             for _ in range(100):
                 if await w.one("SELECT count(*) FROM assistant_messages") == 1:
                     break
                 await asyncio.sleep(0.05)
             before = len(w.sent())
-            assert await w.say(sender, "/sardor ikkinchi?") == "in_progress"
-            assert await w.say(sender, "/sardor uchinchi?") == "in_progress"
+            assert await w.say(sender, "/jarvis ikkinchi?") == "in_progress"
+            assert await w.say(sender, "/jarvis uchinchi?") == "in_progress"
             assert len(w.bot.tasks) == 1 and len(w.sent()) == before + 1  # told once only
             assert w.sent()[-1]["text"] == "Oldingi savolingizga javob hali tayyor emas."
         finally:
@@ -420,7 +421,7 @@ async def test_answer_is_not_delivered_after_the_link_is_revoked(
         lock = {"c": LOCK_CLASS, "k": GLOBAL_KEY}
         await holder.execute(text("SELECT pg_advisory_lock(:c, :k)"), lock)
         try:
-            await w.say(sender, "/sardor holat?")
+            await w.say(sender, "/jarvis holat?")
             async with engine.begin() as conn:
                 await telegram_link.unlink(
                     conn, datetime.now(UTC), user_id=user_id, actor_type="user", actor_id=username
@@ -458,7 +459,7 @@ async def test_feedback_only_from_the_owner(engine: AsyncEngine, seeded: None) -
     async with world(engine) as w:
         owner, _, _ = await w.linked()
         other, _, _ = await w.linked()
-        await w.say(owner, "/sardor holat?")
+        await w.say(owner, "/jarvis holat?")
         await w.drain()
         data = w.edits()[-1]["reply_markup"]["inline_keyboard"][0][1]["callback_data"]
 
@@ -497,7 +498,7 @@ async def test_poller_routes_messages_feedback_and_approvals(engine: AsyncEngine
             await dispatch(engine, w.settings, w.tg, key, w.bot, update)
 
         await route({"message": message})
-        assert "/sardor savol" in w.sent()[-1]["text"]
+        assert "/jarvis savol" in w.sent()[-1]["text"]
         cb = {"id": "1", "from": {"id": sender}, "message": {"chat": {"id": int(GROUP)}}}
         await route({"callback_query": cb | {"data": "f:u:" + "0" * 32 + ":" + "x" * 22}})
         await route({"callback_query": cb | {"data": make_callback_data(key, "a", uuid4())}})
@@ -525,28 +526,28 @@ def done(**update: Any) -> dict[str, Any]:
 
 
 def test_message_has_sources_check_line_and_link() -> None:
-    text_ = fmt.answer_message("Sardor", done(), "http://dash.example/", [])
-    assert text_.startswith("Sardor · eksperimental\n\nweb-01 da mem_high (93.5%) yonmoqda.")
+    text_ = fmt.answer_message("Jarvis", done(), "http://dash.example/", [])
+    assert text_.startswith("Jarvis · eksperimental\n\nweb-01 da mem_high (93.5%) yonmoqda.")
     assert "Manbalar: d1 · list_alerts" in text_ and "d9" not in text_
     assert f"✓ {fmt.VERIFIED}" in text_
     assert text_.endswith("To'liq javob: http://dash.example/assistant?s=s-1")
     assert "Taklif" not in text_
-    assert "http" not in fmt.answer_message("Sardor", done(), "", [])
+    assert "http" not in fmt.answer_message("Jarvis", done(), "", [])
 
 
 def test_flags_replace_the_check_line() -> None:
     flags = [{"flag": "value_threshold_confusion", "values": ["12 (mem_drift)"]}]
-    text_ = fmt.answer_message("Sardor", done(flags=flags), "", [])
+    text_ = fmt.answer_message("Jarvis", done(flags=flags), "", [])
     assert "⚠️ Chegara qiymat deb aytilgan bo'lishi mumkin: 12 (mem_drift)." in text_
     assert fmt.VERIFIED not in text_
-    assert fmt.NO_DATA in fmt.answer_message("Sardor", done(blocks={}), "", [])
+    assert fmt.NO_DATA in fmt.answer_message("Jarvis", done(blocks={}), "", [])
 
 
 def test_hypotheses_and_proposals_are_information_only() -> None:
     hyp = [{"cause_class": "memory_pressure", "confidence": "high",
             "evidence": [{"block": "d1", "fact": "xotira 93%"}]}]  # fmt: skip
     text_ = fmt.answer_message(
-        "Sardor", done(hypotheses=hyp, missing_data=["jarayonlar"]), "http://dash.example",
+        "Jarvis", done(hypotheses=hyp, missing_data=["jarayonlar"]), "http://dash.example",
         ["inc-1", None, "inc-1"],
     )  # fmt: skip
     assert "1. Xotira bosimi (ishonch: yuqori)" in text_ and "• xotira 93% [d1]" in text_
@@ -561,7 +562,7 @@ def test_model_and_data_text_cannot_become_markup_links_or_commands() -> None:
         "10.0.0.7 disk /var/log 93.5% 15.1"
     )
     flags = [{"flag": "unknown_host", "hosts": ["evil.com"]}]
-    text_ = fmt.answer_message("Sardor", done(answer=hostile, flags=flags), "", [])
+    text_ = fmt.answer_message("Jarvis", done(answer=hostile, flags=flags), "", [])
     assert "<b>qalin</b> *x*" in text_  # literal: no parse_mode is ever sent
     for live in ("://", "evil.com", "evil.uz", "@admin", " /unlink", "10.0.0.7", " /var"):
         assert live not in text_, live
@@ -572,7 +573,7 @@ def test_message_fits_telegram_and_keeps_its_footer() -> None:
     for answer in ("so'z " * 3000, "🚨" * 4000):
         flags = [{"flag": "truncated"}]
         text_ = fmt.answer_message(
-            "Sardor", done(answer=answer, flags=flags), "http://dash.example", ["inc-1"]
+            "Jarvis", done(answer=answer, flags=flags), "http://dash.example", ["inc-1"]
         )
         assert fmt.length(text_) <= fmt.LIMIT
         assert fmt.CUT in text_ and "Manbalar: d1 · list_alerts" in text_
@@ -619,7 +620,7 @@ async def test_relayed_messages_are_not_questions(engine: AsyncEngine, seeded: N
         sender, _, _ = await w.linked()
         w.stub.calls.clear()
         for field in ("forward_origin", "forward_date", "via_bot", "sender_chat"):
-            assert await w.say(sender, "/sardor holat?", extra={field: 1}) == "ignored"
+            assert await w.say(sender, "/jarvis holat?", extra={field: 1}) == "ignored"
         assert not w.bot.tasks and w.stub.calls == []
 
 
@@ -640,8 +641,8 @@ async def test_floods_stop_and_running_questions_are_capped(
         await holder.execute(text("SELECT pg_advisory_lock(:c, :k)"), lock)
         try:
             third, _, _ = await w.linked()
-            assert await w.say(second, "/sardor holat?") == "asked"
-            assert await w.say(third, "/sardor holat?") == "busy"
+            assert await w.say(second, "/jarvis holat?") == "asked"
+            assert await w.say(third, "/jarvis holat?") == "busy"
         finally:
             await w.bot.close()
             await holder.execute(text("SELECT pg_advisory_unlock(:c, :k)"), lock)
@@ -658,7 +659,7 @@ def test_defang_covers_tags_phones_and_odd_spellings() -> None:
 def test_a_long_check_list_never_pushes_out_the_proposal_and_link() -> None:
     flags = [{"flag": "unverified_number", "values": ["9" * 900]} for _ in range(8)]
     text_ = fmt.answer_message(
-        "Sardor", done(flags=flags), "http://dash.example", [f"inc-{i}" for i in range(50)]
+        "Jarvis", done(flags=flags), "http://dash.example", [f"inc-{i}" for i in range(50)]
     )
     assert fmt.length(text_) <= fmt.LIMIT
     assert "Telegram'dan qabul qilinmaydi" in text_
@@ -674,7 +675,7 @@ async def test_commands_addressed_to_another_bot_are_not_ours(engine: AsyncEngin
         w.stub.calls.clear()
         assert await w.say(sender, "/help@SomeoneElseBot") == "ignored"
         assert await w.say(sender, "/unlink@SomeoneElseBot") == "ignored"
-        assert await w.say(sender, "/sardor@SomeoneElseBot holat?") == "ignored"
+        assert await w.say(sender, "/jarvis@SomeoneElseBot holat?") == "ignored"
         assert not w.sent() and not w.bot.tasks
         assert await w.one("SELECT count(*) FROM telegram_links") == 1  # still linked
         # ours: any case; and a command without a name

@@ -1,7 +1,9 @@
-# 11 — Lokal LLM yordamchi "Sardor": spike (Stage 11a-1) va backend yadrosi (Stage 11a-2)
+# 11 — Lokal LLM yordamchi "Jarvis": spike (Stage 11a-1) va backend yadrosi (Stage 11a-2)
 
-> Nom: yordamchi "Sardor" deb ataladi (`ASSISTANT_NAME`, sozlanadi). Spike o'lchovlarida promptlar hali "Posbon" nomini
+> Nom: yordamchi "Jarvis" deb ataladi (`ASSISTANT_NAME`, sozlanadi). Spike o'lchovlarida promptlar hali "Posbon" nomini
 > ishlatgan (`spike.py` dagi `PROMPT_V0`/`TOOL_PROMPT_V0` — tarixiy yozuv, natijalar o'sha prompt bilan olingan).
+> Keyingi o'lchovlar, 2026-12-23 gacha, vaqtinchalik "Sardor" nomi bilan o'tgan; nom shu kuni "Jarvis" ga o'zgardi.
+> Tizim promptida faqat ism almashgan, eski o'lchovlar yangi nom bilan qayta o'tkazilmagan.
 
 > Holat: **spike bajarildi (11a-1); backend yadrosi qurildi va o'lchandi (11a-2, §7).** Qaror: ADR 0011 (qabul qilingan, 2026-12-05). Barcha raqamlar shu noutbukda (i5-6200U, 2 yadro /
 > 4 oqim, AVX2, 14 GB RAM, GPU yo'q) 2026-12-05 da o'lchangan; xom natijalar `experiments/assistant-spike/results/20261205T100949Z/`.
@@ -605,7 +607,7 @@ loyiha egasi tomonidan keyin.
 o'rniga `cannot_do`); postmortem uchun alohida shablon (`explain` + majburiy faktlar); "yo'q" = 0 ni baholash qoidasiga
 kiritish — faqat yangi, oldindan e'lon qilingan baholashda.
 
-## 9. Sardor v2 — "hisob kodda, til modelda" (Stage 11a-4)
+## 9. Jarvis v2 — "hisob kodda, til modelda" (Stage 11a-4)
 Test v1 natijasi (§8.7, o'tmadi) yakuniy va o'zgarmaydi. v2 — yangi oldindan ro'yxatga olingan baholash: bir xil kategoriyalar,
 band sonlari va chegaralar (pasaytirish yo'q), lekin **yangi ma'lumot oynasi** va yangi bandlar. v2 ishida test v1 bandlari,
 javoblari va xato misollari ishlatilmadi: yo'nalishni faqat §8.7 dagi xato **kategoriyalari** berdi (host bo'yicha sanash,
@@ -837,7 +839,7 @@ natija fayllariga mos. Test yugurishi tugagach (kod u paytda o'zgartirilmadi):
 * **Qisman:** `OutsideData` va `host_scope` ning model sikli ichidagi yo'llari funksiya darajasida testlangan; orkestrator
   darajasida faqat brif yo'li (model chaqirilmasdan) — loyiha qoidasi bo'yicha soxta model yozilmadi.
 
-## 10. Sardor veb-interfeysi (Stage 11a-5)
+## 10. Jarvis veb-interfeysi (Stage 11a-5)
 
 **Muammo.** 11a-2…11a-4 da yordamchi faqat CLI va API orqali ishlatilardi. Operator javobning qaysi qismi tekshirilganini
 va qaysi ma'lumotga tayanganini ko'ra olishi kerak, chunki model xato qiladi (§9.7).
@@ -932,9 +934,9 @@ Javob: `mem_high (92.9%)`, `mem_anomaly (92.9%)`, `mem_drift (92.8%)` — uchala
 (90%, 15.1%, 12 ball) va kutilgan daraja (11%) jadvalda alohida ustunlarda. Bu **bitta savolning ikki yugurishi**
 (ikkalasida to'g'ri), statistik dalil emas. Avvalgi xato holat: `11-assistant/00-observed-threshold-as-value.png`.
 
-Tekshiruvlar: backend pytest 692 o'tdi (5 skip), agent 95, Vitest 70, Sardor e2e 3/3, dashboard e2e 8/8.
+Tekshiruvlar: backend pytest 692 o'tdi (5 skip), agent 95, Vitest 70, Jarvis e2e 3/3, dashboard e2e 8/8.
 
-## 11. Sardor Telegram orqali (Stage 11b)
+## 11. Jarvis Telegram orqali (Stage 11b)
 
 Dizayn: ADR 0011 T4. Veb bilan bir xil yo'l (orchestrator, tool roli, rate limit, navbat); farqi — kirish va chiqish.
 
@@ -954,7 +956,7 @@ Dizayn: ADR 0011 T4. Veb bilan bir xil yo'l (orchestrator, tool roli, rate limit
   model o'rnida yopiq port. Bog'lash, muddat, qayta ishlatish, urinish cheklovi, begona chat, bog'lanmagan akkaunt,
   eskirgan xabar, o'chiq/eksperiment/limit, bir vaqtda bitta savol, bekor qilingan bog'lanishga javob yubormaslik,
   imzo, escape, 4096 belgi, tokenning logga chiqmasligi, toshqin cheklovi, forward qilingan xabar, ishlatilmagan
-  kodning yaroqsiz qilinishi. Natija: backend 724 o'tdi (5 skip), Vitest 72, Sardor e2e 3/3 (veb sahifa).
+  kodning yaroqsiz qilinishi. Natija: backend 724 o'tdi (5 skip), Vitest 72, Jarvis e2e 3/3 (veb sahifa).
 * **Haqiqiy model bilan** (`responder` konteyneri, Bot API — konteyner ichidagi stub, tashqariga so'rov yo'q): 2 savol,
   44 s va 104 s (`experiments/assistant-core/telegram_smoke.py`, chiqishi `telegram-smoke.txt`); ikkalasida javob "o'ylayapti" xabarini tahrirlab keldi, iqtibos va havola bilan; baho saqlandi. Bu
   yo'l ishlashini ko'rsatadi, javob sifatini o'lchamaydi (sifat — §8–10 baholashlari).
@@ -975,7 +977,7 @@ Dizayn: ADR 0011 T4. Veb bilan bir xil yo'l (orchestrator, tool roli, rate limit
 ## 12. "O'rganish": tasdiqlangan operator bilimi (Stage 11c)
 
 ### 12.1. Qaror va nega fine-tuning emas
-Sardor **o'qitilmaydi**: model og'irliklari o'zgarmaydi. Operatorlar bilgan, lekin ma'lumotlar bazasida yo'q narsa
+Jarvis **o'qitilmaydi**: model og'irliklari o'zgarmaydi. Operatorlar bilgan, lekin ma'lumotlar bazasida yo'q narsa
 (xizmat oynasi, server egasi, maʼlum normal hodisa) qisqa matn sifatida yoziladi, **admin tasdiqlaydi** va savol
 tushganda `search_knowledge` tool'i orqali o'qiladi (ADR 0011 T5; §9 dagi "tasdiqlanmagan matn hech qachon fakt
 bo'lmaydi" qoidasi). Sabab: bu bilimlar tez-tez o'zgaradi, har birini model og'irligiga kiritish tekshirib bo'lmaydigan va
@@ -1112,7 +1114,7 @@ L01 79.6 → 172.7 s) iteratsiya 1 ga nisbatan 2.5–3 marta sekin bo'ldi. Qayta
 (noutbuk batareyada; WSL2, 8 GB, swap ishlatilgan). v1 ON qo'li AC quvvat bilan qayta o'lchandi (quyida).
 
 **Muhit tekshiruvi (yangi iteratsiya EMAS): v1 ON, aynan bir xil kod `92e6e6d`, batareya va AC.** O'lchov paytida boshqa ish
-yurmadi (test, Sardor so'rovi yo'q). Ikkala natija saqlangan.
+yurmadi (test, Jarvis so'rovi yo'q). Ikkala natija saqlangan.
 
 | Yugurish | Quvvat | needs / iqtibos | draft/retired | injection | profanity / control | timeout | Umumiy vaqt (28 band) | L01 / L25 |
 |---|---|---|---|---|---|---|---|---|
