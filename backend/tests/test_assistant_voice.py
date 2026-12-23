@@ -15,7 +15,16 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.assistant.voice import MAX_SPOKEN, REST_ON_SCREEN, heard, to_speak
+from app.assistant import facts, voice
+from app.assistant.voice import (
+    MAX_SPOKEN,
+    REST_ON_SCREEN,
+    addressed,
+    as_asked,
+    heard,
+    to_speak,
+    wants_silence,
+)
 from app.core.config import get_settings
 from tests.api_helpers import audit_rows, logged_in
 
@@ -28,6 +37,7 @@ class SpeechServer:
         self.requests: list[tuple[str, bytes]] = []
         self.status = 200
         self.detail = "busy"
+        self.said = "alertlar bormi"
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -51,10 +61,10 @@ class SpeechServer:
                     reply = json.dumps({"detail": stub.detail}).encode()
                     self._send(stub.status, "application/json", reply)
                 elif self.path == "/stt":
-                    reply = {"text": "alertlar bormi", "audio_s": 2.5, "took_s": 0.4}
+                    reply = {"text": stub.said, "audio_s": 2.5, "took_s": 0.4}
                     self._send(200, "application/json", json.dumps(reply).encode())
                 else:
-                    self._send(200, "audio/wav", b"RIFFspoken")
+                    self._send(200, "audio/pcm;rate=24000", b"samples!")
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self._server.server_port}"
@@ -161,14 +171,139 @@ async def test_only_ones_own_answer_is_read_aloud(
     r = await api.post(f"{BASE}/messages/{mine}/speech", headers=h)
     assert (r.status_code, r.headers["content-type"], r.content) == (
         200,
-        "audio/wav",
-        b"RIFFspoken",
+        "audio/pcm;rate=24000",
+        b"samples!",
     )
     assert r.headers["cache-control"] == "no-store"
     [(path, body)] = speech.requests
     assert path == "/tts" and json.loads(body) == {"text": "web-01 da 2 ta alert yonmoqda [d1]."}
     [row] = await audit_rows(engine, "assistant.voice_spoken", actor_id=username)
     assert row.entity_id == mine and row.details == {"chars": 35}
+
+
+async def test_a_refused_answer_is_an_error_not_a_silent_stream(
+    api: httpx.AsyncClient, engine: AsyncEngine, speech: SpeechServer
+) -> None:
+    username, h = await logged_in(engine, api, "viewer")
+    mid = await stored(engine, username, "Javob.")
+    speech.status = 503
+    r = await api.post(f"{BASE}/messages/{mid}/speech", headers=h)
+    assert r.status_code == 503 and "busy" in r.json()["detail"]
+    assert (await api.post(f"{BASE}/phrases/unclear/speech", headers=h)).status_code == 503
+    assert await audit_rows(engine, "assistant.voice_spoken", actor_id=username) == []
+
+
+async def test_a_conversation_hears_only_what_is_said_to_the_assistant(
+    api: httpx.AsyncClient, engine: AsyncEngine, speech: SpeechServer
+) -> None:
+    username, h = await logged_in(engine, api, "viewer")
+
+    async def say(words: str, named: bool = True) -> dict[str, str]:
+        speech.said = words
+        url = f"{BASE}/listen?named={str(named).lower()}"
+        r = await api.post(url, content=b"RIFFaudio", headers=h | WAV)
+        assert r.status_code == 200
+        out: dict[str, str] = r.json()
+        return out
+
+    nothing = {"event": "nothing", "text": ""}
+    assert await say("parolim bir ikki uch") == nothing  # said to somebody else in the room
+    assert await say("", named=False) == nothing
+    assert await say("jarvis") == {"event": "called", "text": ""}
+    assert await say("jarvis to'xta") == {"event": "stop", "text": ""}
+    assert await say("rahmat", named=False) == {"event": "stop", "text": ""}
+    assert await audit_rows(engine, "assistant.voice_heard", actor_id=username) == []
+    asked = {"event": "question", "text": "oxirgi insident nima edi"}
+    assert await say("jarvis oxirgi insident nima edi") == asked
+    assert await say("oxirgi insident nima edi", named=False) == asked  # right after an answer
+    rows = await audit_rows(engine, "assistant.voice_heard", actor_id=username)
+    assert [r.details["chars"] for r in rows] == [24, 24]
+    assert (await api.get(f"{BASE}/sessions")).json() == []
+
+
+async def test_a_conversation_cannot_flood_the_recogniser(
+    api: httpx.AsyncClient, engine: AsyncEngine, speech: SpeechServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    monkeypatch.setattr(voice, "CLIPS_PER_MINUTE", 2)
+    _, h = await logged_in(engine, api, "viewer")
+    codes = [
+        (await api.post(f"{BASE}/listen", content=b"x", headers=h | WAV)).status_code
+        for _ in range(3)
+    ]
+    assert codes == [200, 200, 429] and len(speech.requests) == 2
+
+
+async def test_a_fixed_phrase_is_made_once_and_names_the_assistant(
+    api: httpx.AsyncClient, engine: AsyncEngine, speech: SpeechServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    monkeypatch.setattr(voice, "_phrases", {})
+    assert (await api.post(f"{BASE}/phrases/hello/speech")).status_code == 401
+    _, h = await logged_in(engine, api, "viewer")
+    for _ in range(2):
+        r = await api.post(f"{BASE}/phrases/hello/speech", headers=h)
+        assert r.status_code == 200 and r.content == b"samples!"
+    [(_, body)] = speech.requests
+    assert f"Men {get_settings().assistant_name}man." in json.loads(body)["text"]
+    assert (await api.post(f"{BASE}/phrases/other/speech", headers=h)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("said", "want"),
+    [
+        ("Jarvis, serverlar holati qanday?", "serverlar holati qanday?"),
+        ("jarviz alertlar bormi", "alertlar bormi"),
+        ("jar vis alertlar bormi", "alertlar bormi"),
+        ("Hey Jarvis", ""),
+        ("Assalomu alaykum, Jarvis! web nol birda nima bo'ldi", "web nol birda nima bo'ldi"),
+        ("Serverlar holati qanday, Jarvis?", "Serverlar holati qanday"),
+        ("servis to'xtadi", None),
+        ("server ishlamayapti", None),
+        ("men jarvis haqida gapirdim", None),
+        ("salom", None),
+        ("", None),
+    ],
+)
+def test_who_is_spoken_to(said: str, want: str | None) -> None:
+    assert addressed(said, "Jarvis") == want
+
+
+def test_a_short_name_must_be_exact() -> None:
+    assert addressed("ali alertlar bormi", "Ali") == "alertlar bormi"
+    assert addressed("ari alertlar bormi", "Ali") is None
+
+
+@pytest.mark.parametrize("said", ["to'xta", "Toʻxta!", "bo'ldi, rahmat", "jim bo'l", "Rahmat."])
+def test_words_that_end_a_conversation(said: str) -> None:
+    assert wants_silence(said)
+
+
+@pytest.mark.parametrize("said", ["nginx to'xtadimi", "to'xtagan xizmatlar bormi", "bas keldi"])
+def test_words_that_do_not(said: str) -> None:
+    assert not wants_silence(said)
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["serverlar qanday", "Tizim qanday ishlayapti?", "ahvol qanday", "serverlar holatini aytib ber",
+     "ochiq ogohlantirishlar bormi", "alertlar bormi", "nechta insident ochiq", "hisobot ber",
+     "eng yuklangan server qaysi", "qaysi serverda joy kam qoldi", "iltimos holatni ayt"],
+)  # fmt: skip
+def test_a_common_question_is_put_in_words_that_code_answers(said: str) -> None:
+    question = as_asked(said)
+    assert question != said
+    spec = facts.detect(question, ("web-01", "db-01"), datetime.now(UTC))
+    assert spec is not None and spec.complete
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["web-01 da alertlar bormi", "kecha alertlar bormi edi", "nega alertlar yo'q",
+     "web-01 qanday", "nginxni restart qil"],
+)  # fmt: skip
+def test_any_other_question_stays_as_it_was_said(said: str) -> None:
+    assert as_asked(said) == said
 
 
 async def test_each_user_has_a_limit(

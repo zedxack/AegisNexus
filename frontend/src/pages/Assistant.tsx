@@ -7,11 +7,12 @@ import { useAuth } from "../auth/auth";
 import { Answer } from "../components/assistant/Answer";
 import { Composer } from "../components/assistant/Composer";
 import { useAssistant } from "../components/assistant/context";
+import { Conversation } from "../components/assistant/Conversation";
 import { TelegramLink } from "../components/assistant/TelegramLink";
 import { StateNotice } from "../components/assistant/StateNotice";
 import { PageHead } from "../components/PageHead";
 import { Async, Card, ConfirmDialog, EmptyState, LoadingState, Pill, usePageTitle } from "../components/ui";
-import { fromMessage, type AskFailure } from "../lib/assistant";
+import { fromMessage, type AskFailure, type LiveTurn } from "../lib/assistant";
 import { dateAndTime } from "../lib/format";
 import { s } from "../strings";
 
@@ -49,9 +50,16 @@ function Chat({ status, sessionId, initial, onSession }: { status: AssistantStat
   const shown = mine && messages[messages.length - 1]?.role === "user" ? messages.slice(0, -1) : messages;
   const nothing = shown.length === 0 && !mine;
 
+  const send = (text: string): Promise<LiveTurn | null> => {
+    if (!busy) dismiss();
+    if (initial) onSession(sessionId);
+    return ask(text, sessionId);
+  };
+
   return (
     <div className="chat">
       <StateNotice status={status} />
+      {status.voice && <Conversation name={status.name} disabled={!ready} onAsk={send} />}
       <span className="sr-only" role="status">{live?.phase === "done" ? s.assistant.answerReady(status.name) : ""}</span>
       {sessionId !== null && q.isPending && ready && <LoadingState rows={2} />}
       {q.isError && <EmptyState title={s.states.errorTitle} hint={q.error.message} />}
@@ -67,7 +75,7 @@ function Chat({ status, sessionId, initial, onSession }: { status: AssistantStat
       )}
       {ready && nothing && sessionId === null && <EmptyState title={s.assistant.crumbNew} hint={s.assistant.placeholder} />}
       <Composer key={initial} name={status.name} initial={initial} voice={status.voice} busy={busy} disabled={!ready}
-        onAsk={(text) => { if (!busy) dismiss(); if (initial) onSession(sessionId); void ask(text, sessionId); }} />
+        onAsk={(text) => { void send(text); }} />
     </div>
   );
 }

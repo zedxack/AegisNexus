@@ -9,7 +9,7 @@ import { Icon } from "../icons";
 
 const v = s.assistant.voice;
 
-function reason(e: unknown): string {
+export function reason(e: unknown): string {
   if (e instanceof DOMException && e.name === "NotAllowedError") return v.denied;
   if (e instanceof DOMException && e.name === "NotFoundError") return v.noMicrophone;
   if (e instanceof ApiError && e.status === 429) return v.limit;
@@ -68,7 +68,7 @@ export function SpeakButton({ messageId }: { messageId: string }) {
     setState("loading");
     setNote("");
     try {
-      await play(() => speech(messageId), () => setState("playing"), () => { if (!gone.current) setState("idle"); });
+      await play((signal) => speech(messageId, signal), () => setState("playing"), () => { if (!gone.current) setState("idle"); });
     } catch (e) {
       if (!gone.current) setNote(e instanceof ApiError && e.status === 422 ? v.nothingToRead : reason(e));
     }

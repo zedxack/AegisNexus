@@ -1,4 +1,4 @@
-"""The only audio format this service reads and writes: 16-bit mono PCM in a WAV container.
+"""The only audio this service knows is 16-bit mono PCM: a WAV file in, bare samples out.
 The dashboard converts its recording: no media decoder (a large attack surface) is needed here."""
 
 import io
@@ -36,11 +36,7 @@ def read(data: bytes) -> Audio:
     return audio
 
 
-def write(audio: Audio, rate: int) -> bytes:
-    out = io.BytesIO()
-    with wave.open(out, "wb") as f:
-        f.setnchannels(1)
-        f.setsampwidth(2)
-        f.setframerate(rate)
-        f.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
-    return out.getvalue()
+def pcm(audio: Audio) -> bytes:
+    """What the service sends back: 16-bit little-endian samples, no header (the length of an
+    answer is not known when its first words leave)."""
+    return (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendText, toWav } from "./voice";
+import { appendText, fromPcm, toWav } from "./voice";
 
 describe("toWav", () => {
   it("writes the header the speech service checks (16 kHz, mono, 16-bit) and clips loud samples", async () => {
@@ -21,4 +21,19 @@ describe("appendText", () => {
     ["Kecha", "", "Kecha"],
   ])("%j + %j", (typed, heard, want) => expect(appendText(typed, heard)).toBe(want));
   it("keeps the length limit of a question", () => expect(appendText("a".repeat(990), "b".repeat(50))).toHaveLength(1000));
+});
+
+describe("fromPcm", () => {
+  it("joins a sample that the network cut in two", () => {
+    const bytes = new Uint8Array(new Int16Array([0, 16384, -32768, 8192]).buffer);
+    let rest: Uint8Array = new Uint8Array(0);
+    const out: number[] = [];
+    for (const piece of [bytes.slice(0, 3), bytes.slice(3, 4), bytes.slice(4)]) {
+      const got = fromPcm(rest, piece);
+      rest = got.rest;
+      out.push(...got.samples);
+    }
+    expect(out).toEqual([0, 0.5, -1, 0.25]);
+    expect(rest).toHaveLength(0);
+  });
 });

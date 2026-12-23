@@ -9,15 +9,17 @@ askers and accepted/rejected only by operator/admin; a session is visible to its
 admins). CSRF and Origin checks come from the auth dependencies (unsafe methods)."""
 
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID
 
+import anyio
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
+from starlette.types import Receive, Scope, Send
 
 from app.api.v1.stream import sse_message
 from app.assistant import knowledge, proposals, service, voice
@@ -202,28 +204,72 @@ async def delete_session(session_id: UUID, request: Request, engine: Engine, who
         raise HTTPException(e.status, e.detail) from None
 
 
+async def _wav(request: Request) -> bytes:
+    if request.headers.get("content-type", "").split(";")[0].strip() != "audio/wav":
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "audio/wav expected")
+    return await request.body()
+
+
 @router.post("/transcribe")
 async def transcribe(request: Request, engine: Engine, who: Viewer) -> dict[str, Any]:
     """Speech to text (ADR 0012): the raw WAV as the body (16 kHz mono 16-bit, at most 30 s), the
     recognised text back. It is not a question yet: the user checks the text and asks it."""
-    if request.headers.get("content-type", "").split(";")[0].strip() != "audio/wav":
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "audio/wav expected")
+    wav = await _wav(request)
     try:
-        return await voice.transcribe(
-            engine, get_settings(), utcnow(), _actor(who, request), await request.body()
+        return await voice.transcribe(engine, get_settings(), utcnow(), _actor(who, request), wav)
+    except AssistantError as e:
+        raise HTTPException(e.status, e.detail) from None
+
+
+@router.post("/listen")
+async def listen(
+    request: Request, engine: Engine, who: Viewer, named: bool = True
+) -> dict[str, str]:
+    """One clip of a hands-free conversation (ADR 0012): `{event, text}`. With `named` (the
+    default) words that do not address the assistant come back as `nothing`, without the text."""
+    wav = await _wav(request)
+    try:
+        return await voice.listen(
+            engine, get_settings(), utcnow(), _actor(who, request), wav, named=named
         )
     except AssistantError as e:
         raise HTTPException(e.status, e.detail) from None
 
 
+SPEECH = "audio/pcm;rate=24000"  # raw 16-bit little-endian mono samples
+
+
+class SpeechResponse(StreamingResponse):
+    """Closed at once when the listener goes away, so that the speech model stops too."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with anyio.CancelScope(shield=True):
+                await cast(AsyncGenerator[bytes], self.body_iterator).aclose()
+
+
 @router.post("/messages/{message_id}/speech")
 async def speech(message_id: UUID, request: Request, engine: Engine, who: Viewer) -> Response:
-    """One of the caller's own stored answers read aloud (WAV). The browser sends no text."""
+    """One of the caller's own stored answers read aloud. The browser sends no text."""
     try:
-        wav = await voice.speak(engine, get_settings(), utcnow(), _actor(who, request), message_id)
+        samples = await voice.speak(
+            engine, get_settings(), utcnow(), _actor(who, request), message_id
+        )
     except AssistantError as e:
         raise HTTPException(e.status, e.detail) from None
-    return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+    return SpeechResponse(samples, media_type=SPEECH, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/phrases/{key}/speech")
+async def phrase(key: voice.Phrase, engine: Engine, who: Viewer) -> Response:
+    """A fixed phrase of a conversation ("Eshitaman.")."""
+    try:
+        samples = await voice.phrase(engine, get_settings(), key)
+    except AssistantError as e:
+        raise HTTPException(e.status, e.detail) from None
+    return Response(samples, media_type=SPEECH, headers={"Cache-Control": "no-store"})
 
 
 class FeedbackBody(BaseModel):

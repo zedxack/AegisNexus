@@ -4,7 +4,8 @@ import type { LiveTurn } from "../../lib/assistant";
 export interface Assistant {
   live: LiveTurn | null;
   busy: boolean;
-  ask: (question: string, sessionId: string | null) => Promise<void>;
+  /** Resolves with the finished turn; null when another question is running. */
+  ask: (question: string, sessionId: string | null) => Promise<LiveTurn | null>;
   dismiss: () => void;
 }
 export const AssistantCtx = createContext<Assistant | null>(null);

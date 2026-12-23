@@ -72,33 +72,65 @@ let silence: (() => void) | null = null;
 /** Stops the answer that is being read aloud or still being fetched, if any. */
 export const hush = (): void => silence?.();
 
-/** Fetches and plays a WAV, one at a time on the page; `onEnd` runs once, at the end or when
- *  something else stops it. Called inside the click: browsers allow no sound otherwise. Web Audio,
- *  because the page's CSP allows no blob: media. */
-export async function play(load: () => Promise<ArrayBuffer>, onStart: () => void, onEnd: () => void): Promise<void> {
+export const SPEECH_RATE = 24_000;
+
+/** Bytes of 16-bit samples -> numbers; a sample cut in two by the network waits in `rest`. */
+export function fromPcm(rest: Uint8Array, bytes: Uint8Array): { samples: Float32Array<ArrayBuffer>; rest: Uint8Array } {
+  const all = new Uint8Array(rest.length + bytes.length);
+  all.set(rest);
+  all.set(bytes, rest.length);
+  const view = new DataView(all.buffer);
+  const samples = new Float32Array(all.length >> 1);
+  for (let i = 0; i < samples.length; i++) samples[i] = view.getInt16(i * 2, true) / 32768;
+  return { samples, rest: all.slice(samples.length * 2) };
+}
+
+/** Plays raw samples while they are still being made, one answer at a time on the page; `onEnd`
+ *  runs once, at the end or when something else stops it (then the server stops too). Called
+ *  after a click: browsers allow no sound otherwise. */
+export async function play(load: (signal: AbortSignal) => Promise<Response>, onStart: () => void, onEnd: () => void): Promise<void> {
   hush();
   finish?.(); // the microphone must not hear the answer
-  const context = new AudioContext();
-  let source: AudioBufferSourceNode | null = null;
+  const context = new AudioContext({ sampleRate: SPEECH_RATE });
+  const request = new AbortController();
   let ended = false;
   const end = (): void => {
     if (ended) return;
     ended = true;
     if (silence === end) silence = null;
-    source?.stop();
+    request.abort();
     void context.close();
     onEnd();
   };
   silence = end;
   try {
-    const buffer = await context.decodeAudioData(await load());
-    if (ended) return;
-    source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(context.destination);
-    source.onended = end;
-    source.start();
-    onStart();
+    const { body } = await load(request.signal);
+    if (!body) throw new Error("no response body");
+    const reader = body.getReader();
+    let rest: Uint8Array = new Uint8Array(0);
+    let next = 0; // the frame where the next piece starts: whole frames, so that pieces join without a click
+    let last: AudioBufferSourceNode | null = null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (ended) return;
+      if (done) break;
+      const got = fromPcm(rest, value);
+      rest = got.rest;
+      if (!got.samples.length) continue;
+      const buffer = context.createBuffer(1, got.samples.length, SPEECH_RATE);
+      buffer.copyToChannel(got.samples, 0);
+      const now = Math.ceil(context.currentTime * SPEECH_RATE);
+      if (next < now) next = now + 0.2 * SPEECH_RATE; // the start, or the model fell behind
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      source.start(next / SPEECH_RATE);
+      next += buffer.length;
+      if (!last) onStart();
+      last = source;
+    }
+    if (!last || last.context.currentTime * SPEECH_RATE >= next) end();
+    else last.onended = end;
   } catch (e) {
     if (ended) return; // stopped meanwhile: the user no longer waits for it
     end();
