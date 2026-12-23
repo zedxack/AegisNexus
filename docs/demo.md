@@ -48,6 +48,7 @@ Kutish vaqtlari `baseline-full-01a27c5a-wsl2` eksperimentining o'rtachalari (shu
 | Jarvis xato javob bersa-chi? | Bo'ladi: yopiq sinovda 30 savoldan 17 tasi o'tdi, belgilangan mezon bajarilmadi. Shuning uchun u yordamchi, qaror manbai emas. | thesis 12 §13 |
 | Ma'lumot tashqariga chiqadimi? | Til modeli ham, ovoz ham shu noutbukda, ularning konteynerlaridan tashqariga yo'l yo'q. Faqat Telegram yoqilsa, ogohlantirish va tasdiq xabarlari Telegram orqali ketadi. | `security.md` |
 | Noto'g'ri tuzatib qo'ysa-chi? | Dry-run, keyingi tekshiruv, cooldown, soatlik limit, circuit breaker va kill switch bor. | `playbooks.md` |
+| Bosh sahifadagi MTTD va MTTR nega jadvaldagidan boshqacha? | U yerda birinchi rasmiy baseline (7-bosqich, faqat statik qoidalar) medianalari ataylab qotirilgan, manbasi yonida yozilgan. Keyingi yurishlar **Eksperimentlar** sahifasida. | thesis 07 |
 | Nega faqat 3 server? | Bu testbed. Yuklama sinovi alohida o'tkazilgan. | thesis 12 |
 
 ## 5. Biror narsa ishlamasa
