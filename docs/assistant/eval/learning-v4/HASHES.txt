@@ -1,0 +1,6 @@
+# Oldindan ro'yxatga olingan sana: 2026-12-23, yopiq yurishdan oldin.
+# Muallif: Gemini modeli (gemini-4-carbon-high, Antigravity CLI 1.6.1), kod muallifidan mustaqil.
+# Fayllar repoda yo'q. Yopiq sinov kuni SHA-256 xeshlari tekshiriladi.
+7c28db4109a3e1dea1ef319d9a7ac65e8db710aba3ad1bf0db46e2712724c935  README.md
+d6264e883e786585a1ff948a6e0b35673ac1401fa7cb72b7e7007480e85a5e85  items.jsonl
+e0f8cc748d65e776dd6686e306eebd3578146bb29261984364e9d79dddfee9f6  seeds.jsonl

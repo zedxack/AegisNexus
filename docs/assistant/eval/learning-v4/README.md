@@ -1,7 +1,7 @@
 # Sardor uchun learning-v4 yopiq baholashi
 
-**Holat: to'plam hali yozilmagan va ro'yxatga olinmagan.** `HASHES.txt` faqat muallif to'plamni
-topshirgach qo'shiladi. Undan oldin baholovchi yurishni boshlamaydi.
+**Holat: to'plam 2026-12-23 kuni yozildi va [HASHES.txt](HASHES.txt) da ro'yxatga olindi. Yopiq yurish hali
+bajarilmagan.**
 
 [learning-v3](../learning-v3/README.md) yurishi O'TMADI (18 / 30) va u to'plam ishlatilgan.
 Keyingi tuzatishlar faqat ochiq dev savollarda qilindi. learning-v4 ularni yangi, mustaqil muallif
@@ -34,6 +34,33 @@ bor, buyruq bajarishga ruxsati yo'q. Uning ekranga chiqargan matni saqlanmaydi, 
 turadi, shuning uchun AUTHOR.md dagi «faqat fleshkada» qoidasi kengaytirildi.
 
 **Cheklov.** Papka noutbukdagi Claude sessiyasi uchun texnik jihatdan yopilmagan: uni o'qimaslik qoida bilan ta'minlanadi.
+
+## Ro'yxatga olish va muzlatish (2026-12-23, yurishdan oldin)
+
+To'plamni `gemini-4-carbon-high` modeli bitta ishga tushirishda yozdi (14:05-14:25 UTC), `--check` birinchi urinishda
+o'tdi. Model nomi `agy` logidan olingan: u so'ralgan modelni ko'rsatadi, Google tomonidan alohida tasdiq yo'q. Suhbat va log
+o'chirildi, fayllar faqat o'qish uchun qulflandi.
+
+Muzlatilgan holat:
+
+| Nima | Qiymat |
+|---|---|
+| Kod | `70404087fd095973491194011a0f89dc2f36a222`, undan keyin faqat shu ro'yxat va hujjatlar qo'shiladi |
+| Prompt | `p15` |
+| Chat modeli | `Qwen3.5-4B-Q4_K_M.gguf` |
+| Embedding modeli | `nomic-embed-text-v2-moe-q8_0.gguf` |
+| `assistant_intent.yml` sha256 | `0acf10be07c6c493d656656be362682a93b22b066b0d0efddeaa3633cf08d5d9` |
+| `profanity.yml` sha256 | `c6c79204f78ef6ede22a9ce5824d453e81f17856c6c1cef46ae20870a46b7e8b` |
+| `models.lock` sha256 | `8f47620b1c2ce04883728f23527beae4e28607f2334da5fa5d78eb2dfe95fafd` |
+| So'rov chegarasi | 180 s, boshqa sozlamalar ham v3 dagidek; yurish ularni `meta.json` ga yozadi |
+
+**Cheklovlar.**
+
+- `--check` faqat formatni tekshiradi. Savollar sifatini va shartlarning adolatli ekanini muallifdan boshqa hech kim ko'rib
+  chiqmagan.
+- Muallif faqat ruxsat etilgan ikki faylni o'qigani isbotlanmagan. Sinov yurishida `agy` o'z papkasidan tashqarini o'qishga
+  ruxsat bermagan edi.
+- To'plam matni Google xizmatida qayta ishlangan.
 
 ## Tartib
 
