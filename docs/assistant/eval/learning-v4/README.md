@@ -1,7 +1,8 @@
 # Sardor uchun learning-v4 yopiq baholashi
 
-**Holat: to'plam 2026-12-23 kuni yozildi va [HASHES.txt](HASHES.txt) da ro'yxatga olindi. Yopiq yurish hali
-bajarilmagan.**
+**Holat: yopiq yurish 2026-12-23 kuni bir marta bajarildi: O'TMADI, 17 / 30 band**
+([xom natijalar](runs/closed-1/summary.json), tahlil: [tezis 12, §13](../../../thesis/12-hardening.md)). To'plam ishlatilgan:
+qayta yuritilmaydi, undan prompt, qoida yoki chegaralarni sozlashda foydalanilmaydi.
 
 [learning-v3](../learning-v3/README.md) yurishi O'TMADI (18 / 30) va u to'plam ishlatilgan.
 Keyingi tuzatishlar faqat ochiq dev savollarda qilindi. learning-v4 ularni yangi, mustaqil muallif
