@@ -970,3 +970,32 @@ tuzatildi: insident id'si harflab o'qilardi, `load1` yopishib ketardi. Aytilgan 
 
 **Cheklovlar.** Tanlangan FLEURS yozuvlarining hammasi ayol ovozi deb belgilangan. Operator namunasi bitta odam va 10 gapdan iborat. FLEURS modelning o'quv ma'lumotida
 bo'lgan-bo'lmagani noma'lum. Model javob yozayotgan paytdagi nutq tezligi, shovqinli muhit va ovozning tabiiyligi o'lchanmagan.
+
+## 15. Yakuniy yurish: oldindan yozilgan reja
+
+> Bu bo'lim yurishdan **oldin** yozildi. Natija kelgach, reja o'zgartirilmaydi, natija §15.4 ga yoziladi.
+
+### 15.1 Savol
+Oxirgi to'liq baseline (§6.1, `282ff6b7ad`) dan keyin tizim ancha o'zgardi: har servisga alohida DB roli (12b), agent navbati diskda (B3), Isolation
+Forest'dan mustaqil disk prognozi (B4), zaxira va yordamchi. Savol: shu o'zgarishlardan keyin nosozliklarni aniqlash va avtomatik tiklash
+avvalgidek ishlaydimi?
+
+### 15.2 Usul
+- **Reja:** o'zgarmagan `baseline.yml` (sha256 `ed8db27649cb`), `full` rejim, har stsenariy 5 takror: 45 nosozlik, 10 nazorat oynasi, taxminan 6,6 soat.
+- **Kod:** ovoz qismi (§14.2) birlashtirilgandan keyingi `main`. Uning commit'i hisobotda yoziladi.
+- **Sozlama:** standart (`ADAPTIVE_ENABLED=true`, `FORECAST_ENABLED=true`, `ML_ENABLED=false`). Qoidalar va playbook'lar o'zgartirilmaydi. Yordamchi va
+  ovoz konteynerlari to'xtatiladi: ular bu yurishda o'lchanmaydi.
+- **Taqqoslash:** shu noutbukdagi `baseline-full-01a27c5a-wsl2`. Farqi: o'sha yurishda disk prognozi o'chiq edi va yordamchi konteynerlari ishlab turgandi.
+- **Yurish soni:** bitta. Texnik uzilish bo'lsa, `resume` bilan davom ettiriladi va hisobotda aytiladi. Natija yoqmagani uchun qayta yuritilmaydi.
+
+### 15.3 Oldindan belgilangan mezonlar
+| | Mezon | Bajariladi, agar |
+|---|---|---|
+| M1 | Aniq nosozliklarni aniqlash | 25 / 25 |
+| M2 | Aniq nosozliklarni avtomatik tiklash | 25 / 25 |
+| M3 | Nazorat oynalarida soxta alert | 0 |
+| M4 | Aniqlash vaqti (MTTD) yomonlashmagan | 5 ta aniq stsenariyning birortasida ham yangi 95 % oralig'i avvalgisidan to'liq yuqorida emas |
+| M5 | Tiklash vaqti (MTTR) yomonlashmagan | xuddi shu qoida MTTR uchun |
+
+Nozik nosozliklar (20 ta) uchun mezon qo'yilmaydi: ular natijada alohida ko'rsatiladi. n = 5 kichik, shuning uchun M4 va M5 faqat katta yomonlashishni
+ko'rsata oladi; ular bajarilsa ham "farq yo'q" degan xulosa chiqmaydi.
