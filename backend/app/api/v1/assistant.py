@@ -15,12 +15,12 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from app.api.v1.stream import sse_message
-from app.assistant import knowledge, proposals, service
+from app.assistant import knowledge, proposals, service, voice
 from app.assistant.proposals import Actor, ProposalError
 from app.assistant.service import AssistantError
 from app.auth.deps import Engine, Operator, Viewer, client_ip, utcnow
@@ -200,6 +200,30 @@ async def delete_session(session_id: UUID, request: Request, engine: Engine, who
         await service.delete_session(engine, utcnow(), _actor(who, request), session_id)
     except AssistantError as e:
         raise HTTPException(e.status, e.detail) from None
+
+
+@router.post("/transcribe")
+async def transcribe(request: Request, engine: Engine, who: Viewer) -> dict[str, Any]:
+    """Speech to text (ADR 0012): the raw WAV as the body (16 kHz mono 16-bit, at most 30 s), the
+    recognised text back. It is not a question yet: the user checks the text and asks it."""
+    if request.headers.get("content-type", "").split(";")[0].strip() != "audio/wav":
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "audio/wav expected")
+    try:
+        return await voice.transcribe(
+            engine, get_settings(), utcnow(), _actor(who, request), await request.body()
+        )
+    except AssistantError as e:
+        raise HTTPException(e.status, e.detail) from None
+
+
+@router.post("/messages/{message_id}/speech")
+async def speech(message_id: UUID, request: Request, engine: Engine, who: Viewer) -> Response:
+    """One of the caller's own stored answers read aloud (WAV). The browser sends no text."""
+    try:
+        wav = await voice.speak(engine, get_settings(), utcnow(), _actor(who, request), message_id)
+    except AssistantError as e:
+        raise HTTPException(e.status, e.detail) from None
+    return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 class FeedbackBody(BaseModel):

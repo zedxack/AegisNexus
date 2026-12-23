@@ -1,6 +1,7 @@
 COMPOSE = docker compose --env-file .env -f deploy/docker-compose.yml
 UV = uv run --directory backend
 UV_AGENT = uv run --directory agent
+UV_VOICE = uv run --directory voice
 # the proxy container runs as the operator's uid (private key stays mode 600), see deploy/docker-compose.yml
 export PROXY_UID := $(shell id -u)
 export PROXY_GID := $(shell id -g)
@@ -12,7 +13,7 @@ NODE_RUN = docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -e npm_config_cac
 
 .PHONY: up down logs test test-roles cli lint fmt migrate testbed-up testbed-down testbed-enroll fault hooks typecheck experiment experiment-baseline experiment-report assistant-eval assistant-eval-learning-v2
 .PHONY: frontend-install frontend-dev frontend-lint frontend-typecheck frontend-test frontend-build frontend-audit frontend-e2e e2e-assistant
-.PHONY: assistant-up assistant-down assistant-logs test-assistant backup backup-verify backup-status restore-test certs
+.PHONY: assistant-up assistant-down assistant-logs voice-models voice-up voice-down test-assistant backup backup-verify backup-status restore-test certs
 
 up: deploy/.env deploy/certs/server.pem
 	$(COMPOSE) up -d --build
@@ -29,6 +30,7 @@ test:
 	$(UV) pytest -v -rs --cov=app --cov-report=term --cov-report=xml
 	$(MAKE) test-roles
 	$(UV_AGENT) pytest -v --cov=aegis_agent --cov-report=term --cov-report=xml
+	$(UV_VOICE) pytest -v -rs
 	PYTHONPATH="$(CURDIR)/backend:$(CURDIR)/agent" $(UV) pytest -c pyproject.toml -q ../experiments/load/test_measurement.py
 	$(MAKE) frontend-test
 
@@ -42,13 +44,14 @@ cli:
 ROLE_TESTS := tests/test_health.py tests/test_auth_api.py tests/test_dashboard_api.py \
 	tests/test_control_api.py tests/test_stream_api.py tests/test_ingest.py tests/test_commands.py \
 	tests/test_web.py tests/test_assistant_api.py tests/test_assistant_knowledge.py \
-	tests/test_assistant_chat.py
+	tests/test_assistant_chat.py tests/test_assistant_voice.py
 test-roles:
 	AEGIS_TEST_APP_ROLE=aegis_backend $(UV) pytest -q -p no:cacheprovider $(ROLE_TESTS)
 
 typecheck:
 	$(UV) mypy
 	$(UV_AGENT) mypy
+	$(UV_VOICE) mypy
 	$(MAKE) frontend-typecheck
 
 # Installs the git pre-commit hook (needs `uv tool install pre-commit` or pipx once).
@@ -58,11 +61,13 @@ hooks:
 lint:
 	$(UV) ruff check . && $(UV) ruff format --check .
 	$(UV_AGENT) ruff check . && $(UV_AGENT) ruff format --check .
+	$(UV_VOICE) ruff check . && $(UV_VOICE) ruff format --check .
 	$(MAKE) frontend-lint
 
 fmt:
 	$(UV) ruff check --fix . && $(UV) ruff format .
 	$(UV_AGENT) ruff check --fix . && $(UV_AGENT) ruff format .
+	$(UV_VOICE) ruff check --fix . && $(UV_VOICE) ruff format .
 
 migrate:
 	$(COMPOSE) run --rm migrate
@@ -195,6 +200,23 @@ assistant-down:
 
 assistant-logs:
 	$(ASSISTANT_COMPOSE) logs -f --tail=100 assistant-llm assistant-embed
+
+# Speech for the assistant page (ADR 0012), optional and offline: models once, then the service.
+# The page shows the microphone only with ASSISTANT_VOICE_ENABLED=true in .env.
+VOICE_MODELS = $(shell grep -v '^\#' voice/models.lock | awk '{print "deploy/models/" $$4}')
+VOICE_COMPOSE = $(COMPOSE) --profile voice
+
+voice-models:
+	LOCK=voice/models.lock experiments/assistant-spike/fetch-models.sh
+
+voice-up:
+	@for f in $(VOICE_MODELS); do \
+	  if [ ! -f "$$f" ]; then echo "voice: model file missing: $$f (fetch once: make voice-models)" >&2; exit 1; fi; \
+	done
+	$(VOICE_COMPOSE) up -d --build --wait assistant-voice
+
+voice-down:
+	$(VOICE_COMPOSE) stop assistant-voice
 
 # Model integration tests (real llama-server, 5 questions). Needs `make up` + `make assistant-up`.
 # The host reaches the internal-network containers by their bridge IP. Without a model (CI) these

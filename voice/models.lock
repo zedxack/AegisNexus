@@ -1,0 +1,7 @@
+# sha256  algo  size  dest  url   (speech models of the assistant, ADR 0012; Hugging Face, pinned revisions, 2026-12-23)
+# Speech to text: Ovoz STT v1 220M by ali10x, Apache-2.0. Text to speech: Gapiring Nano by Gapi (https://gapi.uz), CC BY 4.0.
+5b655fbea48b2bd7179baa28cca8bff76572d347d38b2ea194e595fda5d537f4  sha256  234576594  voice/stt/ctc.int8.onnx  https://huggingface.co/ali10x/ovoz-stt-v1-220m/resolve/2296a867195b541cb369fcd71593b19cf5879f29/onnx/ctc.int8.onnx
+fe71ae019464c489959362abd8212cb99b2f4fb64fd013c25ce01c1ac56bec45  sha256  455893  voice/stt/features.onnx  https://huggingface.co/ali10x/ovoz-stt-v1-220m/resolve/2296a867195b541cb369fcd71593b19cf5879f29/onnx/features.onnx
+5d1556216349acc3740be43200329f1cb18a9b0a157263b5bfd6db82ec8e7e0c  sha256  298  voice/stt/tokens.json  https://huggingface.co/ali10x/ovoz-stt-v1-220m/resolve/2296a867195b541cb369fcd71593b19cf5879f29/onnx/tokens.json
+ad8574d28dded26975a94df4bb9bc5f4969a18370a10467e43678d5ac5aab022  sha256  30671633  voice/tts/nano.onnx  https://huggingface.co/ziyodev/ovoz-tts/resolve/2757c6ed212ecf0d21832bc6770051e2b1235456/nano/nano.onnx
+c4fbc4bc2949618287a84b40fe260591eace38ca420d6f88d36f1cccd15e3269  sha256  655  voice/tts/nano.json  https://huggingface.co/ziyodev/ovoz-tts/resolve/2757c6ed212ecf0d21832bc6770051e2b1235456/nano/nano.json

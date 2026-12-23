@@ -275,7 +275,7 @@ async def status(engine: AsyncEngine, settings: Settings) -> dict[str, Any]:
     assistant is off (the page then says so, under the configured name)."""
     out: dict[str, Any] = {"name": settings.assistant_name, "enabled": settings.assistant_enabled}
     if not settings.assistant_enabled:
-        return {**out, "state": "off", "model_up": False, "busy": False}
+        return {**out, "state": "off", "model_up": False, "busy": False, "voice": False}
     try:
         await gate(engine, settings)
         state = "ready"
@@ -291,7 +291,11 @@ async def status(engine: AsyncEngine, settings: Settings) -> dict[str, Any]:
             {"c": LOCK_CLASS, "k": GLOBAL_KEY},
         )
     model_up = await LlmClient(settings.assistant_llm_url).health(wait_s=2)
-    return {**out, "state": state, "model_up": model_up, "busy": bool(busy)}
+    # the page offers the microphone and "read aloud" only while the speech service answers
+    voice_up = settings.assistant_voice_enabled and await LlmClient(
+        settings.assistant_voice_url
+    ).health(wait_s=2)
+    return {**out, "state": state, "model_up": model_up, "busy": bool(busy), "voice": voice_up}
 
 
 async def _wait_queue(conn: AsyncConnection, deadline: float) -> bool:

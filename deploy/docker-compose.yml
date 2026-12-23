@@ -134,6 +134,7 @@ services:
       ASSISTANT_MEMORY_TURNS: ${ASSISTANT_MEMORY_TURNS:-4}
       ASSISTANT_KNOWLEDGE_ENABLED: ${ASSISTANT_KNOWLEDGE_ENABLED:-true}
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}
+      ASSISTANT_VOICE_ENABLED: ${ASSISTANT_VOICE_ENABLED:-false}
       PROFANITY_FILE: /etc/aegis/rules/profanity.yml
       ASSISTANT_INTENT_FILE: /etc/aegis/rules/assistant_intent.yml
     volumes:
@@ -328,6 +329,28 @@ services:
     networks: [assistant]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  # Uzbek speech for the assistant page (ADR 0012), optional: `make voice-up`. Only the backend can
+  # reach it; the models are mounted read-only and no audio or text is stored or logged.
+  assistant-voice:
+    profiles: ["voice"]
+    build:
+      context: ../voice
+    image: aegisnexus-voice
+    restart: unless-stopped
+    <<: *hardened
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 4
+    volumes:
+      - ./models/voice:/models:ro
+    networks: [assistant]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 30
