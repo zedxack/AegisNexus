@@ -105,7 +105,10 @@ class FinalExplain(FinalAnswer):
 # laptop one step takes 20-60 s, and dev questions that kept reading ended as a timeout with the
 # answer already in hand (thesis 12 s.12.3).
 FINISH_AT = 0.4
-CAUSE_WORDS = ("sabab", "nega", "nima uchun", "postmortem", "why", "cause", "почему", "причин")
+CAUSE_WORDS = (
+    "sabab", "nega", "nima uchun", "nimaga", "nimadan", "postmortem", "why", "cause", "reason",
+    "почему", "причин", "из-за", "отчего",
+)  # fmt: skip
 
 # Said once the data for the whole answer is read.
 FINAL_HINT = {
@@ -114,6 +117,9 @@ FINAL_HINT = {
     "items": "Har bir elementni server nomi bilan qisqa sanang; ko'rsatilmaganlari bo'lsa, ayting. "
     "Sabab yoki taxmin qo'shmang.",
 }
+
+# A firing alert that can explain a slow or dead server (a full disk alone does not).
+SLOWNESS_ALERT = re.compile(r"^A\|[^|]*\|(?:cpu|mem|swap|service|server)_", re.M)
 
 CLARIFY_SERVER = "Qaysi serverni nazarda tutdingiz?"
 
@@ -656,9 +662,20 @@ class Orchestrator:
                         # (post-check still applies) and cite what was read.
                         self.steps.append(StepRecord(n, "answer", {}, "final", llm=model_timing,
                                                      note="cut_after_answer"))  # fmt: skip
-                        cited = [b.block_id for b in self.ctx.blocks][-8:]
+                        rest = (
+                            step_text.rpartition('"citations"')[2]
+                            if '"citations"' in step_text
+                            else ""
+                        )
+                        cited = (
+                            re.findall(r'"([dk][0-9]{1,3})"', rest)
+                            or [b.block_id for b in self.ctx.blocks if b.block_id.startswith("d")][
+                                -8:
+                            ]
+                        )
+                        unsure = "yetarli" in guard.text or "ma'lumot yo'q" in guard.text
                         out = self._final("answer", {"answer": guard.text, "citations": cited,
-                                                     "insufficient_data": False})  # fmt: skip
+                                                     "insufficient_data": unsure})  # fmt: skip
                         out.flags.append({"flag": "cut_after_answer"})
                         return out
                     self.steps.append(
@@ -801,8 +818,13 @@ class Orchestrator:
             seen[canonical] = b.block_id
             self.reads.append((tool, parsed, b))
             messages.append({"role": "user", "content": b.text + hint})
-            if code_selected and tool == "get_server_status" and details and b.rows_total < 2:
-                pass  # "web-01 nega sekin?" without a firing alert: the cause is not here, read on
+            if (
+                code_selected
+                and tool == "get_server_status"
+                and details
+                and not SLOWNESS_ALERT.search(b.text)
+            ):
+                pass  # "web-01 nega sekin?" and nothing here explains it: the model reads on
             elif code_selected:
                 # This exact read already satisfies the selected scope. Still use the normal
                 # constrained final schema, validation, postcheck, and citation handling.
@@ -844,8 +866,9 @@ class Orchestrator:
             if (
                 not code_selected
                 and (b.rows_total > 0 or tool in grounding.DEFAULT_HOURS)
-                and not self._is_action()
-                and grounding.answered_by(tool, parsed, question, len(known))
+                and grounding.answered_by(
+                    tool, parsed, self.intent.core(question, self.s.assistant_name), known
+                )
             ):
                 allow_tools, short_final = False, self._short_final(tool)
                 messages.append({"role": "user", "content": FINAL_HINT[short_final]})

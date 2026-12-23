@@ -15,7 +15,7 @@ from app.assistant.llm import LlmClient
 from app.assistant.orchestrator import CLARIFY_SERVER, Orchestrator, Outcome
 from app.core.config import get_settings
 from tests.assistant_helpers import NOW, StubModel, many_alerts, ro_conn, seed, tool_ctx
-from tests.responder_helpers import add_server
+from tests.responder_helpers import add_alert, add_server
 
 EVAL = Path(__file__).resolve().parents[2] / "docs/assistant/eval"
 HOSTS = ("web-01", "db-01", "file-01")
@@ -347,10 +347,12 @@ async def test_a_cause_is_read_from_the_server_first(engine: AsyncEngine) -> Non
     assert [(s.tool, s.note) for s in out.steps][0] == ("get_server_status", "code_first_read")
     assert model.tools(0) == {"explain"} and out.status == "ok"
 
-    # nothing is firing: the status explains nothing, so the model may read on
+
+async def test_a_cause_that_no_alert_explains_is_looked_for(engine: AsyncEngine) -> None:
+    said = {"answer": "Protsessor band.", "citations": ["d1"], "insufficient_data": False}
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE servers CASCADE"))
-        await add_server(conn, "web-01", "web")
+        web = await add_server(conn, "web-01", "web")
+        await add_alert(conn, web, "disk_warn", "/", "warning", now=NOW)  # no reason to be slow
         await add_server(conn, "db-01", "db")
     with StubModel({"tool": "answer", "args": {**said, "insufficient_data": True}}) as quiet:
         async with ro_conn() as ro:
@@ -377,39 +379,86 @@ async def test_a_final_cut_by_the_token_limit_keeps_a_whole_answer(
         assert {"flag": "cut_after_answer"} in out.flags
 
 
-@pytest.mark.parametrize(
-    ("tool", "args", "question", "servers", "enough"),
-    [
-        ("list_alerts", {}, "Alertlar qaysi serverlarda?", 0, True),
-        ("list_incidents", {}, "Are there any open incidents?", 0, True),
-        ("list_actions", {}, "Kecha qanday amallar bajarilgan?", 0, True),
-        ("list_alerts", {}, "Nega alertlar ko'paydi?", 0, False),  # a cause
-        ("list_alerts", {}, "Ochiq insidentlar nechta?", 0, False),  # another list
-        ("list_alerts", {}, "Alertlar va insidentlar nechta?", 0, False),
-        ("list_alerts", {}, "Eng ko'p alert bergan server qaysi va uning CPU si qancha?", 0, False),
-        ("list_alerts", {}, "Alertlar bormi? Nima qilay?", 0, False),
-        ("list_alerts", {}, "Qaysi serverda disk to'lib qolyapti?", 0, False),
-        ("list_alerts", {}, "01a2308b-2a61-7e4f-b9ef-3348a55a4a01 insidentida nechta alert bor?",
-         0, False),
-        ("list_alerts", {}, "web-01 va db-01 alertlari nechta?", 2, False),
-        ("get_metric_summary", {"metric": "mem.percent"}, "web-01 RAM bandligi qancha?", 1, True),
-        ("get_metric_summary", {"metric": "cpu.percent"}, "web-01 RAM bandligi qancha?", 1, False),
-        ("get_metric_summary", {"metric": "cpu.percent"}, "web-01 CPU va RAM qancha?", 1, False),
-        ("get_metric_summary", {"metric": "cpu.percent"}, "CPU necha foiz?", 0, False),
-        ("get_server_status", {}, "Ayt-chi, web-01 hozir onlaynmi", 1, True),
-        ("get_server_status", {}, "web-01 diski holati qanday?", 1, False),
+ONE_READ = {
+    "list_alerts": [
+        "Alertlar qaysi serverlarda?", "Critical darajadagi alertlar nechta?",
+        "Eng jiddiy ogohlantirish qaysi serverda?", "Xotira bo'yicha alert bormi?",
+        "Oxirgi bir soatda yangi alert chiqdimi?", "Any alerts in the last 2h?",
+        "2026-11-29 kuni 'service_down' qoidasi bo'yicha nechta alert ochilgan?",
+        "Which servers have firing alerts?", "Какие алерты сейчас?",
     ],
-)  # fmt: skip
-def test_when_one_read_is_the_whole_answer(
-    tool: str, args: dict[str, object], question: str, servers: int, enough: bool
-) -> None:
-    given: dict[str, object] = {}
+    "list_incidents": [
+        "Hal bo'lmagan insidentlarni sanab bering", "Are there any open incidents?",
+        "Oxirgi 5 kunda hal qilingan insident qaysi serverda edi?",
+        "web-01da 2026-11-29 kuni nechta insident ochilgan?",
+    ],
+    "list_actions": ["Kecha qanday amallar bajarilgan?", "web-01 da qaysi playbooklar bajarildi?"],
+    "get_server_status": ["web-01 hozir ishlayaptimi?", "How is web-01?"],
+    "get_metric_summary": ["web-01 da oxirgi 30 daqiqada o'rtacha CPU yuklanishi qancha?"],
+}  # fmt: skip
+MORE_THAN_ONE_READ = {
+    "list_alerts": [
+        "Nega alertlar ko'paydi?", "Alertlar va insidentlar nechta?",
+        "Birinchi alert qachon chiqqan?", "Eng eski alert qaysi?",
+        "Bugun kechagidan ko'p alert bormi?", "Alertlar haqida yozuv bormi?",
+        "Alertlar bormi? Nima qilay?", "Alertlar bormi va serverlar onlaynmi?",
+        "Is there an alert and what is the CPU now?", "Nechta alert bor, CPU qancha?",
+        "Сколько длится алерт?", "Есть ли алерты и что делать?", "Ochiq insidentlar nechta?",
+        "01a2308b-2a61-7e4f-b9ef-3348a55a4a01 insidentida nechta alert bor?",
+        "web-01 va db-01 alertlari nechta?", "Fix the alerts on web-01", "web-01 alertlarini hal qil",
+    ],
+    "list_incidents": [
+        "Oxirgi insident qanday hal qilingan?", "Oxirgi insidentni kim yopdi?",
+        "Oxirgi insident haqida to'liq ma'lumot ber", "How was the last incident fixed?",
+        "Eng uzoq davom etgan insident qaysi?", "Из-за чего был последний инцидент?",
+    ],
+    "get_server_status": [
+        "web-01 muammosini hal qil", "web-01 dagi muammoni tuzatib ber", "web-01 diski holati qanday?",
+        "web-01 va baza serveri holati qanday?", "web-01 dan boshqa serverlar holati qanday?",
+        "web-01 qachon oflayn bo'lgan?", "web-01 kecha qanday holatda edi?",
+    ],
+    "get_metric_summary": [
+        "web-01 RAM bandligi qancha?", "web-01 CPU va RAM qancha?", "CPU necha foiz?",
+        "web-01 CPU kechagiga qaraganda qancha oshdi?", "web-01 CPU soat 14:00 da qancha edi?",
+        "web-01 CPU qancha, qolgan serverlarda-chi?",
+    ],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("tool", "question", "enough"),
+    [(tool, q, True) for tool, asked in ONE_READ.items() for q in asked]
+    + [(tool, q, False) for tool, asked in MORE_THAN_ONE_READ.items() for q in asked],
+)
+def test_when_one_read_is_the_whole_answer(tool: str, question: str, enough: bool) -> None:
+    args: dict[str, object] = {}
     if tool == "get_metric_summary":
-        given = {"hostname": "web-01", "window_minutes": 15, **args}
-    if tool == "get_server_status":
-        given = {"hostname": "web-01"}
-    parsed = T.validate_args(tool, given, ENUMS)
-    assert grounding.answered_by(tool, parsed, question, servers) is enough
+        args = {"hostname": "web-01", "metric": "cpu.percent", "window_minutes": 15}
+    elif tool == "get_server_status":
+        args = {"hostname": "web-01"}
+    known = [h for h in HOSTS if h in question]
+    parsed = T.validate_args(tool, args, ENUMS)
+    assert grounding.answered_by(tool, parsed, question, known) is enough
+
+
+@pytest.mark.parametrize(
+    ("value", "question", "kept"),
+    [
+        ("resolved", "Yechilgan insidentlar qaysilar?", True),
+        ("resolved", "Tugatilgan insidentlarni ko'rsat", True),
+        ("resolved", "Solved incidents", True),
+        ("resolved", "Which incidents are done?", True),
+        ("resolved", "Unresolved incidents", False),
+        ("resolved", "Yechilmagan insidentlar", False),
+        ("resolved", "Нерешенные инциденты", False),
+        ("open", "Latest ongoing incident", True),
+        ("open", "Oxirgi yechilmagan insident", True),
+        ("open", "Последний незакрытый инцидент", True),
+        ("open", "Oxirgi insident", False),
+    ],
+)
+def test_a_state_the_question_names_is_kept(value: str, question: str, kept: bool) -> None:
+    assert ("status" in widened("list_incidents", {"status": value}, question)[0]) is kept
 
 
 @pytest.mark.parametrize(
@@ -417,6 +466,7 @@ def test_when_one_read_is_the_whole_answer(
     [
         ("Qaysi serverda disk to'lib qolyapti?", "disk.used_percent"),
         ("Qaysi serverda CPU eng yuqori?", "cpu.percent"),
+        ("Qaysi serverda CPU eng past?", "cpu.percent"),
         ("Hozir qaysi serverning xotirasi eng ko'p band?", "mem.percent"),
         ("Which server has the highest CPU usage?", "cpu.percent"),
         ("На каком сервере самая высокая загрузка?", None),  # "загрузка" of what?
@@ -437,7 +487,15 @@ def test_one_metric_over_every_server_needs_the_whole_question(
 async def test_one_metric_over_every_server(engine: AsyncEngine) -> None:
     await seed(engine)
     async with engine.begin() as conn:
-        await add_server(conn, "app-01", "web")
+        app_01 = await add_server(conn, "app-01", "web", status="offline")
+        soon, _ = await add_alert(conn, app_01, "disk_forecast", "/", "warning", now=NOW)
+        await conn.execute(
+            text(
+                "UPDATE alerts SET metric = 'disk.used_percent', detector = 'forecast', "
+                "observed_value = 1800 WHERE id = :a"
+            ),
+            {"a": soon},
+        )
         file_01 = await add_server(conn, "file-01", "file", status="offline")
         for host, mount, value in (
             ("db-01", "/", 40),
@@ -463,10 +521,13 @@ async def test_one_metric_over_every_server(engine: AsyncEngine) -> None:
         orch = Orchestrator(get_settings(), LlmClient("http://127.0.0.1:9"), ctx, lambda _: None)
         out = await orch.run("Qaysi serverda disk eng ko'p band?", NOW)
         assert out.answer.splitlines() == [
-            "Disk bandligi hozir eng yuqori server: db-01 (86.4 %, /var).",
-            "- eng past: app-01 (7 %, /)",
+            "Disk bandligi, eng yuqoridan eng pastga (oxirgi 15 daqiqadagi so'nggi o'lchov):",
+            "- db-01: 86.4 % (/var, eng yuqori)",
+            "- app-01: 7 % (/, offline, eng past)",
             "- o'lchov yo'q: file-01 (offline), web-01 (online)",
-            "- yonib turgan alertlar: db-01: disk_warn (warning, 86.4 %, /var)",
+            # a forecast alert holds seconds: never shown as percent
+            "- yonib turgan alertlar: app-01: disk_forecast (warning, 1800 s, /), "
+            "db-01: disk_warn (warning, 86.4%, /var)",
         ]
         assert out.citations == ["d1"] and out.steps[0].tool == "get_metric_summary"
         ram = await orch.run("Qaysi serverda RAM eng yuqori?", NOW)
@@ -489,6 +550,21 @@ async def test_the_model_does_not_choose_the_server_of_a_metric(engine: AsyncEng
     assert out.answer == CLARIFY_SERVER and out.insufficient_data and not out.blocks
     assert [(s.outcome, s.note) for s in out.steps] == [("refused", "server_not_named")]
     assert len(model.requests) == 1
+
+
+async def test_the_cause_of_the_latest_incident_of_one_server(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        for host, rule in (("web-01", "cpu_high"), ("db-01", "disk_warn")):
+            args = {"latest_cause": True, "hostname": host}
+            parsed = T.validate_args("get_incident", args, ctx.enums, code_selected=True)
+            block = (await T.run_tool(ctx, "get_incident", parsed)).block
+            assert block is not None and host in block.text and rule in block.text
+        with pytest.raises(ValueError):
+            T.validate_args(
+                "get_incident", {**args, "hostname": "x-01"}, ctx.enums, code_selected=True
+            )
 
 
 async def test_unresolved_incident_is_listed_whatever_its_age(engine: AsyncEngine) -> None:

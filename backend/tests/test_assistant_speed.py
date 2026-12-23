@@ -47,6 +47,9 @@ from tests.assistant_helpers import NOW, ro_conn, seed, tool_ctx
         ),
         ("web-01 nega kecha sekin ishladi?", ["web-01"], None),
         ("web-01 da nega alertlar ko'p?", ["web-01"], None),
+        ("web-01 nega sekin va diski qancha?", ["web-01"], None),
+        ("web-01 nega sekin, tuzatib ber", ["web-01"], None),
+        ("web-01 nima uchun kerak?", ["web-01"], None),
         (
             "Insident sababini tushuntir: web-01",
             ["web-01"],

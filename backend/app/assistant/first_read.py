@@ -20,8 +20,13 @@ _STATUS = re.compile(
     r"|onlaynmi|online ?mi|oflaynmi|offline ?mi|ishlayaptimi|ishlab turibdimi"
     r"|(?:nima|qanday|qanaqa|biror) muammo(?:lar)? (?:bor|bormi))"
 )
-# Why one server is in trouble: its state and firing alerts come first.
-_CAUSE = re.compile(r"(?:nega|nima uchun|nima sababdan) (?!.*\b(?:alert|ogohlant|insident))[^?.;]+")
+# Why one server is in trouble: its state and firing alerts come first. Only the trouble itself:
+# not "nima uchun kerak" (what is it for) and nothing after it.
+_CAUSE = re.compile(
+    r"(?:hozir )?(?:nega|nima uchun|nima sababdan|nimaga) (?:hozir |juda |bunchalik |shuncha )*"
+    r"(?:sekin\w*(?: ishla\w+)?|ishlama\w+|javob berma\w+|qotib \w+|o'chib \w+|o'chgan|oflayn"
+    r"|offline|yiqil\w+|yomon(?: ishla\w+)?|band)(?: bo'l(?:yapti|di|gan)| qol(?:di|gan|yapti))?"
+)
 _INCIDENT_CAUSE = re.compile(
     r"(?:oxirgi |so'nggi )?insident(?:i|ining|ning|ini)? "
     r"(?:sababi (?:nima|qanday)|sababini (?:tushuntir|ayt)\w*(?: ber\w*)?)"

@@ -743,13 +743,22 @@ allaqachon aytadi, 4B model esa bunga har doim ham amal qilmaydi. Shuning uchun 
 - **Umumiy ahvol.** «Serverlar yaxshimi?» kabi savolga kod barcha faol serverlardan javob yig'adi, model chaqirilmaydi.
 - **Takror o'qish.** To'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi.
 
-Tizim prompti va vositalar sxemasi o'zgarmadi (`p13`).
+Birinchi jonli o'lchovdan keyin yana uchta o'zgarish qilindi:
 
-Kod ikki marta alohida tekshiruvdan o'tdi. Birinchisi 10 ta, ikkinchisi 7 ta kamchilik topdi. Eng muhimi: so'ralgan davrning
+- **Qisqa yakun.** O'qilgan ma'lumot savolga yetarli bo'lsa, keyingi qadam qisqa javob bo'ladi. Bu faqat savoldagi har bir
+  so'z kodga ma'lum bo'lganda ishlaydi. Sabab so'ralmagan savolga model gipoteza yoza olmaydi.
+- **«Qaysi serverda ...».** Bitta ko'rsatkich bo'yicha savolga kod barcha faol serverlarning oxirgi qiymatidan javob beradi.
+- **Bitta server.** «Nega sekin», «nima muammo bor», «onlaynmi» savollarida birinchi o'qishni kod tanlaydi.
+
+Tizim matni va vositalar sxemasi o'zgarmadi. Yakuniy qadam ko'rsatmalari o'zgargani uchun prompt versiyasi `p14`.
+
+Kod uch marta alohida tekshiruvdan o'tdi: 10 ta, 7 ta va 14 ta kamchilik topildi. Birinchi ikkitasida eng muhimi: so'ralgan davrning
 o'zi ham olib tashlanishi mumkin edi. «Alerts in the last 2h» yoki «Kechki alertlar» savolida davr tanilmay, sanoq 24
 soatlik bo'lib qolardi. «Xayrli kun, hozir nechta alert bor?» da esa salomlashuv davr deb olinib, xato filtr
-saqlanardi. Topilgan savollar testga qo'shildi. Yordamchi testlari: 594 ta o'tdi, 14 tasi o'tkazib yuborildi (asosan
-haqiqiy model talab qiladiganlari).
+saqlanardi. Uchinchisida qisqa yakun «Oxirgi insidentni kim yopdi?» yoki «Alertlarni tuzatib ber» kabi savollarni ham
+erta yopishi aniqlandi. Shundan keyin taqiqlangan so'zlar ro'yxati o'rniga ruxsat etilgan so'zlar ro'yxati qo'yildi.
+Topilgan savollar testga qo'shildi. Yordamchi testlari: 697 ta o'tdi, 14 tasi o'tkazib yuborildi (asosan haqiqiy model
+talab qiladiganlari).
 
 **Cheklov.** So'z ro'yxati to'liq emas. Tanilmagan davr so'zi o'qishni kengaytiradi, sanoq ham keng oynaniki bo'ladi.
 

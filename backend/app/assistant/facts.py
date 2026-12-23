@@ -71,6 +71,7 @@ _ABOUT = re.compile(
     r"|free|space|almost|running|out|of|on|сам\w+|высок\w+|больш\w+|низк\w+|заполнен\w*|мало)"
 )
 FLEET_MINUTES = 15
+FLEET_ROWS = 10
 _CLOSING = re.compile(r",? (?:bilasanmi|bilasizmi|ko'ryapsanmi|ayt|ayting|aytchi)$")
 POSTMORTEM = re.compile(r"post-?mortem")
 DAY = re.compile(r"(?<!\d)(20\d\d-\d\d-\d\d)(?!\d)")
@@ -439,10 +440,10 @@ async def _fleet(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     alerts = (
         await ctx.conn.execute(
             text(
-                "SELECT s.hostname, a.rule_key, a.severity, a.label, a.observed_value "
+                "SELECT s.hostname, a.rule_key, a.metric, a.label, a.severity, a.detector, "
+                "a.message, a.observed_value, a.threshold_value "
                 "FROM alerts a JOIN servers s ON s.id = a.server_id "
-                "WHERE s.is_active AND a.state = 'firing' AND a.rule_key LIKE :r "
-                "ORDER BY a.observed_value DESC NULLS LAST, 1"
+                "WHERE s.is_active AND a.state = 'firing' AND a.rule_key LIKE :r ORDER BY 1, 2, 4"
             ),
             {"r": f"{rule}\\_%"},
         )
@@ -452,36 +453,36 @@ async def _fleet(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     top: dict[str, Any] = {}  # the fullest mount point stands for the disks of a server
     for s in samples:
         top.setdefault(s.hostname, s)
-
-    def said(s: Any) -> str:
-        return f"{num(s.value)} %" + (f", {s.label}" if s.label else "")
-
     known = [s for s in top.values() if s.value is not None]
     silent = [f"{s.hostname} ({s.status})" for s in top.values() if s.value is None]
-    if known:
-        first, last = known[0], known[-1]
-        lines = [f"{title} hozir eng yuqori server: {first.hostname} ({said(first)})."]
-        if len(known) > 1:
-            rest = _listed([f"{s.hostname}: {said(s)}" for s in known[1:-1]])
-            lines += [f"- keyingilari: {rest}"] if rest else []
-            lines.append(f"- eng past: {last.hostname} ({said(last)})")
-    else:
-        lines = [f"{title} bo'yicha oxirgi {FLEET_MINUTES} daqiqada o'lchov yo'q."]
-    if silent and known:
-        lines.append(f"- o'lchov yo'q: {_listed(silent)}")
-    if alerts:
-        fired = [
-            f"{a.hostname}: {a.rule_key} ({a.severity}"
-            + (f", {num(a.observed_value)} %" if a.observed_value is not None else "")
-            + (f", {a.label}" if a.label else "")
-            + ")"
-            for a in alerts
-        ]
-        lines.append(f"- yonib turgan alertlar: {_listed(fired)}")
-    rows = [row("M", s.hostname, s.status, s.label, num(s.value)) for s in top.values()]
-    rows += [
-        row("A", a.hostname, a.rule_key, a.severity, a.label, num(a.observed_value)) for a in alerts
+    # Both ends are named, so the answer is right for "highest", "lowest" and "most free" alike.
+    lines = [
+        f"{title}, eng yuqoridan eng pastga (oxirgi {FLEET_MINUTES} daqiqadagi so'nggi o'lchov):"
     ]
+    ends = {0: "eng yuqori", len(known) - 1: "eng past"} if len(known) > 1 else {}
+    for n, s in enumerate(known):
+        if len(known) > FLEET_ROWS and FLEET_ROWS - 1 <= n < len(known) - 1:
+            if n == FLEET_ROWS - 1:
+                lines.append(f"- ... yana {len(known) - FLEET_ROWS} ta server")
+            continue
+        notes = [s.label, "" if s.status == "online" else s.status, ends.get(n)]
+        said = ", ".join(filter(None, notes))
+        lines.append(f"- {s.hostname}: {num(s.value)} %" + (f" ({said})" if said else ""))
+    if not known:
+        lines = [f"{title} bo'yicha oxirgi {FLEET_MINUTES} daqiqada o'lchov yo'q."]
+    elif silent:
+        lines.append(f"- o'lchov yo'q: {_listed(silent)}")
+    rows = [row("M", s.hostname, s.status, s.label, num(s.value)) for s in top.values()]
+    fired = []
+    for a in alerts:  # a forecast alert holds seconds, not percent
+        value, _, _ = alert_values(
+            a.metric, a.detector, a.observed_value, a.threshold_value, a.message
+        )
+        said = ", ".join(filter(None, [a.severity, value, a.label]))
+        fired.append(f"{a.hostname}: {a.rule_key} ({said})")
+        rows.append(row("A", a.hostname, a.rule_key, a.severity, a.label, value))
+    if fired:
+        lines.append(f"- yonib turgan alertlar: {_listed(fired)}")
     header = {
         "tool": spec.tool,
         **spec.args(),

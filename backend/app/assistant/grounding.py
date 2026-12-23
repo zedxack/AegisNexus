@@ -59,13 +59,17 @@ _GREETING = re.compile(
     r"|\bдобр(?:ый|ое|ой|ого|ым) (?:день|дня|вечер\w*|утр\w*|ноч\w*)"
 )
 # "Hal bo'lmagan" is not "hal bo'lgan".
-_NOT_DONE = re.compile(r"\b(?:hal (?:bo'l|qilin|etil)|yopil|tuga|bartaraf \w+?)ma\w*|не ?реш\w*")
+_NOT_DONE = re.compile(
+    r"\b(?:hal (?:bo'l|qilin|etil)|yopil|tuga|tugatil|yakunlan|yechil|tuzatil|tiklan|so'n"
+    r"|bartaraf \w+?)ma\w*|\bun(?:resolved|solved)|не ?(?:реш|закры|устран)\w*"
+)
 _DONE = (
-    r"\b(?:resolved|closed|fixed|hal (?:bo'l|qilin|etil)|yopil|tugagan|bartaraf|реш|закры|устран)"
+    r"\b(?:resolved|closed|fixed|solved|done|finished|cleared|hal (?:bo'l|qilin|etil)|yopil"
+    r"|tuga[gt]|yakunlan|yechil|tuzatil|tiklan|so'ngan|bartaraf|реш|закры|устран|завершен)"
 )
 _STILL = (
-    r"\b(?:open|unresolved|active|firing|ochiq|yopilma|yon(?:ib|ayotgan)|faol|aktiv|hozir|hali"
-    r"|hal (?:bo'l|qilin|etil)ma|откры|актив|нереш|не реш|сейчас)"
+    r"\b(?:open|active|ongoing|current|pending|firing|ochiq|yon(?:ib|ayotgan)|faol|aktiv|hozir|hali"
+    r"|davom et|joriy|откры|актив|текущ|сейчас)"
 )
 _STATE = {
     "resolved": re.compile(_DONE),
@@ -103,8 +107,9 @@ _PERIOD_FIELDS = ("from_date", "to_date", "since_hours")
 _OWN_FIELDS = (*_PERIOD_FIELDS, "severity", "rule_key")
 # Enough reason to keep reading after a repeated call: the answer needs more than the list.
 _DETAILS = re.compile(
-    r"sabab|nega\b|nima uchun|izoh|tushuntir|batafsil|tafsilot|nima bo'l|solishtir|taqqos"
-    r"|postmortem|why|cause|explain|describe|detail|compare|почему|причин|объясн|подробн|сравни"
+    r"sabab|nega\b|nima uchun|\bnima(?:ga|dan)\b|izoh|tushuntir|batafsil|tafsilot|to'liq|nima bo'l"
+    r"|solishtir|taqqos|qanday (?:hal|bartaraf|yuz)|postmortem|why|cause|reason|explain|describe"
+    r"|detail|compare|what happened|почему|причин|из-за|отчего|зачем|объясн|подробн|сравни"
 )
 
 # Some, any or all servers: no single one is missing.
@@ -159,7 +164,7 @@ def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolAr
         asked = _STATE.get(str(value))
         if asked and not asked.search(_NOT_DONE.sub(" ", q)):
             drop.add(name)
-        if latest and value in _ACTIVE and not _ACTIVE[value].search(q):
+        if latest and value in _ACTIVE and not (_ACTIVE[value].search(q) or _NOT_DONE.search(q)):
             drop.add(name)
     if not period:
         first = given.get("from_date") or given.get("to_date")
@@ -215,14 +220,44 @@ _FAMILY = {
     "swap.": re.compile(r"\bswap"),
 }
 _AMOUNT = re.compile(r"qancha|necha(?! ?ta)|foiz|%|how much|percent|сколько|процент")
-_CONDITION = re.compile(
-    r"holat|ahvol|vaziyat|onlayn|online|oflayn|offlayn|offline|ishlayap|muammo|status|статус"
+# Every word such a question may consist of. One word more ("kim", "birinchi", "va", "tuzatib") can
+# change what is asked, and a list of the dangerous words would never be complete.
+_ANY_WORD = (
+    r"hozir\w*|hali|ham|endi|unda|shu|o'sha|bu|iltimos|please|menga|men|uchun|now|currently|me|the|an?"
+    r"|in|on|of|is|are|was|were|do|does|we|have|has|there|any|jami|hammasi|umumiy|bo'lib|ta|total|all"
+    r"|barcha\w*|hamma\w*|edi|ekan\w*|da|dan|ning|ni|server(?!lari)\w*|qaysi\w*|qayer\w*|which|where"
+    r"|what|ayt\w*|ber|bering|ko'rsat(?:ing|ib|chi)?|bir|sana|sanab|sanang|ro'yxat\w*|list|show|give|nechta|necha"
+    r"|qancha|soni|number|count|bormi|bor|yo'qmi|mavjud\w*|в|на|по|ли|есть|сейчас|все\w*|сервер\w*"
+    r"|каки\w+|како\w+|где|покажи|список|перечисли|сколько"
 )
-# A second request, or one that needs more than what is listed.
-_MORE = re.compile(
-    r"\b(?:uning|ularning|ulardan|ularni|hamda|shuningdek|tavsiya|maslahat|taklif|nima qil"
-    r"|o'xshash|eng yaqin|similar|also|recommend|suggest|should|prognoz|trend|normal|также|похож)"
-    r"|\?.*\?|\b[0-9a-f]{8}-[0-9a-f]{4}|\bi[0-9a-f]{6}\b"
+_METRIC_WORD = r"(?:cpu|protsessor|ram|xotira|memory|disk|swap|цп|памят|диск)\w*"
+_WORDS = {
+    "list": re.compile(
+        rf"(?:{_ANY_WORD}|{_METRIC_WORD}"
+        r"|alert\w*|ogohlant\w*|insident\w*|hodisa\w*|incidents?|amal(?:lar\w*|i|ni)?|playbook\w*"
+        r"|actions?|алерт\w*|инцидент\w*|действи\w*|[a-z]+(?:_[a-z0-9]+)+"
+        r"|ochiq\w*|faol|aktiv|yonib|yonayotgan|turibdi|turgan\w*|open|active|firing|hal|qilin\w*|etil\w*"
+        r"|bo'l(?:ma\w*|gan\w*|di|dimi)|yopil\w*|resolved|unresolved|closed|открыт\w*|решен\w*|нерешен\w*"
+        r"|активн\w*|kritik|critical|warning|jiddiy|xavfli|muhim|shoshilinch|urgent|severity|severe"
+        r"|daraja\w*|eng|most|критич\w*|серьезн\w*|xizmat\w*|servis\w*|service|bo'yicha|about|for|by"
+        r"|qoida\w*|rule|chiq(?:qan\w*|di|dimi)|ochil\w*|kel(?:gan\w*|di|dimi)|qayd|so'ralgan|bajaril\w*"
+        r"|yangi|new|opened|created|started|muvaffaqiyatli|marta|oxirgi|so'nggi|songgi|last|latest"
+        r"|recent|последн\w*|ichida\w*|davomida|during|past|from|until|gacha|biror\w*|h|m|d|ч|мин|за)"
+    ),
+    "get_server_status": re.compile(
+        rf"(?:{_ANY_WORD}|holat\w*|ahvol\w*|vaziyat\w*|qanday|qanaqa|qalay|onlayn\w*|online\w*|oflayn\w*"
+        r"|off?layn\w*|offline\w*|ishlayapti\w*|ishlab|turibdi\w*|muammo\w*|nima|up|down|running|working"
+        r"|status\w*|problems?|issues?|how|ok|yaxshi\w*|joyida\w*|rol\w*|статус\w*|работает|онлайн|как)"
+    ),
+    "get_metric_summary": re.compile(
+        rf"(?:{_ANY_WORD}|{_METRIC_WORD}|yuklan\w*|yuklama\w*|band|bandlig\w*|foiz\w*|o'rtacha|average"
+        r"|usage|used|use|much|how|percent|ishlat\w*|sarf\w*|oxirgi|so'nggi|last|past|daqiqa\w*|minut\w*"
+        r"|soat\w*|hours?|minutes?|mins?|ichida\w*|davomida|eng|ko'pi|bilan|max\w*|min|загрузк\w*"
+        r"|процент\w*)"
+    ),
+}
+_KIND = re.compile(  # "qanday alertlar", but not "insident qanday hal qilingan"
+    r"\b(?:qanday|qanaqa) (?=alert|ogohlant|insident|hodisa|amal)|\bhow many\b"
 )
 # The items are asked for, not their number, a yes or a no, or the server they are on.
 _ITEMS = re.compile(
@@ -242,25 +277,37 @@ _ANY_SERVER = re.compile(
 )
 
 
-def answered_by(tool: str, args: ToolArgs, question: str, servers: int) -> bool:
+def answered_by(tool: str, args: ToolArgs, question: str, known: list[str]) -> bool:
     """What `tool` just returned is all the question asks for, so the next step is the answer. A
     model step costs 25-40 s on the target machine, and the model mostly repeated the same call.
-    `servers`: how many the question names. Unsure means False: the model decides."""
-    q = normalise(question)
-    if needs_details(q) or _MORE.search(q) or servers > 1:
+    `known`: the servers the question names. An unknown word means False: the model decides."""
+    q = normalise(question).strip(" ?!.")
+    if needs_details(q) or "?" in q or len(known) > 1:
         return False
-    lists = {name for name, pattern in _SUBJECT.items() if pattern.search(q)}
+    for host in known:
+        q = re.sub(rf"(?<![\w-]){re.escape(host)}(?:da|dagi|ning|dan|ni)?(?![\w-])", " ", q)
+    named = [name for name, pattern in _SUBJECT.items() if pattern.search(q)]
     metrics = [prefix for prefix, pattern in _FAMILY.items() if pattern.search(q)]
     amount = _AMOUNT.search(q) is not None
     if tool in DEFAULT_HOURS:
-        return lists == {tool} and not (metrics and amount)
-    if servers != 1 or lists:
+        fits = named == [tool] and not (metrics and amount)
+    elif tool == "get_metric_summary":
+        metric = str(getattr(args, "metric", ""))
+        fits = bool(known) and amount and len(metrics) == 1 and metric.startswith(metrics[0])
+    else:
+        fits = tool == "get_server_status" and bool(known)
+    if not fits:
         return False
-    if tool == "get_metric_summary":
-        return (
-            amount and len(metrics) == 1 and str(getattr(args, "metric", "")).startswith(metrics[0])
-        )
-    return tool == "get_server_status" and not metrics and _CONDITION.search(q) is not None
+    words = [w.strip("'%\"«»()") for w in re.split(r"[\s,;!]+|:(?!\d)", _KIND.sub(" ", q))]
+    plain = _WORDS["list" if tool in DEFAULT_HOURS else tool]
+    dates = tool in DEFAULT_HOURS
+    return all(
+        not w
+        or plain.fullmatch(w)
+        or re.fullmatch(r"\d+", w)
+        or (dates and (_PERIOD.search(w) or re.fullmatch(r"[\d.:/-]+", w)))
+        for w in words
+    )
 
 
 def every_server(tool: str, question: str) -> bool:
