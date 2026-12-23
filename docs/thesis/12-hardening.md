@@ -985,7 +985,7 @@ avvalgidek ishlaydimi?
 - **Kod:** ovoz qismi (§14.2) birlashtirilgandan keyingi `main`. Uning commit'i hisobotda yoziladi.
 - **Sozlama:** standart (`ADAPTIVE_ENABLED=true`, `FORECAST_ENABLED=true`, `ML_ENABLED=false`). Qoidalar va playbook'lar o'zgartirilmaydi. Yordamchi va
   ovoz konteynerlari to'xtatiladi: ular bu yurishda o'lchanmaydi.
-- **Taqqoslash:** shu noutbukdagi `baseline-full-01a27c5a-wsl2`. Farqi: o'sha yurishda disk prognozi o'chiq edi va yordamchi konteynerlari ishlab turgandi.
+- **Taqqoslash:** shu noutbukdagi `baseline-full-01a27c5a-wsl2`. Sozlamadagi farq: o'sha yurishda disk prognozi o'chiq edi.
 - **Yurish soni:** bitta. Texnik uzilish bo'lsa, `resume` bilan davom ettiriladi va hisobotda aytiladi. Natija yoqmagani uchun qayta yuritilmaydi.
 
 ### 15.3 Oldindan belgilangan mezonlar
