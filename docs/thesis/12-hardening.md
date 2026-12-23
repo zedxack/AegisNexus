@@ -990,6 +990,19 @@ Qwen xotirada va bo'sh, bitta 15 soniyalik matn).
 namunalarda ism har safar tanildi, ba'zan "Jarviz" yoki "Heyjarvis" shaklida: kod bu shakllarni ham qabul qiladi. Bitta ibora 0,15–0,44 s da tanildi.
 Qwen javob yozayotgan paytda tanish medianasi 1,34 s dan 2,66–3,01 s ga chiqdi, shuning uchun sahifa o'sha paytda eshitmaydi.
 
+**Konteynerdagi o'lchov** (`8b826a5`, Qwen xotirada va bo'sh, §14.2 dagi 100 yozuv va 12 javob).
+
+| | Natija |
+|---|---:|
+| WER / CER, 100 yozuv | 16,1 % / 5,4 % |
+| Tanish, 1 s audio uchun | 0,115 s |
+| O'qib berish, birinchi tovush: mediana / eng uzuni | 0,10 / 0,20 s |
+| O'qib berish, 1 s nutq uchun ish | 0,42 s |
+| Konteyner xotirasi, cho'qqi (chegara 1536 MiB) | 875 MiB |
+
+100 matndan 71 tasi §14.2 dagi yurish bilan aynan bir xil chiqdi. Tanish kodi o'zgarmagan, takroriy so'rovlar bir xil matn beradi (10 / 10). Farqning ehtimoliy sababi o'lchov skripti:
+avval audio qiymatlari butun songa kesilardi, endi yaxlitlanadi. Bu alohida tekshirilmadi. 0,7 foizli farq yaxshilanish emas.
+
 **Boshidan oxirigacha sinov** (`7691949`, haqiqiy stek va modellar, Chromium, mikrofon o'rnida `f1` ovozida sintez qilingan yozuv, 2 yurish). Ismsiz aytilgan "Bugun havo juda
 yaxshi" ikkala marta tashlandi. "Jarvis, serverlar holati qanday?" savolga aylandi, javob monitoring ma'lumotidan olindi va o'qib berildi. "Rahmat" javobdan keyingi 8 soniya ichida
 aytilganda suhbatni to'xtatdi, undan kech aytilganda esa ismsiz gap sifatida tashlandi.
@@ -1008,6 +1021,7 @@ Ovozning yoqimliligi tinglab baholanadi.
 ## 15. Yakuniy yurish: oldindan yozilgan reja
 
 > Bu bo'lim yurishdan **oldin** yozildi. Natija kelgach, reja o'zgartirilmaydi, natija §15.4 ga yoziladi.
+> Yurish boshlanishidan oldingi tekshiruvda bitta xato tuzatildi: birinchi matnda disk prognozi yoqiq deb yozilgan edi, baholash profili esa uni o'chiradi.
 
 ### 15.1 Savol
 Oxirgi to'liq baseline (§6.1, `282ff6b7ad`) dan keyin tizim ancha o'zgardi: har servisga alohida DB roli (12b), agent navbati diskda (B3), Isolation
@@ -1017,9 +1031,10 @@ avvalgidek ishlaydimi?
 ### 15.2 Usul
 - **Reja:** o'zgarmagan `baseline.yml` (sha256 `ed8db27649cb`), `full` rejim, har stsenariy 5 takror: 45 nosozlik, 10 nazorat oynasi, taxminan 6,6 soat.
 - **Kod:** ovoz qismi (§14.2, §14.3) birlashtirilgandan keyingi `main`. Uning commit'i hisobotda yoziladi.
-- **Sozlama:** standart (`ADAPTIVE_ENABLED=true`, `FORECAST_ENABLED=true`, `ML_ENABLED=false`). Qoidalar va playbook'lar o'zgartirilmaydi. Yordamchi va
-  ovoz konteynerlari to'xtatiladi: ular bu yurishda o'lchanmaydi.
-- **Taqqoslash:** shu noutbukdagi `baseline-full-01a27c5a-wsl2`. Sozlamadagi farq: o'sha yurishda disk prognozi o'chiq edi.
+- **Sozlama:** baholash profili (`deploy/docker-compose.eval.yml`): `ADAPTIVE_ENABLED=true`, `ML_ENABLED=false`, `FORECAST_ENABLED=false`. Oxirgisi mahsulotdagi
+  standartdan farq qiladi: profil 7- va 9-bosqichlardagi shartni saqlaydi, unda prognoz faqat ML bilan ishlagan. Shuning uchun B4 bu yurishda
+  **sinalmaydi**, uning alohida sinovi §7.4 da. Qoidalar va playbook'lar o'zgartirilmaydi. Yordamchi va ovoz konteynerlari to'xtatiladi: ular bu yurishda o'lchanmaydi.
+- **Taqqoslash:** shu noutbukdagi `baseline-full-01a27c5a-wsl2`. Aniqlash sozlamalari ikkalasida bir xil.
 - **Yurish soni:** bitta. Texnik uzilish bo'lsa, `resume` bilan davom ettiriladi va hisobotda aytiladi. Natija yoqmagani uchun qayta yuritilmaydi.
 
 ### 15.3 Oldindan belgilangan mezonlar
