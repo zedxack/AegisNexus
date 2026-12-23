@@ -7,6 +7,9 @@ export interface Assistant {
   /** Resolves with the finished turn; null when another question is running. */
   ask: (question: string, sessionId: string | null) => Promise<LiveTurn | null>;
   dismiss: () => void;
+  /** A hands-free conversation is on: it alone uses the microphone and the speaker. */
+  talking: boolean;
+  setTalking: (on: boolean) => void;
 }
 export const AssistantCtx = createContext<Assistant | null>(null);
 

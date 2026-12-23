@@ -85,13 +85,22 @@ export function fromPcm(rest: Uint8Array, bytes: Uint8Array): { samples: Float32
   return { samples, rest: all.slice(samples.length * 2) };
 }
 
+let speaker: AudioContext | null = null;
+/** One output for the whole page, opened in a click: a browser may keep a later one silent. */
+export function unlock(): AudioContext {
+  speaker ??= new AudioContext({ sampleRate: SPEECH_RATE });
+  void speaker.resume();
+  return speaker;
+}
+
 /** Plays raw samples while they are still being made, one answer at a time on the page; `onEnd`
  *  runs once, at the end or when something else stops it (then the server stops too). Called
  *  after a click: browsers allow no sound otherwise. */
 export async function play(load: (signal: AbortSignal) => Promise<Response>, onStart: () => void, onEnd: () => void): Promise<void> {
   hush();
   finish?.(); // the microphone must not hear the answer
-  const context = new AudioContext({ sampleRate: SPEECH_RATE });
+  const context = unlock();
+  const sources: AudioBufferSourceNode[] = [];
   const request = new AbortController();
   let ended = false;
   const end = (): void => {
@@ -99,7 +108,8 @@ export async function play(load: (signal: AbortSignal) => Promise<Response>, onS
     ended = true;
     if (silence === end) silence = null;
     request.abort();
-    void context.close();
+    sources.forEach((x) => x.stop());
+    void context.suspend();
     onEnd();
   };
   silence = end;
@@ -109,7 +119,6 @@ export async function play(load: (signal: AbortSignal) => Promise<Response>, onS
     const reader = body.getReader();
     let rest: Uint8Array = new Uint8Array(0);
     let next = 0; // the frame where the next piece starts: whole frames, so that pieces join without a click
-    let last: AudioBufferSourceNode | null = null;
     for (;;) {
       const { done, value } = await reader.read();
       if (ended) return;
@@ -126,10 +135,11 @@ export async function play(load: (signal: AbortSignal) => Promise<Response>, onS
       source.connect(context.destination);
       source.start(next / SPEECH_RATE);
       next += buffer.length;
-      if (!last) onStart();
-      last = source;
+      sources.push(source);
+      if (sources.length === 1) onStart();
     }
-    if (!last || last.context.currentTime * SPEECH_RATE >= next) end();
+    const last = sources.at(-1);
+    if (!last || context.currentTime * SPEECH_RATE >= next) end();
     else last.onended = end;
   } catch (e) {
     if (ended) return; // stopped meanwhile: the user no longer waits for it

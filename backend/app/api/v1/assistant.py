@@ -204,6 +204,11 @@ async def delete_session(session_id: UUID, request: Request, engine: Engine, who
         raise HTTPException(e.status, e.detail) from None
 
 
+def _speech_error(e: AssistantError) -> HTTPException:
+    wait = voice.RETRY_AFTER.get(e.code)
+    return HTTPException(e.status, e.detail, {"Retry-After": str(wait)} if wait else None)
+
+
 async def _wav(request: Request) -> bytes:
     if request.headers.get("content-type", "").split(";")[0].strip() != "audio/wav":
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "audio/wav expected")
@@ -218,7 +223,7 @@ async def transcribe(request: Request, engine: Engine, who: Viewer) -> dict[str,
     try:
         return await voice.transcribe(engine, get_settings(), utcnow(), _actor(who, request), wav)
     except AssistantError as e:
-        raise HTTPException(e.status, e.detail) from None
+        raise _speech_error(e) from None
 
 
 @router.post("/listen")
@@ -233,7 +238,7 @@ async def listen(
             engine, get_settings(), utcnow(), _actor(who, request), wav, named=named
         )
     except AssistantError as e:
-        raise HTTPException(e.status, e.detail) from None
+        raise _speech_error(e) from None
 
 
 SPEECH = "audio/pcm;rate=24000"  # raw 16-bit little-endian mono samples
@@ -258,7 +263,7 @@ async def speech(message_id: UUID, request: Request, engine: Engine, who: Viewer
             engine, get_settings(), utcnow(), _actor(who, request), message_id
         )
     except AssistantError as e:
-        raise HTTPException(e.status, e.detail) from None
+        raise _speech_error(e) from None
     return SpeechResponse(samples, media_type=SPEECH, headers={"Cache-Control": "no-store"})
 
 
@@ -268,7 +273,7 @@ async def phrase(key: voice.Phrase, engine: Engine, who: Viewer) -> Response:
     try:
         samples = await voice.phrase(engine, get_settings(), key)
     except AssistantError as e:
-        raise HTTPException(e.status, e.detail) from None
+        raise _speech_error(e) from None
     return Response(samples, media_type=SPEECH, headers={"Cache-Control": "no-store"})
 
 

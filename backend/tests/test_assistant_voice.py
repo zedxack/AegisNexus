@@ -2,9 +2,11 @@
 without words, and what the user is told when the speech service is busy or down. The service at the
 other end is a small HTTP server here; the real one with its models: voice/tests/test_voice.py."""
 
+import asyncio
 import json
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Iterator, MutableMapping
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -15,6 +17,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.api.v1.assistant import SpeechResponse
 from app.assistant import facts, voice
 from app.assistant.voice import (
     MAX_SPOKEN,
@@ -38,6 +41,9 @@ class SpeechServer:
         self.status = 200
         self.detail = "busy"
         self.said = "alertlar bormi"
+        self.endless = False
+        self.sent = 0
+        self.dropped = threading.Event()
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -63,6 +69,16 @@ class SpeechServer:
                 elif self.path == "/stt":
                     reply = {"text": stub.said, "audio_s": 2.5, "took_s": 0.4}
                     self._send(200, "application/json", json.dumps(reply).encode())
+                elif stub.endless:
+                    self.send_response(200)
+                    self.end_headers()
+                    try:
+                        for _ in range(2000):
+                            self.wfile.write(b"\0" * 5760)
+                            stub.sent += 1
+                            time.sleep(0.005)
+                    except OSError:
+                        stub.dropped.set()
                 else:
                     self._send(200, "audio/pcm;rate=24000", b"samples!")
 
@@ -193,6 +209,25 @@ async def test_a_refused_answer_is_an_error_not_a_silent_stream(
     assert await audit_rows(engine, "assistant.voice_spoken", actor_id=username) == []
 
 
+async def test_the_service_is_left_when_the_listener_goes_away(speech: SpeechServer) -> None:
+    speech.endless = True
+    heard_some = asyncio.Event()
+
+    async def receive() -> dict[str, Any]:
+        await heard_some.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: MutableMapping[str, Any]) -> None:
+        if message.get("body"):
+            heard_some.set()
+
+    samples = await voice._started(voice._speech(get_settings(), "uzun javob"))
+    scope = {"type": "http", "asgi": {"spec_version": "2.3"}}
+    async with asyncio.timeout(5):
+        await SpeechResponse(samples)(scope, receive, send)
+    assert await asyncio.to_thread(speech.dropped.wait, 5) and speech.sent < 1000
+
+
 async def test_a_conversation_hears_only_what_is_said_to_the_assistant(
     api: httpx.AsyncClient, engine: AsyncEngine, speech: SpeechServer
 ) -> None:
@@ -227,11 +262,9 @@ async def test_a_conversation_cannot_flood_the_recogniser(
 ) -> None:  # fmt: skip
     monkeypatch.setattr(voice, "CLIPS_PER_MINUTE", 2)
     _, h = await logged_in(engine, api, "viewer")
-    codes = [
-        (await api.post(f"{BASE}/listen", content=b"x", headers=h | WAV)).status_code
-        for _ in range(3)
-    ]
-    assert codes == [200, 200, 429] and len(speech.requests) == 2
+    got = [await api.post(f"{BASE}/listen", content=b"x", headers=h | WAV) for _ in range(3)]
+    assert [r.status_code for r in got] == [200, 200, 429] and len(speech.requests) == 2
+    assert got[-1].headers["retry-after"] == "10"
 
 
 async def test_a_fixed_phrase_is_made_once_and_names_the_assistant(
@@ -337,6 +370,7 @@ async def test_a_refusal_of_the_service_is_said_and_costs_no_limit(
     speech.status, speech.detail = status, detail
     r = await api.post(f"{BASE}/transcribe", content=b"x", headers=h | WAV)
     assert r.status_code == want and said in r.json()["detail"] and "trace" not in r.text
+    assert r.headers.get("retry-after") == ("2" if status == 503 else None)
     assert await audit_rows(engine, "assistant.voice_heard", actor_id=username) == []
 
 

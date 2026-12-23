@@ -72,16 +72,22 @@ export interface Ear {
 /** Opens the microphone (the browser asks the user the first time) until `close`. */
 export async function openEar(onLevel: (level: number) => void): Promise<Ear> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const context = new AudioContext({ sampleRate: RATE });
   const cut = new Segmenter();
+  let context: AudioContext | null = null;
   let hear: ((frame: Float32Array) => void) | null = null;
   let fail: ((e: unknown) => void) | null = null;
-  const close = (): void => {
+  let over: DOMException | null = null; // why nothing will be heard any more
+  const finish = (why: DOMException): void => {
+    if (over) return;
+    over = why;
     stream.getTracks().forEach((t) => t.stop()); // the browser's "microphone in use" sign goes off
-    if (context.state !== "closed") void context.close();
-    fail?.(new DOMException("closed", "AbortError"));
+    void context?.close();
+    fail?.(why);
   };
+  const close = (): void => finish(new DOMException("closed", "AbortError"));
+  stream.getAudioTracks()[0]!.onended = () => finish(new DOMException("unplugged", "NotFoundError"));
   try {
+    context = new AudioContext({ sampleRate: RATE });
     await context.audioWorklet.addModule("/capture-worklet.js");
     const node = new AudioWorkletNode(context, "capture");
     node.port.onmessage = (e: MessageEvent<Float32Array>) => { if (hear) hear(e.data); else cut.measure(e.data); };
@@ -90,13 +96,12 @@ export async function openEar(onLevel: (level: number) => void): Promise<Ear> {
     close();
     throw e;
   }
-  stream.getAudioTracks()[0]!.onended = () => { fail?.(new DOMException("unplugged", "NotFoundError")); };
   return {
     close,
     next: (ms = Infinity) => new Promise((resolve, reject) => {
       cut.forget();
       const done = (settle: () => void): void => { hear = null; fail = null; onLevel(0); settle(); };
-      if (context.state === "closed") { reject(new DOMException("closed", "AbortError")); return; }
+      if (over) { reject(over); return; }
       let heard = 0;
       fail = (e) => done(() => reject(e));
       hear = (frame) => {

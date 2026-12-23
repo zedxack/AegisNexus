@@ -37,9 +37,10 @@ class Heard(BaseModel):
 
 
 class Models:
-    def __init__(self, folder: Path, threads: int) -> None:
-        self.hear = SpeechToText(folder / "stt", threads)
-        self.say = TextToSpeech(folder / "tts", threads)
+    def __init__(self, folder: Path) -> None:
+        # speaking is many tiny steps: on two cores four threads are twice as slow as two (measured)
+        self.hear = SpeechToText(folder / "stt", int(os.environ.get("VOICE_THREADS", "4")))
+        self.say = TextToSpeech(folder / "tts", int(os.environ.get("VOICE_SPEAK_THREADS", "2")))
         self.lock = asyncio.Lock()
 
     @asynccontextmanager
@@ -56,8 +57,7 @@ class Models:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    folder = Path(os.environ.get("VOICE_MODELS", "/models"))
-    app.state.models = Models(folder, int(os.environ.get("VOICE_THREADS", "4")))
+    app.state.models = Models(Path(os.environ.get("VOICE_MODELS", "/models")))
     yield
 
 
@@ -108,9 +108,23 @@ async def speak(speech: Speech, request: Request) -> Response:
     models: Models = request.app.state.models
 
     async def chunks() -> AsyncGenerator[bytes]:
-        async with models.turn():
-            async for audio in iterate_in_threadpool(models.say(speech.text)):
-                yield wav.pcm(audio)
+        # the model never waits for a slow listener: the next request would wait with it
+        made: asyncio.Queue[bytes | None] = asyncio.Queue()
+
+        async def make() -> None:
+            async with models.turn():
+                async for audio in iterate_in_threadpool(models.say(speech.text)):
+                    made.put_nowait(wav.pcm(audio))
+
+        task = asyncio.create_task(make())
+        task.add_done_callback(lambda _: made.put_nowait(None))
+        try:
+            while (piece := await made.get()) is not None:
+                yield piece
+            await task  # "busy" and a failure of the model are raised here
+        finally:
+            task.cancel()
+            await asyncio.wait([task])
 
     out = chunks()
     try:

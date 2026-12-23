@@ -8,6 +8,7 @@ dependencies = [
     "gapiring==0.2.1",
     "numpy>=2.3",
     "onnxruntime>=1.23",
+    "tokenizers<1",  # gapiring 0.2.1 calls Tokenizer.encode, which 1.0 no longer has
     "uvicorn>=0.55.0",
 ]
 

@@ -10,6 +10,7 @@ import { AssistantCtx } from "./context";
 export function AssistantProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [live, setLive] = useState<LiveTurn | null>(null);
+  const [talking, setTalking] = useState(false);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -41,6 +42,6 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
 
   const dismiss = useCallback(() => { if (!abort.current) setLive(null); }, []);
   const busy = live !== null && (live.phase === "queued" || live.phase === "started");
-  const value = useMemo(() => ({ live, busy, ask, dismiss }), [live, busy, ask, dismiss]);
+  const value = useMemo(() => ({ live, busy, ask, dismiss, talking, setTalking }), [live, busy, ask, dismiss, talking]);
   return <AssistantCtx.Provider value={value}>{children}</AssistantCtx.Provider>;
 }

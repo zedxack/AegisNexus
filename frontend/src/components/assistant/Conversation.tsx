@@ -1,13 +1,14 @@
 // Hands-free conversation (ADR 0012): the user switches it on, says the assistant's name and asks;
 // the answer is read aloud. It only asks: a proposal in an answer is still accepted by hand.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen, phrase, speech, type Phrase } from "../../api/assistant";
 import { ApiError } from "../../api/client";
 import type { LiveTurn } from "../../lib/assistant";
 import { openEar, type Ear } from "../../lib/ear";
-import { canRecord, hush, play } from "../../lib/voice";
+import { canRecord, hush, play, unlock } from "../../lib/voice";
 import { s } from "../../strings";
 import { Card } from "../ui";
+import { useAssistant } from "./context";
 import { reason } from "./Voice";
 
 const v = s.assistant.conversation;
@@ -23,32 +24,35 @@ const say = (load: (signal: AbortSignal) => Promise<Response>): Promise<void> =>
 const sayPhrase = (key: Phrase): Promise<void> => say((signal) => phrase(key, signal));
 
 export function Conversation({ name, disabled, onAsk }: { name: string; disabled: boolean; onAsk: (question: string) => Promise<LiveTurn | null> }) {
+  const { setTalking } = useAssistant();
   const [stage, setStage] = useState<Stage>("off");
   const [question, setQuestion] = useState("");
   const [note, setNote] = useState("");
   const ear = useRef<Ear | null>(null);
   const run = useRef(0); // the talk that is on; a finished one must not touch the page
+  const slow = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dropped = useRef(false);
   const orb = useRef<HTMLSpanElement>(null);
   const ask = useRef(onAsk);
   useEffect(() => { ask.current = onAsk; }, [onAsk]);
 
-  const end = (): void => {
+  const quit = useCallback((): void => {
     run.current++;
+    if (ear.current) hush();
+    clearTimeout(slow.current);
     ear.current?.close();
     ear.current = null;
-    hush();
-    setStage("off");
-    setQuestion("");
-  };
-  useEffect(() => () => { run.current++; ear.current?.close(); hush(); }, []);
+    setTalking(false);
+  }, [setTalking]);
+  useEffect(() => quit, [quit]);
+  const end = (): void => { quit(); setStage("off"); setQuestion(""); };
 
   const answer = async (text: string, on: () => boolean): Promise<void> => {
     setStage("thinking");
-    const slow = setTimeout(() => { void sayPhrase("checking"); }, SLOW_MS);
+    slow.current = setTimeout(() => { void sayPhrase("checking"); }, SLOW_MS);
     const turn = await ask.current(text);
-    clearTimeout(slow);
     if (!on()) return;
+    clearTimeout(slow.current);
     setStage("speaking");
     const id = turn?.phase === "done" ? turn.answer.messageId : null;
     await (id ? say((signal) => speech(id, signal)) : sayPhrase("failed"));
@@ -57,27 +61,32 @@ export function Conversation({ name, disabled, onAsk }: { name: string; disabled
   const start = async (): Promise<void> => {
     const me = ++run.current;
     const on = (): boolean => run.current === me;
+    setTalking(true);
     setNote("");
     setStage("opening");
     try {
+      unlock();
       const mic = await openEar((level) => orb.current?.style.setProperty("--level", String(Math.min(1, level * 8))));
       if (!on()) { mic.close(); return; }
       ear.current = mic;
       setStage("speaking");
       await sayPhrase("hello");
-      let named = true;
+      let until = 0; // up to this moment a question needs no name; noise does not extend it
       while (on()) {
+        const left = until - performance.now();
+        const named = left <= 0;
         setStage(named ? "waiting" : "listening");
-        const clip = await mic.next(named ? undefined : FOLLOW_UP_MS);
+        const clip = await mic.next(named ? undefined : left);
         if (!on()) return;
-        if (!clip) { named = true; continue; }
+        if (!clip) continue;
         setStage("recognising");
         let got;
         try {
           got = await listen(clip, named);
         } catch (e) {
-          if (e instanceof ApiError && (e.status === 422 || e.retryAfter !== null)) continue; // too short or busy
-          throw e;
+          if (!(e instanceof ApiError) || (e.status !== 422 && e.retryAfter === null)) throw e;
+          await wait((e.retryAfter ?? 0) * 1000); // busy; 422: the clip was too short
+          continue;
         }
         if (!on()) return;
         if (got.event === "nothing") continue;
@@ -87,13 +96,17 @@ export function Conversation({ name, disabled, onAsk }: { name: string; disabled
           setStage("asking");
           await wait(CHANGE_MIND_MS);
           if (!on()) return;
-          if (!dropped.current) await answer(got.text, on);
+          until = 0; // a dropped question was perhaps not for the assistant
+          if (!dropped.current) {
+            await answer(got.text, on);
+            until = performance.now() + FOLLOW_UP_MS;
+          }
+          if (!on()) return;
           setQuestion("");
-          named = false;
         } else {
           setStage("speaking");
           await sayPhrase(got.event === "called" ? "listening" : "bye");
-          named = got.event !== "called";
+          until = got.event === "called" ? performance.now() + FOLLOW_UP_MS : 0;
         }
       }
     } catch (e) {

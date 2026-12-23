@@ -43,6 +43,7 @@ PHRASES: dict[Phrase, str] = {
     "bye": "Xo'p, shu yerdaman.",
 }
 CLIPS_PER_MINUTE = 60  # of a conversation, per user: more than anyone can say
+RETRY_AFTER = {"voice_busy": 2, "clip_limit": 10}  # seconds; other refusals do not pass by waiting
 # How people ask aloud -> the same question in the words that code answers at once (`facts.detect`),
 # without the minute the model needs. The page shows the question that was asked.
 _WARNINGS = r"(?:alert|ogohlantirish|insident|muammo)(?:lar)?"
@@ -283,7 +284,7 @@ def _count_clip(user: str) -> None:
     while clips and clips[0] < now - 60:
         clips.popleft()
     if len(clips) >= CLIPS_PER_MINUTE:
-        raise AssistantError(429, f"rate limit: {CLIPS_PER_MINUTE} clips per minute", "rate_limit")
+        raise AssistantError(429, f"rate limit: {CLIPS_PER_MINUTE} clips per minute", "clip_limit")
     clips.append(now)
 
 

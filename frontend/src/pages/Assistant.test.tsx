@@ -23,9 +23,12 @@ const session = (feedback: object | null = null) => ({
 });
 
 // jsdom has no audio: the smallest browser objects the two buttons touch
+type Played = { stopped: boolean; onended: (() => void) | null };
+const speaker = { autoEnd: false, played: [] as Played[] }; // the page keeps one output for all its sounds
 function browserAudio(autoEnd = false) {
-  const track = { stop: vi.fn(), onended: null };
-  const played: { stopped: boolean; onended: (() => void) | null }[] = [];
+  const track = { stop: vi.fn(), onended: null as (() => void) | null };
+  const played: Played[] = [];
+  Object.assign(speaker, { autoEnd, played });
   const microphone: { say: (level: number, seconds: number) => void } = { say: () => { throw new Error("closed"); } };
   const audio = { length: 16_000, numberOfChannels: 1, getChannelData: () => new Float32Array(16_000) };
   vi.stubGlobal("MediaRecorder", class {
@@ -39,15 +42,16 @@ function browserAudio(autoEnd = false) {
   vi.stubGlobal("AudioContext", class {
     state = "running"; currentTime = 0; destination = {};
     audioWorklet = { addModule: () => Promise.resolve() };
-    mine: (typeof played)[number][] = [];
     createMediaStreamSource = () => ({ connect: (node: object) => node });
     createBuffer = (_: number, length: number) => ({ length, copyToChannel: vi.fn() });
     createBufferSource = () => {
-      const n = { context: this, connect: vi.fn(), stopped: false, onended: null as (() => void) | null, start: () => { if (autoEnd) setTimeout(() => n.onended?.(), 5); } };
-      this.mine.push(n); played.push(n);
+      const n = { connect: vi.fn(), stopped: false, stop: () => { n.stopped = true; }, onended: null as (() => void) | null, start: () => { if (speaker.autoEnd) setTimeout(() => n.onended?.(), 5); } };
+      speaker.played.push(n);
       return n;
     };
-    close = () => { this.state = "closed"; this.mine.forEach((n) => { n.stopped = true; }); return Promise.resolve(); };
+    resume = () => Promise.resolve();
+    suspend = () => Promise.resolve();
+    close = () => { this.state = "closed"; return Promise.resolve(); };
   });
   vi.stubGlobal("AudioWorkletNode", class {
     port: { onmessage: ((e: { data: Float32Array }) => void) | null } = { onmessage: null };
@@ -175,7 +179,7 @@ describe("speech", () => {
   });
 
   it("asks for the stored answer by its id, sends no text, and says when the service is busy", async () => {
-    vi.stubGlobal("AudioContext", class { close = () => Promise.resolve(); });
+    browserAudio();
     const { calls, show } = setup("viewer", {
       ...base, "GET /assistant-status": status({ voice: true }), "GET /assistant/sessions/s1": session(),
       "POST /assistant/messages/m1/speech": () => Response.json({ detail: "busy" }, { status: 503 }),
@@ -283,7 +287,7 @@ describe("conversation", () => {
     await until(waiting);
     speak(t);
     fireEvent.click(await screen.findByRole("button", { name: "Bekor qilish" }));
-    await until(/Eshitaman, gapiring/);
+    await until(waiting); // the name is needed again
     expect(posts(t.calls)).not.toContain("ask");
   });
 
@@ -293,6 +297,58 @@ describe("conversation", () => {
     speak(t);
     await until(/Eshitaman, gapiring/);
     expect(posts(t.calls)).toContain("phrases/failed/speech");
+  });
+
+  it("noise after an answer does not keep the window without a name open", async () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const t = await open({ ...heard({ event: "called", text: "" }) });
+    await until(waiting);
+    speak(t);
+    await until(/Eshitaman, gapiring/);
+    clock.mockReturnValue(7000);
+    speak(t);
+    await waitFor(() => expect(posts(t.calls).at(-1)).toBe("listen?named=false"));
+    await until(/Eshitaman, gapiring/);
+    clock.mockReturnValue(9000);
+    speak(t); // began inside the window
+    await until(waiting);
+    speak(t);
+    await waitFor(() => expect(posts(t.calls).at(-1)).toBe("listen?named=true"));
+    clock.mockRestore();
+  });
+
+  it("waits and goes on when the service is busy", async () => {
+    let busy = true;
+    const t = await open({ "POST /assistant/listen": () => { const was = busy; busy = false; return was ? Response.json({ detail: "busy" }, { status: 503, headers: { "Retry-After": "1" } }) : Response.json({ event: "stop", text: "" }); } });
+    await until(waiting);
+    speak(t);
+    await until(/Tushunib olyapman/);
+    await until(waiting);
+    speak(t);
+    await waitFor(() => expect(posts(t.calls).at(-1)).toBe("phrases/bye/speech"));
+  });
+
+  it("alone uses the microphone and the speaker, and says nothing after it was ended", async () => {
+    let answer: (r: Response) => void = () => {};
+    const t = await open({ ...heard({ event: "question", text: "Nega CPU oshdi?" }), "POST /assistant/ask": (() => new Promise<Response>((r) => { answer = r; })) as unknown as () => Response });
+    await until(waiting);
+    expect(screen.getByRole("button", { name: "Ovoz bilan yozish" })).toHaveProperty("disabled", true);
+    speak(t);
+    await until(/Tekshiryapman/);
+    fireEvent.click(screen.getByRole("button", { name: "Suhbatni tugatish" }));
+    expect(screen.getByRole("button", { name: "Ovoz bilan yozish" })).toHaveProperty("disabled", false);
+    await new Promise((r) => setTimeout(r, 2700));
+    answer(sse([["done", done]])());
+    await screen.findByRole("button", { name: "Eshittirish" });
+    expect(posts(t.calls)).toEqual(["phrases/hello/speech", "listen?named=true", "ask"]);
+  });
+
+  it("says that the microphone is gone when it is unplugged, also while the assistant speaks", async () => {
+    const t = await open({}, false);
+    await screen.findByRole("button", { name: "Jim" });
+    t.track.onended?.();
+    fireEvent.click(screen.getByRole("button", { name: "Jim" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Mikrofon topilmadi.");
   });
 
   it("closes the microphone when it is switched off, when the page is left and when the service stops", async () => {

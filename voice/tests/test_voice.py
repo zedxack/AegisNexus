@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import time
 import wave
 from collections.abc import Iterator, MutableMapping
 from pathlib import Path
@@ -147,6 +148,7 @@ class Engine:
         self.said.append(text)
         for _ in text.split():
             self.made += 1
+            time.sleep(0.001)
             yield np.full(100, 0.5, dtype=np.float32)
 
 
@@ -179,7 +181,7 @@ def test_the_tone_stays_quiet_next_to_the_voice() -> None:
     """The words must stay clear: most of the energy arrives in the first 5 ms, no low rumble."""
     r = tts.kernel()
     assert np.isclose(np.sum(r**2), 1, atol=1e-3)
-    assert np.sum(r[: tts.RATE // 200] ** 2) > 0.85
+    assert np.sum(r[: tts.RATE // 200] ** 2) > 0.9
     spectrum = np.abs(np.fft.rfft(r, tts.RATE))  # one bin per Hz
     assert spectrum[30] < 0.1 * spectrum[1000]
 
@@ -215,8 +217,9 @@ def test_the_service_answers_and_lets_the_next_request_wait(
     asyncio.run(scenario())
 
 
-def test_the_model_stops_when_the_listener_goes_away(
-    say: TextToSpeech, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("leaves", [True, False])
+def test_a_listener_who_leaves_or_reads_slowly_blocks_nobody(
+    say: TextToSpeech, monkeypatch: pytest.MonkeyPatch, leaves: bool
 ) -> None:
     models = server.Models.__new__(server.Models)
     models.say, models.lock = say, asyncio.Lock()
@@ -237,16 +240,26 @@ def test_the_model_stops_when_the_listener_goes_away(
             if not asked:
                 asked = True
                 return {"type": "http.request", "body": body, "more_body": False}
-            await heard.wait()
+            await (heard if leaves else asyncio.Event()).wait()
             return {"type": "http.disconnect"}
 
         async def send(message: MutableMapping[str, Any]) -> None:
             if message["type"] == "http.response.body":
                 heard.set()
-                await asyncio.sleep(0.01)
+                await (asyncio.sleep(0.01) if leaves else asyncio.Event().wait())
 
-        await server.app(scope, receive, send)
-        assert say.engine.made < 20 and not models.lock.locked()
+        if leaves:
+            await server.app(scope, receive, send)
+            assert say.engine.made < 250
+        else:
+            stuck = asyncio.create_task(server.app(scope, receive, send))
+            await heard.wait()
+            async with asyncio.timeout(5):
+                while models.lock.locked():  # noqa: ASYNC110
+                    await asyncio.sleep(0.01)
+            assert say.engine.made == 250
+            stuck.cancel()
+        assert not models.lock.locked()
 
     asyncio.run(scenario())
 
@@ -261,8 +274,7 @@ def test_real_models_understand_each_other() -> None:
         or not (MODELS / "tts/flow_lm_main_int8.onnx").is_file()
     ):
         pytest.skip("speech models missing: make voice-models")
-    threads = os.cpu_count() or 1
-    say, hear = TextToSpeech(MODELS / "tts", threads), SpeechToText(MODELS / "stt", threads)
+    say, hear = TextToSpeech(MODELS / "tts", 2), SpeechToText(MODELS / "stt", os.cpu_count() or 1)
     audio = np.concatenate(list(say("Hozir qaysi server ishlamayapti?")))
     assert say.rate == 24_000 and 1 < len(audio) / say.rate < 8
     at = np.arange(0, len(audio) / say.rate, 1 / wav.RATE_IN)
