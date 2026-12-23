@@ -51,6 +51,7 @@ from app.assistant.tools import (
     ToolContext,
     ToolRefused,
     canonical_call,
+    incident_ids,
     row,
     run_tool,
     search_knowledge,
@@ -118,9 +119,6 @@ FINAL_HINT = {
     "items": "Har bir elementni server nomi bilan qisqa sanang; ko'rsatilmaganlari bo'lsa, ayting. "
     "Sabab yoki taxmin qo'shmang.",
 }
-
-# A firing alert that can explain a slow or dead server (a full disk alone does not).
-SLOWNESS_ALERT = re.compile(r"^A\|[^|]*\|(?:cpu|mem|swap|service|server)_", re.M)
 
 CLARIFY_SERVER = "Qaysi serverni nazarda tutdingiz?"
 
@@ -565,7 +563,8 @@ class Orchestrator:
             return found
         spec = facts.detect(question, self.ctx.enums.hosts, now)
         if spec is None:  # "Salom, serverlar yaxshimi?"
-            spec = facts.detect(self.intent.core(question, self.s.assistant_name), (), now)
+            core = self.intent.core(question, self.s.assistant_name)
+            spec = facts.detect(core, self.ctx.enums.hosts, now)
             spec = spec if spec and spec.complete else None
         made = None
         if spec:
@@ -630,9 +629,14 @@ class Orchestrator:
                 step_text = json.dumps({"tool": tool, "args": args}, ensure_ascii=False)
                 model_timing = {}
             else:
-                schema = step_schema(
-                    enums, allow_tools=allow_tools, short_final=short_final, explain=details
+                seen_ids = incident_ids(
+                    [question, *(b.text for b in self.ctx.blocks)]
+                    + [text for turn in self.ctx.history for text in turn]
                 )
+                schema = step_schema(
+                    enums, allow_tools=allow_tools, short_final=short_final, explain=details,
+                    incident_ids=seen_ids,
+                )  # fmt: skip
                 stream, guard = AnswerStream(), CanaryGuard()
                 end: StreamEnd | None = None
                 max_tokens = (
@@ -718,6 +722,7 @@ class Orchestrator:
                 llm=model_timing,
             )
             self.steps.append(rec)
+            args = grounding.one_period(args, question, now.astimezone(UTC).date())
             try:
                 parsed = validate_args(tool, args, enums, code_selected=code_selected)
             except (ValidationError, ValueError) as e:
@@ -824,14 +829,7 @@ class Orchestrator:
             seen[canonical] = b.block_id
             self.reads.append((tool, parsed, b))
             messages.append({"role": "user", "content": b.text + hint})
-            if (
-                code_selected
-                and tool == "get_server_status"
-                and details
-                and not SLOWNESS_ALERT.search(b.text)
-            ):
-                pass  # "web-01 nega sekin?" and nothing here explains it: the model reads on
-            elif code_selected:
+            if code_selected:
                 # This exact read already satisfies the selected scope. Still use the normal
                 # constrained final schema, validation, postcheck, and citation handling.
                 allow_tools = False
@@ -846,10 +844,7 @@ class Orchestrator:
                     )
                 )
                 long_list = listing and sum(len(row) + 2 for row in b.text.splitlines()[2:-1]) > 160
-                if tool == "get_server_status" and details:
-                    short_final = "explain"
-                    hint = "Sababni shu alertlardan bir gapda ayting."
-                elif isinstance(parsed, LatestIncidentCause):
+                if isinstance(parsed, LatestIncidentCause):
                     short_final = "explain"
                     hint = (
                         "Insident sababini o'tgan zamonda ayting. Qayd etilgan sabab bo'lsa "
@@ -948,6 +943,12 @@ class Orchestrator:
                 flags=[{"flag": "degenerate_answer"}],
             )
         texts = [b.text for b in self.ctx.blocks]
+        named, renamed = postcheck.name_servers(fa.answer, texts)
+        if renamed:
+            fa = fa.model_copy(update={"answer": named})
+            self.steps[-1].note = "; ".join(
+                filter(None, [self.steps[-1].note, f"id_as_server: {', '.join(renamed)}"])
+            )
         checked_text = fa.answer
         extra = ""
         kept: list[Hypothesis] = []

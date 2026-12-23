@@ -1,8 +1,8 @@
 """Stage 12c: list calls stay as wide as the question (app/assistant/grounding.py)."""
 
 import json
-import re
-from datetime import date, timedelta
+from dataclasses import replace
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -341,25 +341,180 @@ async def test_the_answer_follows_the_list_that_was_asked_for(
     assert f"{{0,{longest}}}" in schema["properties"]["args"]["properties"]["answer"]["pattern"]
 
 
-async def test_a_cause_is_read_from_the_server_first(engine: AsyncEngine) -> None:
-    cause = {"cause_class": "cpu_saturation", "confidence": "high",
-             "evidence": [{"block": "d1", "fact": "cpu_high yonib turibdi"}]}  # fmt: skip
-    said = {"answer": "Protsessor band.", "citations": ["d1"], "insufficient_data": False}
-    out, model = await answered(
-        engine, "web-01 nega sekin ishlayapti?", call("explain", **said, hypotheses=[cause])
-    )
-    assert [(s.tool, s.note) for s in out.steps][0] == ("get_server_status", "code_first_read")
-    assert model.tools(0) == {"explain"} and out.status == "ok"
+async def from_code(question: str, now: datetime = NOW) -> tuple[list[str], str]:
+    """(lines, tool) of an answer that needs no model: its address is a closed port."""
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, now=now)
+        llm = LlmClient("http://127.0.0.1:9")
+        out = await Orchestrator(get_settings(), llm, ctx, lambda _: None).run(question, now)
+    assert out.status == "ok" and out.citations == ["d1"] and out.metrics["model_steps"] == 0
+    return out.answer.splitlines(), out.steps[0].tool
 
 
-async def test_a_short_cause_may_name_the_server_and_the_value(engine: AsyncEngine) -> None:
-    said = {"answer": "web-01 da CPU 97.2% band.", "citations": ["d1"], "insufficient_data": False}
+async def test_why_one_server_is_in_trouble(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with engine.begin() as conn:
+        await add_server(conn, "file-01", "file", status="offline")
+        await add_server(conn, "app-01", "web")
+    now = NOW + timedelta(minutes=5)
+    web, tool = await from_code("Salom, web-01 nega javob bermayapti?", now)
+    assert tool == "get_server_status" and web[1].startswith("- holat: online")
+    assert web[2] == "- yonib turgan alertlar: cpu_high (critical, 97.2%, chegara 90%)"
+    assert "CPU 95 %" in web[3] and web[4] == "- hal bo'lmagan insidentlar: 1 ta"
+    assert web[5] == "Ehtimoliy sabab: protsessor yuklanishi yuqori."
+    disk, _ = await from_code("Why is db-01 slow?", now)
+    assert "disk_warn (warning, 86.4%, /var, chegara 85%)" in disk[2]
+    assert disk[3].endswith("yo'q") and disk[5] == "Ehtimoliy sabab: diskda joy tugayapti."
+    away, _ = await from_code("file-01 nega ishlamayapti?", now)
+    assert away[1] == "- holat: offline" and "signal kelmayapti" in away[5]
+    fine, _ = await from_code("Nega app-01 sekin?", now)
+    assert fine[5] == "Aniq sabab ko'rinmayapti: bu serverda yonib turgan alert yo'q."
+
+
+@pytest.mark.parametrize(
+    ("question", "host"),
+    [
+        ("web-01 nega sekin ishlayapti?", "web-01"),
+        ("Почему web-01 тормозит?", "web-01"),
+        ("web-01 nima uchun kerak?", None),
+        ("web-01 kecha nega sekin edi?", None),
+        ("web-01 nega sekin, tuzatib ber", None),
+        ("web-01 nega sekin va diski qancha?", None),
+        ("web-01 va db-01 nega sekin?", None),
+        ("web-01 da nega alertlar ko'p?", None),
+        ("Nega sekin?", None),
+    ],
+)
+def test_only_the_trouble_of_one_server(question: str, host: str | None) -> None:
+    spec = facts.detect(question, HOSTS, NOW)
+    assert (spec.host if spec and spec.kind == "cause" else None) == host
+
+
+async def test_the_latest_incident_and_alert_by_code(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with engine.begin() as conn:
+        server = await add_server(conn, "file-01", "file")
+        began = NOW + timedelta(minutes=1)
+        alert, incident = await add_alert(
+            conn, server, "service_down", "smbd", now=began, state="resolved"
+        )
+        ended = {"r": began + timedelta(minutes=7), "a": alert, "i": incident}
+        await conn.execute(text("UPDATE alerts SET resolved_at = :r WHERE id = :a"), ended)
+        await conn.execute(
+            text("UPDATE incidents SET status = 'resolved', resolved_at = :r WHERE id = :i"), ended
+        )
+    now = NOW + timedelta(minutes=30)
+    last, tool = await from_code("Oxirgi insident qaysi serverda bo'lgan?", now)
+    assert tool == "list_incidents" and last[0].startswith("Eng oxirgi insident: file-01 serverida")
+    assert "resolved" in last[3] and "davomiyligi 7m00s" in last[3]
+    still, _ = await from_code("What was the last open incident?", now)
+    assert "file-01" not in still[0] and "hali hal bo'lmagan" in still[3]
+    critical, tool = await from_code("Eng oxirgi critical alert qaysi serverda chiqqan?", now)
+    assert tool == "list_alerts" and "critical alert: " in critical[0]
+    warning, _ = await from_code("Oxirgi warning alert qaysi?", now)
+    assert "db-01 serverida" in warning[0] and "disk_warn (warning, 86.4%" in warning[1]
+    none, _ = await from_code("web-01 dagi oxirgi hal qilingan insident qaysi?", now)
+    assert none == ["web-01 dagi hal qilingan insident bazada topilmadi."]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Oxirgi insident sababi nima?",
+        "Oxirgi insident nima uchun bo'lgan?",
+        "Oxirgi insidentda qaysi playbook bajarilgan?",
+        "Oxirgi insidentni kim yopdi?",
+        "Oxirgi insidentni yop",
+        "Oxirgi insidentlar",
+        "Disk bo'yicha oxirgi alert qaysi serverda?",
+        "Kecha oxirgi insident qaysi serverda bo'lgan?",
+        "Oxirgi alert soni nechta?",
+        "Oxirgi kritik bo'lmagan alert qaysi?",
+        "web-01 va db-01 dagi oxirgi alert",
+    ],
+)
+def test_more_than_the_latest_row_is_asked(question: str) -> None:
+    assert grounding.latest_one(question, HOSTS) is None
+
+
+@pytest.mark.parametrize(
+    ("args", "question", "family"),
+    [
+        ({}, "Xotira bo'yicha alert bormi?", "mem"),
+        ({"rule_key": "disk_warn"}, "Disk bo'yicha ogohlantirish bormi?", "disk"),
+        ({"hostname": "web-01"}, "web-01 da CPU alerti bormi?", "cpu"),
+        ({"rule_key": "disk_warn"}, "disk_warn qoidasi bo'yicha alert bormi?", None),
+        ({}, "CPU va disk alertlari", None),
+        ({}, "Alertlar bormi?", None),
+        ({}, "Xotira to'lgani haqidagi alertni kim ko'rdi?", None),
+    ],
+)
+def test_the_subject_of_the_alerts(
+    args: dict[str, object], question: str, family: str | None
+) -> None:
+    found = grounding.asked_family(T.validate_args("list_alerts", args, ENUMS), question)
+    assert (found[0] if found else None) == family
+
+
+async def test_alerts_of_another_subject_are_not_read(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=3000)
+        for question, args, hosts in (
+            ("Xotira bo'yicha alert bormi?", {}, set()),
+            # one rule of the subject would leave out the other ("disk_warn")
+            ("Disk bo'yicha ogohlantirish bormi?", {"rule_key": "disk_crit"}, {"db-01"}),
+            ("Alertlar bormi?", {}, {"web-01", "db-01"}),
+        ):
+            ctx.question = question
+            enums = replace(ctx.enums, rules=ENUMS.rules)
+            parsed = T.validate_args("list_alerts", args, enums)
+            block = (await T.run_tool(ctx, "list_alerts", parsed)).block
+            assert block is not None and block.rows_total == len(hosts)
+            assert all(host in block.text for host in hosts)
+
+
+def test_hours_and_today_are_one_period() -> None:
+    both = {"since_hours": 120, "to_date": "2026-12-22"}
+    assert grounding.one_period(both, "Oxirgi 5 kunda nechta?", DAY) == {"since_hours": 120}
+    assert grounding.one_period(both, "Bugun nechta?", DAY) == {"to_date": "2026-12-22"}
+    other = {"since_hours": 24, "from_date": "2026-12-01"}
+    assert grounding.one_period(other, "Nechta?", DAY) == other  # refused as before
+    assert grounding.one_period(None, "Nechta?", DAY) is None
+
+
+async def test_an_incident_id_is_offered_once_it_was_seen(engine: AsyncEngine) -> None:
+    said = call("answer", answer="web-01 da.", citations=["d1"], insufficient_data=False)
     _, model = await answered(
-        engine, "web-01 nega sekin ishlayapti?", call("explain", **said, hypotheses=[])
+        engine, "Insidentlar haqida nima deysan?", call("list_incidents"), said
     )
-    schema = model.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"][0]
-    pattern = schema["properties"]["args"]["properties"]["answer"]["pattern"]
-    assert re.fullmatch(pattern, said["answer"])
+    assert "get_incident" not in model.tools(0) and "get_incident" in model.tools(1)
+    branches = model.requests[1]["response_format"]["json_schema"]["schema"]["anyOf"]
+    (branch,) = [b for b in branches if b["properties"]["tool"]["const"] == "get_incident"]
+    ids = branch["properties"]["args"]["properties"]["incident_id"]["enum"]
+    listed = model.told(1)
+    assert len(ids) == 2 and all(f"{i}|" in listed for i in ids)
+    asked = "ia79033 insidentida nima bo'lgan?"
+    assert T.incident_ids([asked, "a1b2c3d ia79033", "web-01"]) == ["ia79033"]
+
+
+async def test_an_id_is_not_a_server_name(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro, budget=3000)
+        block = (await T.run_tool(ctx, "list_incidents", T.ListIncidents())).block
+    assert block is not None
+    of = postcheck.id_hosts([block.text])
+    assert sorted(of.values()) == ["db-01", "web-01"]
+    web = next(i for i, host in of.items() if host == "web-01")
+    said, renamed = postcheck.name_servers(f"Oxirgi insident «{web}» serverda.", [block.text])
+    assert said == "Oxirgi insident «web-01» serverda." and renamed == [f"{web}=web-01"]
+    for fine in (
+        f"{web} (web-01) serverda",
+        f"web-01 serverida {web} insidenti",
+        "ia00000 serverda",
+    ):
+        assert postcheck.name_servers(fine, [block.text]) == (fine, [])
 
 
 @pytest.mark.parametrize("cut", [False, True])
@@ -397,20 +552,6 @@ async def test_a_loop_of_the_model_is_not_an_answer(engine: AsyncEngine, cut: bo
 )
 def test_loops_are_told_from_lists(said: str, loop: bool) -> None:
     assert postcheck.degenerate(said) is loop
-
-
-async def test_a_cause_that_no_alert_explains_is_looked_for(engine: AsyncEngine) -> None:
-    said = {"answer": "Protsessor band.", "citations": ["d1"], "insufficient_data": False}
-    async with engine.begin() as conn:
-        web = await add_server(conn, "web-01", "web")
-        await add_alert(conn, web, "disk_warn", "/", "warning", now=NOW)  # no reason to be slow
-        await add_server(conn, "db-01", "db")
-    with StubModel({"tool": "answer", "args": {**said, "insufficient_data": True}}) as quiet:
-        async with ro_conn() as ro:
-            ctx = await tool_ctx(ro, budget=3000)
-            orch = Orchestrator(get_settings(), LlmClient(quiet.url), ctx, lambda _: None)
-            await orch.run("web-01 nega sekin ishlayapti?", NOW)
-    assert "get_metric_summary" in quiet.tools(0)
 
 
 @pytest.mark.parametrize(

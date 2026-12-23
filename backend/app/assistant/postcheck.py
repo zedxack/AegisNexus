@@ -150,6 +150,45 @@ def check(
     return Checked(answer, good, flags)
 
 
+def id_hosts(block_texts: list[str]) -> dict[str, str]:
+    """Incident or alert id -> its server, from the rows and headers of the data blocks."""
+    out: dict[str, str] = {}
+    for block in block_texts:
+        header = block_header(block)
+        if header.get("incident_id") and header.get("host"):
+            out[str(header["incident_id"])] = str(header["host"])
+        kinds = [
+            k.split(" (")[0].strip().split("|") for k in str(header.get("ustunlar")).split(";")
+        ]
+        for line in block.split("\n")[2:-1]:
+            cells = line.split("|")
+            for names in kinds:
+                if len(names) != len(cells) or (len(kinds) > 1 and names[0] != cells[0]):
+                    continue
+                row = {**header.get("hammasida", {}), **dict(zip(names, cells, strict=True))}
+                if row.get("id") and row.get("host"):
+                    out[row["id"]] = row["host"]
+    return out
+
+
+def name_servers(answer: str, block_texts: list[str]) -> tuple[str, list[str]]:
+    """The model read the first column as the server: "iaa3e0d serverida". An id belongs to exactly
+    one server, so the name is put in its place. Returns the text and what was replaced."""
+    hosts = id_hosts(block_texts)
+    done: list[str] = []
+
+    def put(m: re.Match[str]) -> str:
+        host = hosts.get(m["id"])
+        if host is None:
+            return m[0]
+        done.append(f"{m['id']}={host}")
+        return m[0].replace(m["id"], host)
+
+    return re.sub(
+        r"(?<![\w-])(?P<id>[ia][0-9a-f]{6})»? (?:nomli |degan )?server", put, answer
+    ), done
+
+
 COUNT_QUESTION = re.compile(r"nechta|necha ta|necha marta|qancha|\bsoni|\bsonini")
 LIST_TOOLS = ("list_alerts", "list_incidents", "list_actions")
 MONTH_DAY = re.compile(

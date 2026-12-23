@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from app.assistant.grounding import NOW_MINUTES, names_period
+from app.assistant.grounding import NOW_MINUTES
 
 _APOSTROPHES = str.maketrans(dict.fromkeys("ʻʼ’‘´", "'"))
 
@@ -19,13 +19,6 @@ _STATUS = re.compile(
     r"(?:serveri )?(?:hozir )?(?:(?:holati|ahvoli|roli) (?:nima|qanday|qalay)|qanday holatda"
     r"|onlaynmi|online ?mi|oflaynmi|offline ?mi|ishlayaptimi|ishlab turibdimi"
     r"|(?:nima|qanday|qanaqa|biror) muammo(?:lar)? (?:bor|bormi))"
-)
-# Why one server is in trouble: its state and firing alerts come first. Only the trouble itself:
-# not "nima uchun kerak" (what is it for) and nothing after it.
-_CAUSE = re.compile(
-    r"(?:hozir )?(?:nega|nima uchun|nima sababdan|nimaga) (?:hozir |juda |bunchalik |shuncha )*"
-    r"(?:sekin\w*(?: ishla\w+)?|ishlama\w+|javob berma\w+|qotib \w+|o'chib \w+|o'chgan|oflayn"
-    r"|offline|yiqil\w+|yomon(?: ishla\w+)?|band)(?: bo'l(?:yapti|di|gan)| qol(?:di|gan|yapti))?"
 )
 _INCIDENT_CAUSE = re.compile(
     r"(?:oxirgi |so'nggi )?insident(?:i|ining|ning|ini)? "
@@ -63,7 +56,7 @@ def plan(question: str, hosts: list[str]) -> tuple[str, dict[str, Any]] | None:
     if not q.startswith(host):
         return None
     request = re.sub(r"^(?:da|ning|serverida|serverining) ", "", q[len(host) :].strip())
-    if _STATUS.fullmatch(request) or (_CAUSE.fullmatch(request) and not names_period(request)):
+    if _STATUS.fullmatch(request):
         return "get_server_status", {"hostname": host}
     if _INCIDENT_CAUSE.fullmatch(request):
         return "get_incident", {"latest_cause": True, "hostname": host}

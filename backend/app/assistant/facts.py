@@ -18,6 +18,7 @@ from typing import Any, Literal
 
 from sqlalchemy import text
 
+from app.assistant import grounding
 from app.assistant.format import Block, num, render_block, utf8_bytes
 from app.assistant.tools import (
     ToolContext,
@@ -85,6 +86,26 @@ _WORSE = re.compile(
     r"|state|shape|condition|problems?|issues?|trouble|worse|worst|off|most|more|has|have|is|in|the|or|and"
     r"|of|server|хуже|худш\w*|сам\w+|больше|всего|состояни\w*|проблем\w*|у|в|и|или)"
 )
+# Why ONE server is in trouble. Only the trouble itself: not "nima uchun kerak" (what is it for) and
+# nothing after it.
+_CAUSE = re.compile(
+    r"(?:serveri )?(?:hozir )?(?:nega|nima uchun|nima sababdan|nimaga) (?:serveri )?"
+    r"(?:hozir |juda |bunchalik |shunchalik |bu qadar |shuncha )*"
+    r"(?:sekin\w*(?: ishla\w+)?|ishlama\w+|javob berma\w+|qotib \w+|o'chib \w+|o'chgan|oflayn"
+    r"|offline|yiqil\w+|yomon(?: ishla\w+)?|band)(?: bo'l(?:yapti|di|gan)| qol(?:di|gan|yapti))?"
+    r"|why is (?:so |running )?(?:slow|down|offline|unresponsive|not (?:responding|working))"
+    r"|почему (?:так )?(?:не отвечает|не работает|тормозит|медленно работает|недоступен)"
+)
+_CAUSE_METRICS = {"cpu.percent": "CPU", "mem.percent": "RAM", "swap.percent": "swap",
+                  "disk.used_percent": "disk"}  # fmt: skip
+# Rule family of a firing alert -> what it means for the server, the likeliest reason first.
+_LIKELY = {
+    "service": "xizmat to'xtagan",
+    "cpu": "protsessor yuklanishi yuqori",
+    "mem": "xotira yetishmayapti",
+    "swap": "xotira yetishmayapti",
+    "disk": "diskda joy tugayapti",
+}
 _CLOSING = re.compile(r",? (?:bilasanmi|bilasizmi|ko'ryapsanmi|ayt|ayting|aytchi)$")
 POSTMORTEM = re.compile(r"post-?mortem")
 DAY = re.compile(r"(?<!\d)(20\d\d-\d\d-\d\d)(?!\d)")
@@ -124,19 +145,23 @@ INSTRUCTION = {
 
 @dataclass(frozen=True)
 class Spec:
-    kind: Literal["brief", "postmortem", "status", "fleet", "worst"]
+    kind: Literal["brief", "postmortem", "status", "fleet", "worst", "cause", "latest"]
     day: date | None = None
     host: str | None = None
     incident: str | None = None
     metric: str = ""
     hosts: tuple[str, ...] = ()
     by_count: bool = False
+    latest: str = ""  # the list tool whose newest row is asked for
+    values: tuple[str, ...] = ()
 
     @property
     def tool(self) -> str:
         names = {
             "status": "get_server_status",
             "worst": "get_server_status",
+            "cause": "get_server_status",
+            "latest": self.latest,
             "fleet": "get_metric_summary",
         }
         return names.get(self.kind, f"{self.kind}_facts")
@@ -144,11 +169,16 @@ class Spec:
     @property
     def complete(self) -> bool:
         """The computed text is the whole answer: nothing for the model to add."""
-        return self.kind in ("status", "fleet", "worst")
+        return self.kind in ("status", "fleet", "worst", "cause", "latest")
 
     def args(self) -> dict[str, Any]:
         if self.kind == "status":
             return {"overview": True}
+        if self.kind == "cause":
+            return {"hostname": self.host, "cause": True}
+        if self.kind == "latest":
+            named = {"hostname": self.host} if self.host else {}
+            return {"latest": True} | named | ({"only": list(self.values)} if self.values else {})
         if self.kind == "worst":
             by = "count" if self.by_count else "severity"
             return {"ranked": by} | ({"hosts": list(self.hosts)} if self.hosts else {})
@@ -194,6 +224,15 @@ def _compared(q: str, hosts: tuple[str, ...]) -> tuple[str, ...] | None:
     return tuple(named) if all(_WORSE.fullmatch(w) for w in words) else None
 
 
+def _troubled(q: str, hosts: tuple[str, ...]) -> str | None:
+    """The one server a "why is it slow?" question is about."""
+    named = [h for h in hosts if re.search(rf"(?<![\w-]){re.escape(h)}(?![\w-])", q)]
+    if len(named) != 1:
+        return None
+    rest = " ".join(re.sub(rf"{re.escape(named[0])}(?:da|ning)?:?", " ", q).split())
+    return named[0] if _CAUSE.fullmatch(rest) else None
+
+
 def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     """A postmortem needs an incident id in the question; a brief a day (a date, "kecha", or
     today) and optionally one named host; the current status neither."""
@@ -208,6 +247,11 @@ def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     if (compared := _compared(q.strip(" ?!."), hosts)) is not None:
         most = re.search(r"\bko'p|\bmost\b|\bmore\b|больше", q) is not None
         return Spec("worst", hosts=compared, by_count=most)
+    if host := _troubled(" ".join(q.strip(" ?!.").split()), hosts):
+        return Spec("cause", host=host)
+    if newest := grounding.latest_one(question, hosts):
+        tool, named_host, values = newest
+        return Spec("latest", host=named_host, latest=tool, values=tuple(sorted(values)))
     if not any(w in q for w in BRIEF_WORDS) and not TODAY_STATUS.fullmatch(q.strip(" ?!.")):
         return None
     days = list(dict.fromkeys(DAY.findall(q)))
@@ -493,6 +537,188 @@ async def _worst(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     return (block, text_) if block else None
 
 
+WHEN = "%Y-%m-%d %H:%M:%S UTC"
+NONE = "yo'q"
+
+
+def _said(a: Any) -> str:
+    """ "cpu_high (critical, 97.2%, chegara 90%)" """
+    value, limit, _ = alert_values(
+        a.metric, a.detector, a.observed_value, a.threshold_value, a.message
+    )
+    parts = [a.severity, value, a.label, f"chegara {limit}" if limit else None]
+    return f"{a.rule_key} ({', '.join(filter(None, parts))})"
+
+
+async def _cause(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
+    """Everything monitoring knows about why one server is in trouble. The model needed several
+    reads for it and ran out of time, or explained why a server that is online does not answer."""
+    p = {"h": spec.host, "since": ctx.now - timedelta(minutes=FLEET_MINUTES), "now": ctx.now}
+    server = (
+        await ctx.conn.execute(
+            text(
+                "SELECT s.id, s.status, s.last_seen_at, (SELECT count(*) FROM incidents i "
+                "WHERE i.server_id = s.id AND i.status IN ('open', 'acknowledged', 'mitigating')) "
+                "AS incidents FROM servers s WHERE s.hostname = :h AND s.is_active"
+            ),
+            p,
+        )
+    ).one_or_none()
+    if server is None:
+        return None
+    alerts = (
+        await ctx.conn.execute(
+            text(
+                "SELECT rule_key, metric, label, severity, detector, message, observed_value, "
+                "threshold_value FROM alerts WHERE server_id = :s AND state = 'firing' "
+                "ORDER BY severity, started_at DESC"
+            ),
+            {"s": server.id},
+        )
+    ).all()
+    samples = (
+        await ctx.conn.execute(
+            text(
+                "SELECT DISTINCT ON (metric) metric, label, value FROM ("
+                "SELECT DISTINCT ON (metric, label) metric, label, value FROM metric_samples "
+                "WHERE server_id = :s AND metric = ANY(:m) AND ts > :since AND ts <= :now "
+                "ORDER BY metric, label, ts DESC) last ORDER BY metric, value DESC"
+            ),
+            {**p, "s": server.id, "m": list(_CAUSE_METRICS)},
+        )
+    ).all()
+    seen = server.last_seen_at
+    newest = {m.metric: m for m in samples}
+    measured = [
+        f"{name} {num(newest[metric].value)} %"
+        + (f" ({newest[metric].label})" if newest[metric].label else "")
+        for metric, name in _CAUSE_METRICS.items()
+        if metric in newest
+    ]
+    families = [str(a.metric).split(".")[0] for a in alerts]
+    likely = list(dict.fromkeys(said for f, said in _LIKELY.items() if f in families))
+    if server.status == "offline":
+        likely = [
+            "serverdan signal kelmayapti: server o'chgan, tarmoq uzilgan yoki agent to'xtagan"
+        ]
+    lines = [
+        f"{spec.host} bo'yicha faktlar (tizim hisobi):",
+        f"- holat: {server.status}"
+        + (f", oxirgi signal {seen.astimezone(UTC).strftime(WHEN)}" if seen else ""),
+        f"- yonib turgan alertlar: {_listed([_said(a) for a in alerts]) or NONE}",
+        f"- so'nggi o'lchovlar ({FLEET_MINUTES} daqiqa ichida): {', '.join(measured) or NONE}",
+        f"- hal bo'lmagan insidentlar: {server.incidents} ta",
+        "Ehtimoliy sabab: " + "; ".join(likely) + "."
+        if likely
+        else "Aniq sabab ko'rinmayapti: bu serverda yonib turgan alert yo'q.",
+    ]
+    rows = [
+        row("S", spec.host, server.status, server.incidents),
+        *(row("A", a.rule_key, a.severity, a.label) for a in alerts),
+        *(row("M", m.metric, m.label, num(m.value)) for m in samples),
+    ]
+    header = {
+        "tool": spec.tool,
+        **spec.args(),
+        "ustunlar": "S|host|holat|hal_bolmagan_insidentlar; A|qoida|daraja|obyekt; "
+        "M|metrika|obyekt|qiymat",
+    }
+    block = await render_block(f"d{ctx.next_block}", header, rows, STATUS_BLOCK_BYTES, utf8_bytes)
+    res = await _record_block(ctx, spec.tool, block)
+    return (res.block, "\n".join(lines)) if res.block else None
+
+
+async def _latest(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
+    """The newest alert or incident, one row. The model read the row and named its id as the
+    server, or picked the newest resolved one."""
+    values = set(spec.values)
+    severity = next(iter(values & {"critical", "warning"}), None)
+    alert = spec.latest == "list_alerts"
+    states = ["firing"] if alert else list(OPEN)
+    if "resolved" in values:
+        states = ["resolved"] if alert else ["resolved", "closed"]
+    elif not values & {"open", "firing"}:
+        states = []
+    p = {"h": spec.host, "sev": severity, "st": states or None, "now": ctx.now}
+    where = (
+        "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
+        "AND (CAST(:sev AS text) IS NULL OR x.severity = :sev) "
+        "AND (CAST(:st AS text[]) IS NULL OR x.{state} = ANY(CAST(:st AS text[]))) "
+        "AND x.{began} <= :now ORDER BY x.{began} DESC, x.id DESC LIMIT 1"
+    )
+    if alert:
+        found = (
+            await ctx.conn.execute(
+                text(
+                    "SELECT x.id, s.hostname, x.rule_key, x.metric, x.label, x.severity, "
+                    "x.detector, x.message, x.observed_value, x.threshold_value, "
+                    "x.state AS status, x.started_at AS began, x.resolved_at "
+                    "FROM alerts x JOIN servers s ON s.id = x.server_id WHERE "
+                    + where.format(state="state", began="started_at")
+                ),
+                p,
+            )
+        ).one_or_none()
+    else:
+        found = (
+            await ctx.conn.execute(
+                text(
+                    "SELECT x.id, s.hostname, x.severity, x.status, x.detected_at AS began, "
+                    "x.resolved_at, (SELECT string_agg(DISTINCT a.rule_key, ', ') FROM alerts a "
+                    "WHERE a.incident_id = x.id) AS rules "
+                    "FROM incidents x JOIN servers s ON s.id = x.server_id WHERE "
+                    + where.format(state="status", began="detected_at")
+                ),
+                p,
+            )
+        ).one_or_none()
+    noun = "alert" if alert else "insident"
+    kind = " ".join(
+        filter(
+            None,
+            [
+                severity,
+                "hal qilingan" if "resolved" in values else None,
+                ("yonib turgan" if alert else "ochiq") if values & {"open", "firing"} else None,
+                noun,
+            ],
+        )
+    )
+    on = f"{spec.host} dagi " if spec.host else ""
+    if found is None:
+        lines, rows = [f"{on}{kind} bazada topilmadi."], []
+    else:
+        ident = ref("a" if alert else "i", found.id)
+        rules = _said(found) if alert else f"{found.rules or '-'} ({found.severity})"
+        if found.resolved_at is not None:
+            ended = (
+                f"{found.status}, {found.resolved_at.astimezone(UTC).strftime(WHEN)} da hal bo'ldi "
+                f"(davomiyligi {dur(found.began, found.resolved_at)})"
+            )
+        else:
+            ended = f"{found.status}, hali hal bo'lmagan"
+        lines = [
+            f"{on}eng oxirgi {kind}: {found.hostname} serverida ({ident}).",
+            f"- qoida: {rules}",
+            f"- boshlandi: {found.began.astimezone(UTC).strftime(WHEN)}",
+            f"- holat: {ended}",
+        ]
+        rows = [
+            row(ident, found.hostname, found.severity, found.status,
+                found.began.astimezone(UTC).strftime(WHEN))
+        ]  # fmt: skip
+    if not spec.host:
+        lines[0] = lines[0][0].upper() + lines[0][1:]
+    header = {
+        "tool": spec.tool,
+        **spec.args(),
+        "ustunlar": "id|host|daraja|holat|boshlandi",
+    }
+    block = await render_block(f"d{ctx.next_block}", header, rows, STATUS_BLOCK_BYTES, utf8_bytes)
+    res = await _record_block(ctx, spec.tool, block)
+    return (res.block, "\n".join(lines)) if res.block else None
+
+
 async def _status(ctx: ToolContext) -> tuple[Block, str] | None:
     """Every active server at once. The model has only a per-server status tool and answered
     this from one server (thesis 12 s.12.4)."""
@@ -615,6 +841,10 @@ async def skeleton(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
             return await _fleet(ctx, spec)
         if spec.kind == "worst":
             return await _worst(ctx, spec)
+        if spec.kind == "cause":
+            return await _cause(ctx, spec)
+        if spec.kind == "latest":
+            return await _latest(ctx, spec)
         return await (_brief(ctx, spec) if spec.kind == "brief" else _postmortem(ctx, spec))
     finally:
         await ctx.conn.rollback()  # no read transaction stays open while the model generates

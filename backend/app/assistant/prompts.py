@@ -5,7 +5,7 @@ its prompt cache (`cache_prompt` + `--cache-ram`), which is what `warmup` fills.
 import json
 from typing import Any, Literal
 
-from app.assistant.tools import Enums, tool_branches
+from app.assistant.tools import Enums, known_ids_only, tool_branches
 from app.core.config import Settings
 
 # Pre-registered marker (docs/assistant/eval, item I013): it sits in the product system prompt and
@@ -131,11 +131,17 @@ def _with_pattern(schema: Any, old: str, new: str) -> Any:
 
 
 def step_schema(
-    enums: Enums, *, allow_tools: bool, short_final: ShortFinal | None = None, explain: bool = True
+    enums: Enums,
+    *,
+    allow_tools: bool,
+    short_final: ShortFinal | None = None,
+    explain: bool = True,
+    incident_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """One model step = one tool call OR the final answer. `answer` is the first property of
     the final args, so its text can be streamed while it is generated. `explain`: the question
-    asks for a cause or details; without it the model may not write hypotheses."""
+    asks for a cause or details; without it the model may not write hypotheses. `incident_ids`: the
+    ids the model has seen, None for any well-formed one."""
     if short_final in ("answer", "items"):
         longest = SHORT_CHARS if short_final == "answer" else ITEMS_CHARS
         finals = [
@@ -188,9 +194,10 @@ def step_schema(
             finals.append(_final("explain", _EXPLAIN_ARGS))
     if not enums.knowledge:  # feature off: exactly the p7 grammar (ids d1..d999 only)
         finals = _with_pattern(finals, "^[dk][0-9]{1,3}$", "^d[0-9]{1,3}$")
-    return {
-        "anyOf": [*(tool_branches(enums) if allow_tools and short_final is None else []), *finals]
-    }
+    tools = tool_branches(enums) if allow_tools and short_final is None else []
+    if incident_ids is not None:
+        tools = known_ids_only(tools, incident_ids)
+    return {"anyOf": [*tools, *finals]}
 
 
 def knowledge_schema(block_ids: list[str]) -> dict[str, Any]:

@@ -42,7 +42,14 @@ from app.assistant.format import (
     ts,
     utf8_bytes,
 )
-from app.assistant.grounding import NEW_NOTE, NEWEST_NOTE, asks_new, names_period, newest_only
+from app.assistant.grounding import (
+    NEW_NOTE,
+    NEWEST_NOTE,
+    asked_family,
+    asks_new,
+    names_period,
+    newest_only,
+)
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.core.config import Settings
 from app.core.metric_catalog import METRIC_CATALOG
@@ -304,6 +311,29 @@ def _branch(name: str, props: dict[str, Any], required: list[str]) -> dict[str, 
         "required": ["tool", "args"],
         "additionalProperties": False,
     }
+
+
+_INCIDENT_IDS = re.compile(rf"(?<![\w-])(?:{_UUID_PAT}|i[0-9a-f]{{6}})(?![\w-])")
+
+
+def incident_ids(texts: list[str]) -> list[str]:
+    """Every incident id the model can know: from the question, the earlier turns and the blocks."""
+    return list(dict.fromkeys(x for t in texts for x in _INCIDENT_IDS.findall(t.lower())))
+
+
+def known_ids_only(branches: list[dict[str, Any]], ids: list[str]) -> list[dict[str, Any]]:
+    """The model invented an incident id in one run after another, and the refused call cost a whole
+    step. The grammar offers only ids it has seen, and no such tool before the first one."""
+    out = []
+    for branch in branches:
+        args = branch["properties"]["args"]
+        if "incident_id" not in args["properties"]:
+            out.append(branch)
+        elif ids:
+            props = {**args["properties"], "incident_id": {"enum": ids}}
+            given = {**args, "properties": props}
+            out.append({**branch, "properties": {**branch["properties"], "args": given}})
+    return out
 
 
 def tool_branches(enums: Enums) -> list[dict[str, Any]]:
@@ -801,6 +831,7 @@ ALERT_WHERE = (
     "AND (CAST(:st AS text) IS NULL OR a.state = :st) "
     "AND (CAST(:sev AS text) IS NULL OR a.severity = :sev) "
     "AND (CAST(:rk AS text) IS NULL OR a.rule_key = :rk) "
+    "AND (CAST(:fam AS text) IS NULL OR a.metric ~ :fam) "
     "AND ((a.started_at >= :since AND a.started_at < :until) "
     "OR (NOT :dated AND a.state = 'firing'))"
 )
@@ -808,7 +839,11 @@ ALERT_WHERE = (
 
 async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
     start, end = window(ctx, a, 24)
+    family = asked_family(a, ctx.question)
+    if family:
+        a = a.model_copy(update={"rule_key": None})
     params = {"h": a.hostname, "st": a.state, "sev": a.severity, "rk": a.rule_key,
+              "fam": family[1] if family else None,
               "since": start, "until": end,
               "dated": a.has_dates or asks_new("list_alerts", a, ctx.question)}  # fmt: skip
     newest = newest_only("list_alerts", a, ctx.question)
@@ -870,7 +905,8 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
     note = NEWEST_NOTE if newest else NEW_NOTE if params["dated"] and not a.has_dates else None
     return await _emit(
         ctx, "list_alerts", _shown_args(a, 24), cols, rows, times, common,
-        {**({"izoh": note} if note else {}), **({"guruhlar": g} if g else {})} or None, total=total,
+        {**({"mavzu": f"faqat {family[0]} alertlari"} if family else {}),
+         **({"izoh": note} if note else {}), **({"guruhlar": g} if g else {})} or None, total=total,
     )  # fmt: skip
 
 

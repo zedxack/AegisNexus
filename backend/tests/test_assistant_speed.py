@@ -40,16 +40,7 @@ from tests.assistant_helpers import NOW, ro_conn, seed, tool_ctx
         ),
         ("file-01 onlaynmi?", ["file-01"], ("get_server_status", {"hostname": "file-01"})),
         ("db-01 da nima muammo bor?", ["db-01"], ("get_server_status", {"hostname": "db-01"})),
-        (
-            "web-01 nega sekin ishlayapti?",
-            ["web-01"],
-            ("get_server_status", {"hostname": "web-01"}),
-        ),
-        ("web-01 nega kecha sekin ishladi?", ["web-01"], None),
-        ("web-01 da nega alertlar ko'p?", ["web-01"], None),
-        ("web-01 nega sekin va diski qancha?", ["web-01"], None),
-        ("web-01 nega sekin, tuzatib ber", ["web-01"], None),
-        ("web-01 nima uchun kerak?", ["web-01"], None),
+        ("web-01 nega sekin ishlayapti?", ["web-01"], None),  # answered by facts.py
         (
             "Insident sababini tushuntir: web-01",
             ["web-01"],

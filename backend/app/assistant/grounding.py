@@ -354,7 +354,10 @@ def _without_host(q: str, host: str) -> str:
 _NEWEST_WORD = re.compile(
     r"qachon|haqida|ma'lumot\w*|nima|when|about|tell|happen\w*|когда|был\w*|произош\w*"
 )
-_SEVERAL = re.compile(r"\b(?:hamma|barcha|har|all|every|each|все|nech|how many|сколько|since|beri)")
+_SEVERAL = re.compile(
+    r"\b(?:hamma|barcha|har|all|every|each|все|nech|how many|сколько|since|beri|jami|total|son[iu]"
+    r"|number|count)"
+)
 # A qualifier of "the latest ... incident" -> the arguments that apply it.
 _QUALIFIER = {
     r"kritik|critical": {"critical"},
@@ -381,25 +384,88 @@ def _qualified(phrase: str) -> set[str]:
     }
 
 
+def _about_the_newest(tool: str, q: str) -> str | None:
+    """The phrase "the latest (open) incident" of a normalised question without host names, if it
+    is all the question is about and every word is known."""
+    found = _NEWEST[tool].search(q)
+    if found is None or _SEVERAL.search(q) or needs_details(q):
+        return None
+    rest = q.replace(found[0], " ")
+    if any(p.search(rest) for p in (*_SEVERITY.values(), *_RULE.values(), *_SUBJECT.values())):
+        return None  # "... disk bo'yicha", "... qaysi playbook bajarilgan"
+    return found[0] if _all_known(tool, q, _NEWEST_WORD) else None
+
+
+def latest_one(question: str, hosts: tuple[str, ...]) -> tuple[str, str | None, set[str]] | None:
+    """(list tool, server, qualifier values) when the whole question is about the latest alert or
+    incident: code can answer it from one row."""
+    q = " ".join(normalise(question).strip(" ?!.").split())
+    if names_period(q):
+        return None
+    named: list[str] = []
+    for host in hosts:
+        without = _without_host(q, host)
+        if without != q:
+            named, q = [*named, host], without
+    for tool in _NEWEST:
+        if len(named) < 2 and (phrase := _about_the_newest(tool, q)):
+            return tool, named[0] if named else None, _qualified(phrase)
+    return None
+
+
 def newest_only(tool: str, args: ToolArgs, question: str) -> bool:
     """ "The latest incident" is one row: given the whole list, the model read out another one.
     Only for a whole question the code understands, whose qualifiers ("critical") are in `args`:
     one row of the wrong kind would hide the right one."""
-    pattern = _NEWEST.get(tool)
-    q = normalise(question).strip(" ?!.")
-    if pattern is None or (found := pattern.search(q)) is None or _SEVERAL.search(q):
+    if tool not in _NEWEST:
         return False
+    q = normalise(question).strip(" ?!.")
     given = args.model_dump()
     if given.get("hostname"):
         q = _without_host(q, given["hostname"])
-    if len(re.findall("|".join(_NOUN.values()), q)) != 1 or not _all_known(tool, q, _NEWEST_WORD):
+    phrase = _about_the_newest(tool, q)
+    if phrase is None:
         return False
     values = {given.get("severity"), given.get("state"), given.get("status")}
     return all(
         applied & values
         for words, applied in _QUALIFIER.items()
-        if re.search(rf"\b(?:{words})\b", found[0])
+        if re.search(rf"\b(?:{words})\b", phrase)
     )
+
+
+_ALERT_FAMILY = {
+    "cpu": r"^cpu\.", "mem": r"^(mem|swap)\.", "disk": r"^disk\.", "service": r"^service\.",
+}  # fmt: skip
+
+
+def asked_family(args: ToolArgs, question: str) -> tuple[str, str] | None:
+    """(subject, metric pattern) of "is there an alert about memory?". The list held every alert,
+    and the model called a disk alert "memory (disk_warn)"; one rule ("disk_warn") would leave out
+    "disk_crit". Only for a whole question the code understands."""
+    q = normalise(question).strip(" ?!.")
+    given = args.model_dump()
+    if given.get("hostname"):
+        q = _without_host(q, given["hostname"])
+    if (rule := given.get("rule_key")) and rule in q:
+        return None
+    found = [name for name in _ALERT_FAMILY if _RULE[name].search(q)]
+    if len(found) != 1 or not _all_known("list_alerts", q):
+        return None
+    return found[0], _ALERT_FAMILY[found[0]]
+
+
+def one_period(args: Any, question: str, today: date) -> Any:
+    """The model often gives `since_hours` and today's date together, which is refused and costs a
+    whole step. "Bugun" keeps the date, anything else the hours."""
+    if not isinstance(args, dict) or args.get("since_hours") is None:
+        return args
+    days = {args[k] for k in ("from_date", "to_date") if args.get(k) is not None}
+    if days != {today.isoformat()}:
+        return args
+    asked_today = re.search(r"\b(?:bugun|today|сегодня)", normalise(question)) is not None
+    drop = {"since_hours"} if asked_today else {"from_date", "to_date"}
+    return {k: v for k, v in args.items() if k not in drop}
 
 
 def asks_new(tool: str, args: ToolArgs, question: str) -> bool:
