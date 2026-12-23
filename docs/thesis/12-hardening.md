@@ -765,11 +765,11 @@ o'qib chiqqandan keyin qilindi.
 Tizim matni va vositalar sxemasi o'zgarmadi. Yakuniy qadam ko'rsatmalari va grammatikasi o'zgargani uchun prompt
 versiyasi `p15`.
 
-Kod besh marta alohida tekshiruvdan o'tdi: 10, 7, 14, 11 va 7 ta kamchilik topildi, hammasi ko'rib chiqildi. Eng
+Kod olti marta alohida tekshiruvdan o'tdi: 10, 7, 14, 11, 7 va 6 ta kamchilik topildi, hammasi ko'rib chiqildi. Eng
 muhimlari bir turda edi: qoida o'zi tushunmagan savolga ham qo'llanardi. Masalan, «Kechki alertlar» da davr tanilmay,
 sanoq 24 soatlik bo'lib qolardi, «Oxirgi insidentni kim yopdi?» esa erta yopilardi. Shuning uchun taqiqlangan so'zlar
 ro'yxati o'rniga ruxsat etilgan so'zlar ro'yxati qo'yildi: savolda bitta notanish so'z bo'lsa ham, qarorni model
-qabul qiladi. Topilgan savollar testga qo'shildi. Yordamchi testlari: 807 ta o'tdi, 14 tasi o'tkazib yuborildi
+qabul qiladi. Topilgan savollar testga qo'shildi. Yordamchi testlari: 808 ta o'tdi, 14 tasi o'tkazib yuborildi
 (asosan haqiqiy model talab qiladiganlari).
 
 #### O'lchov
@@ -796,7 +796,7 @@ O'lchov haqida to'rtta eslatma:
 
 - **Baho qattiqlashdi.** `fe4f10c` yurishidan keyin javoblarni o'qiganda uchta noto'g'ri javob o'tgan deb sanalgani
   ko'rindi. Baholash qoidasi qattiqlashtirildi va barcha saqlangan yurishlarga qayta qo'llandi. Jadvalda yangi qoida
-  bo'yicha sonlar turibdi (`fe4f10c` eski qoidada 27 / 28 edi).
+  bo'yicha sonlar turibdi (`fe4f10c` eski qoidada 27 / 28 edi). LD33 qoidasi keyinroq, xuddi shu sabab bilan qattiqlashdi.
 - **Bitta savolda o'lchovlar eskirgan edi.** `4f240a1` ning birinchi yurishida LD21 uchun sinov bazasidagi o'lchovlar
   eskirib qolgan. Yangi o'lchov bilan u o'tdi, ya'ni eski kod natijasini 12 / 28 deb o'qish ham mumkin.
 - **Takrorlangan yurish.** Eski kodning LD36–LD45 dagi birinchi yurishi 0 / 10 berdi, lekin o'sha paytda noutbuk sekinlashib,
@@ -813,6 +813,11 @@ chegaraga yetdi). Noto'g'ri javob uchramadi.
 
 Javoblarning bir qismi endi modelniki emas: 37 tadan 12 tasini kod shabloni 0,2 soniya ichida berdi (`7701900` da 4 tasi edi).
 Model yozgan 25 javobdan 24 tasi o'tdi. Mediana vaqt ham qisman shu sababli kamaygan.
+
+Oltinchi tekshiruv yakuniy yurishdan keyin o'tdi. Eng muhim topilma: «Oxirgi insident yopilgan?» savolida modelning
+`resolved` filtri saqlanib, ochiq insident ko'rinmay qolishi mumkin edi. Tuzatishlar 45 savolda modelga beriladigan
+ma'lumotni o'zgartirmaydi, shuning uchun model yurishi takrorlanmadi. Kod javob beradigan 12 jonli savol va 5 umumiy ahvol
+savoli yangi kodda qayta tekshirildi va o'tdi, endi ular har CI yurishida tekshiriladi.
 
 **Cheklov.** So'z ro'yxati to'liq emas. Tanilmagan davr so'zi o'qishni kengaytiradi, sanoq ham keng oynaniki bo'ladi.
 Bu natijalar dev to'plamda olingan va yopiq sinov natijasini (§10.4) o'zgartirmaydi.

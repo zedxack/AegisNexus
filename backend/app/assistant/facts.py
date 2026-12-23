@@ -544,6 +544,7 @@ async def _worst(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
 
 
 WHEN = "%Y-%m-%d %H:%M:%S UTC"
+SOLVED_DAYS = 7
 NONE = "yo'q"
 
 
@@ -596,14 +597,17 @@ async def _cause(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     solved = (
         await ctx.conn.execute(
             text(
-                "SELECT i.id, i.detected_at, i.resolved_at, (SELECT string_agg(DISTINCT "
-                "a.rule_key, ', ') FROM alerts a WHERE a.incident_id = i.id) AS rules "
-                "FROM incidents i WHERE i.server_id = :s AND i.resolved_at > :week "
-                "ORDER BY i.resolved_at DESC LIMIT 1"
+                "SELECT i.id, i.detected_at, i.resolved_at, a.rules FROM incidents i "
+                "CROSS JOIN LATERAL (SELECT string_agg(DISTINCT rule_key, ', ') AS rules, "
+                "bool_or(metric LIKE 'service.%' OR rule_key = 'server_offline') AS outage "
+                "FROM alerts WHERE incident_id = i.id) a "
+                "WHERE i.server_id = :s AND i.resolved_at > :since "
+                "ORDER BY (CAST(:down AS boolean) AND coalesce(a.outage, false)) DESC, "
+                "i.resolved_at DESC LIMIT 3"
             ),
-            {"s": server.id, "week": ctx.now - timedelta(days=7)},
+            {"s": server.id, "since": ctx.now - timedelta(days=SOLVED_DAYS), "down": spec.down},
         )
-    ).one_or_none()
+    ).all()
     seen = server.last_seen_at
     newest = {m.metric: m for m in samples}
     measured = [
@@ -627,14 +631,18 @@ async def _cause(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
         f"- hal bo'lmagan insidentlar: {server.incidents} ta",
     ]
     if solved:
-        lines.append(
-            f"- oxirgi hal bo'lgan insident ({ref('i', solved.id)}): {solved.rules or '-'}, "
-            f"{solved.resolved_at.astimezone(UTC).strftime(WHEN)} da hal bo'lgan "
-            f"(davomiyligi {dur(solved.detected_at, solved.resolved_at)})"
-        )
-    if spec.down and server.status == "online":
+        lines.append(f"- so'nggi {SOLVED_DAYS} kunda hal bo'lgan insidentlar (ko'pi bilan 3 ta):")
+        lines += [
+            f"  {i.rules or '-'} ({ref('i', i.id)}): {i.resolved_at.astimezone(UTC).strftime(WHEN)}"
+            f" da hal bo'lgan, davomiyligi {dur(i.detected_at, i.resolved_at)}"
+            for i in solved
+        ]
+    up = spec.down and server.status == "online"  # it is up now, whatever happened before
+    if up:
         lines.append(f"{spec.host} hozir onlayn: signal kelib turibdi.")
-    if likely:
+    if likely and up:
+        lines.append(f"Hozir ko'rinayotgan muammo: {'; '.join(likely)}.")
+    elif likely:
         lines.append(f"Ehtimoliy sabab: {'; '.join(likely)}.")
     elif alerts:
         lines.append("Aniq sabab tasdiqlanmadi: yonib turgan alertlarning o'zi buni isbotlamaydi.")
@@ -644,10 +652,11 @@ async def _cause(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
         row("S", spec.host, server.status, server.incidents),
         *(row("A", a.rule_key, a.severity, a.label) for a in alerts),
         *(row("M", m.metric, m.label, num(m.value)) for m in samples),
+        *(
+            row("I", ref("i", i.id), i.rules or "", i.resolved_at.astimezone(UTC).strftime(WHEN))
+            for i in solved
+        ),
     ]
-    if solved:
-        ended = solved.resolved_at.astimezone(UTC).strftime(WHEN)
-        rows.append(row("I", ref("i", solved.id), solved.rules or "", ended))
     header = {
         "tool": spec.tool,
         **spec.args(),

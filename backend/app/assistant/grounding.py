@@ -183,8 +183,8 @@ def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolAr
     if name := {"list_alerts": "state", "list_incidents": "status"}.get(tool):
         value = given.get(name)
         newest = _NEWEST[tool].search(q)
-        if newest and value and value not in _qualified(newest[0] if _ASKS_STATE.match(q) else q):
-            drop.add(name)  # "is the last incident resolved?" asks for the state
+        if newest and value and value not in _qualified(q[: newest.end()]):
+            drop.add(name)  # a state after the noun is asked for: "oxirgi insident yopilganmi?"
         asked = _STATE.get(str(value))
         if asked and not asked.search(_NOT_DONE.sub(" ", q)):
             drop.add(name)

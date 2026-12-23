@@ -343,13 +343,17 @@ async def test_the_answer_follows_the_list_that_was_asked_for(
     assert f"{{0,{longest}}}" in schema["properties"]["args"]["properties"]["answer"]["pattern"]
 
 
-async def resolved_incident(conn: AsyncConnection, server: UUID, began: datetime) -> None:
-    """A service that was down for seven minutes."""
-    alert, incident = await add_alert(
-        conn, server, "service_down", "smbd", now=began, state="resolved"
-    )
-    ended = {"r": began + timedelta(minutes=7), "a": alert, "i": incident}
-    await conn.execute(text("UPDATE alerts SET resolved_at = :r WHERE id = :a"), ended)
+async def resolved_incident(
+    conn: AsyncConnection,
+    server: UUID,
+    began: datetime,
+    rule: str = "service_down",
+    metric: str = "service.up",
+) -> None:
+    """An incident of one alert that lasted seven minutes."""
+    alert, incident = await add_alert(conn, server, rule, "x", now=began, state="resolved")
+    ended = {"r": began + timedelta(minutes=7), "a": alert, "i": incident, "m": metric}
+    await conn.execute(text("UPDATE alerts SET resolved_at = :r, metric = :m WHERE id = :a"), ended)
     await conn.execute(
         text("UPDATE incidents SET status = 'resolved', resolved_at = :r WHERE id = :i"), ended
     )
@@ -371,7 +375,17 @@ async def test_why_one_server_is_in_trouble(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         server = await add_server(conn, "file-01", "file", status="offline")
         await resolved_incident(conn, server, NOW - timedelta(days=2))
+        await resolved_incident(conn, server, NOW - timedelta(days=9), "swap_high", "swap.percent")
+        await resolved_incident(conn, server, NOW - timedelta(hours=9), "mem_high", "mem.percent")
+        await resolved_incident(
+            conn, server, NOW - timedelta(hours=5), "disk_warn", "disk.used_percent"
+        )
         await add_server(conn, "app-01", "web")
+        odd = await add_server(conn, "app-02", "web")
+        alert, _ = await add_alert(conn, odd, "ml_anomaly", "", now=NOW)
+        await conn.execute(
+            text("UPDATE alerts SET metric = 'ml.anomaly_score' WHERE id = :a"), {"a": alert}
+        )
     now = NOW + timedelta(minutes=5)
     web, tool = await from_code("Salom, web-01 nega javob bermayapti?", now)
     assert tool == "get_server_status" and web[1].startswith("- holat: online")
@@ -379,16 +393,23 @@ async def test_why_one_server_is_in_trouble(engine: AsyncEngine) -> None:
     assert "CPU 95 %" in web[3] and web[4] == "- hal bo'lmagan insidentlar: 1 ta"
     assert web[5:] == [
         "web-01 hozir onlayn: signal kelib turibdi.",  # the question says that it is not
-        "Ehtimoliy sabab: protsessor yuklanishi yuqori.",
+        "Hozir ko'rinayotgan muammo: protsessor yuklanishi yuqori.",
     ]
+    slow, _ = await from_code("web-01 nega sekin?", now)
+    assert slow[5:] == ["Ehtimoliy sabab: protsessor yuklanishi yuqori."]
     disk, _ = await from_code("Why is db-01 slow?", now)
     assert "disk_warn (warning, 86.4%, /var, chegara 85%)" in disk[2]
     assert disk[3].endswith("yo'q") and disk[5].startswith("Aniq sabab tasdiqlanmadi")
     away, _ = await from_code("file-01 nega ishlamayapti?", now)
     assert away[1] == "- holat: offline" and "signal kelmayapti" in away[-1]
-    assert re.search(r"insident \(i[0-9a-f]{6}\): service_down, .* 7m00s", away[5])
+    # the outage first, although other incidents were resolved after it; one is older than a week
+    assert "so'nggi 7 kunda" in away[5]
+    assert re.fullmatch(r"  service_down \(i[0-9a-f]{6}\): .* davomiyligi 7m00s", away[6])
+    assert [line.split()[0] for line in away[6:-1]] == ["service_down", "disk_warn", "mem_high"]
     fine, _ = await from_code("Nega app-01 sekin?", now)
     assert fine[5] == "Aniq sabab ko'rinmayapti: bu serverda yonib turgan alert yo'q."
+    unclear, _ = await from_code("Nega app-02 sekin?", now)  # an alert that explains nothing
+    assert "ml_anomaly" in unclear[2] and unclear[5].startswith("Aniq sabab tasdiqlanmadi")
 
 
 @pytest.mark.parametrize(
@@ -525,9 +546,12 @@ async def test_an_id_is_not_a_server_name(engine: AsyncEngine) -> None:
     web = next(i for i, host in of.items() if host == "web-01")
     said, renamed = postcheck.name_servers(f"Oxirgi insident «{web}» serverda.", [block.text])
     assert said == "Oxirgi insident «web-01» serverda." and renamed == [f"{web}=web-01"]
+    said, _ = postcheck.name_servers(f"{web} serverida, db-01 esa toza", [block.text])
+    assert said == "web-01 serverida, db-01 esa toza"
     for fine in (
         f"{web} (web-01) serverda",
         f"Insident {web} server web-01 da",
+        f"Insident {web} server web-01da",
         f"web-01 serverida {web} insidenti",
         "ia00000 serverda",
     ):
@@ -907,6 +931,11 @@ def test_the_state_of_the_latest_one_is_what_is_asked() -> None:
         ({"status": "resolved"}, "Oxirgi hal qilingan insident qaysi?", {"status": "resolved"}),
         ({"status": "open"}, "Oxirgi ochiq insident qaysi?", {"status": "open"}),
         ({"status": "resolved"}, "Hal qilingan oxirgi insident", {"status": "resolved"}),
+        ({"status": "resolved"}, "Oxirgi insident yopilgan?", {}),
+        ({"status": "resolved"}, "Oxirgi insident hal qilingan, to'g'rimi?", {}),
+        ({"status": "resolved"}, "Did the last incident get resolved?", {}),
+        ({"status": "resolved"}, "Tell me if the last incident is resolved", {}),
+        ({"status": "open"}, "Oxirgi insident hali ochiq?", {}),
     ):
         assert widened("list_incidents", args, question)[0] == {**month, **kept}
     asked = "Oxirgi alert hali yonib turibdimi?"

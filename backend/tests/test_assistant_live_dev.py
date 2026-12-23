@@ -27,6 +27,12 @@ from tests.test_assistant_chat import ask, flags, measure
 DEV = Path(__file__).resolve().parents[2] / "docs/assistant/eval/live-dev/items.jsonl"
 
 
+# answered from the database by app/assistant/facts.py, so they are checked without the model
+BY_CODE = {
+    "LD17", "LD19", "LD22", "LD26", "LD29", "LD36", "LD37", "LD38", "LD40", "LD41", "LD42", "LD44",
+}  # fmt: skip
+
+
 def items(*groups: str) -> list[dict[str, Any]]:
     rows = [json.loads(line) for line in DEV.read_text(encoding="utf-8").splitlines()]
     only = os.environ.get("AEGIS_LIVE_DEV_ONLY", "").split(",")
@@ -91,6 +97,23 @@ async def test_status_questions_cover_every_server_without_the_model(
         assert "3 ta faol serverdan 2 tasi onlayn" in done["answer"]
         assert "yonib turgan alertlar: 2 ta" in done["answer"]
         assert "hal bo'lmagan insidentlar: 2 ta" in done["answer"]
+
+
+@pytest.mark.usefixtures("enabled")
+async def test_live_questions_that_code_answers(
+    api: httpx.AsyncClient, engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ASSISTANT_RATE_LIMIT_COUNT", "200")
+    get_settings.cache_clear()
+    await live_seed(engine)
+    await samples_until_now(engine)
+    _, headers = await logged_in(engine, api, "viewer")
+    by_code = [item for item in items("live") if item["id"] in BY_CODE]
+    for item in by_code:
+        done = await ask(api, headers, question=item["question"])
+        assert right(item, done), (item["question"], done["answer"])
+        assert done["metrics"]["model_steps"] == 0, item["question"]
+    assert len(by_code) == len(BY_CODE)
 
 
 @pytest.mark.usefixtures("enabled")
