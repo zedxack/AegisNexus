@@ -384,5 +384,7 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   gap o'zgarmaydi. Shuning uchun boshqacha yozilgan yolg'on inkor o'tib ketishi mumkin.
 * **O'lchovga ta'siri:** baholovchi model argumentini emas, kod tuzatgan argumentni ko'radi. Dastlabki qiymat qadam izohida
   (`not_in_question`) saqlanadi.
+* **Yopiq sinov:** learning-v4 yurishi ham o'tmadi (17 / 30, tezis 12, §13). Dev to'plamlardagi o'sish notanish savollarga
+  o'tmadi, shuning uchun T6 va T7 qoidalari umumiy aniqlikni isbotlamaydi.
 * **Prompt versiyasi:** `p15`. Tizim matni o'zgarmagan, yakuniy qadam ko'rsatmalari va grammatikasi o'zgargan.
 * **O'zgarmaydi:** tizim matni, vositalar sxemasi, `aegis_assistant` roli, taklif qoidalari.
