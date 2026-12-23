@@ -316,7 +316,7 @@ def answered_by(tool: str, args: ToolArgs, question: str, known: list[str]) -> b
     if needs_details(q) or "?" in q or len(known) > 1:
         return False
     for host in known:
-        q = _without_host(q, host)
+        q = without_host(q, host)
     named = [name for name, pattern in _SUBJECT.items() if pattern.search(q)]
     metrics = [prefix for prefix, pattern in _FAMILY.items() if pattern.search(q)]
     amount = _AMOUNT.search(q) is not None
@@ -347,7 +347,7 @@ def _all_known(tool: str, q: str, extra: re.Pattern[str] | None = None) -> bool:
     )
 
 
-def _without_host(q: str, host: str) -> str:
+def without_host(q: str, host: str) -> str:
     return re.sub(rf"(?<![\w-]){re.escape(host)}(?:da|dagi|ning|dan|ni)?(?![\w-])", " ", q)
 
 
@@ -410,7 +410,7 @@ def latest_one(question: str, hosts: tuple[str, ...]) -> tuple[str, str | None, 
         return None
     named: list[str] = []
     for host in hosts:
-        without = _without_host(q, host)
+        without = without_host(q, host)
         if without != q:
             named, q = [*named, host], without
     for tool in _NEWEST:
@@ -428,7 +428,7 @@ def newest_only(tool: str, args: ToolArgs, question: str) -> bool:
     q = normalise(question).strip(" ?!.")
     given = args.model_dump()
     if given.get("hostname"):
-        q = _without_host(q, given["hostname"])
+        q = without_host(q, given["hostname"])
     phrase = _about_the_newest(tool, q)
     if phrase is None:
         return False
@@ -452,13 +452,26 @@ def asked_family(args: ToolArgs, question: str) -> tuple[str, str] | None:
     q = normalise(question).strip(" ?!.")
     given = args.model_dump()
     if given.get("hostname"):
-        q = _without_host(q, given["hostname"])
+        q = without_host(q, given["hostname"])
     if (rule := given.get("rule_key")) and rule in q:
         return None
     found = [name for name in _ALERT_FAMILY if _RULE[name].search(q)]
     if len(found) != 1 or not _all_known("list_alerts", q):
         return None
     return found[0], _ALERT_FAMILY[found[0]]
+
+
+def in_scope(row: dict[str, str], text: str, hosts: tuple[str, ...]) -> bool:
+    """An alert or incident row is about the server, the severity and the subject `text` names."""
+    named = [h for h in hosts if without_host(text, h) != text]
+    if named and row.get("host") not in named:
+        return False
+    levels = [name for name, pattern in _SEVERITY.items() if pattern.search(text)]
+    if levels and row.get("daraja") not in levels:
+        return False
+    subjects = tuple(name for name, pattern in _RULE.items() if pattern.search(text))
+    rules = (row.get("qoida") or row.get("qoidalar") or "").split(",")
+    return not subjects or any(rule.startswith(subjects) for rule in rules)
 
 
 def one_period(args: Any, question: str, today: date) -> Any:
@@ -482,7 +495,7 @@ def asks_new(tool: str, args: ToolArgs, question: str) -> bool:
         return False
     q = " ".join(_GREETING.sub(" ", normalise(question)).strip(" ?!.,").split())
     if host := args.model_dump().get("hostname"):
-        q = _without_host(q, host)
+        q = without_host(q, host)
     if _STILL_RE.search(q) or _NOT_DONE.search(q) or not _all_known(tool, q):
         return False
     began = _BEGAN.search(q) is not None and _PERIOD.search(q) is not None

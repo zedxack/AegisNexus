@@ -378,6 +378,9 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   bermayapti» savoliga kod to'liq javob beradi: holat, oxirgi signal, yonib turgan alertlar, so'nggi o'lchovlar, 7 kun ichida hal bo'lgan
   insidentlar (ko'pi bilan 3 ta) va alert turidan kelib chiqadigan ehtimoliy sabab. Disk to'lishi yoki anomaliya balli yolg'iz
   o'zi sabab deb aytilmaydi. «Ishlamayapti» deyilgan server onlayn bo'lsa, sabab emas, hozir ko'rinayotgan muammo aytiladi.
+* **Yolg'on inkor:** model o'qilgan qatorlarda yonib turgan alert turganda ham «hozir yonib turgan xabar topilmadi» deb yozishi
+  mumkin. Kod (`denial.py`) bunday gapni o'qilgan qatorlar bilan solishtiradi va zid bo'lsa, o'rniga shu qatorlarni qo'yadi. Faqat
+  gapdagi har bir so'z ma'lum bo'lganda: «printer uchun xabar yo'q» gapi yonib turgan CPU alertiga zid emas.
 * **O'lchovga ta'siri:** baholovchi model argumentini emas, kod tuzatgan argumentni ko'radi. Dastlabki qiymat qadam izohida
   (`not_in_question`) saqlanadi.
 * **Prompt versiyasi:** `p15`. Tizim matni o'zgarmagan, yakuniy qadam ko'rsatmalari va grammatikasi o'zgargan.

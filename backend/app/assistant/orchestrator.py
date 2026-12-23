@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.assistant import facts, first_read, grounding, intent, knowledge, postcheck
+from app.assistant import denial, facts, first_read, grounding, intent, knowledge, postcheck
 from app.assistant.format import Block, render_excerpt, truncation_note, utf8_bytes
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
@@ -949,6 +949,10 @@ class Orchestrator:
             self.steps[-1].note = "; ".join(
                 filter(None, [self.steps[-1].note, f"id_as_server: {', '.join(renamed)}"])
             )
+        true, denied = denial.corrected(fa.answer, self.question, self.ctx.enums.hosts, texts)
+        if denied:
+            fa = fa.model_copy(update={"answer": true})
+            self.steps[-1].note = "; ".join(filter(None, [self.steps[-1].note, "denied_rows"]))
         checked_text = fa.answer
         extra = ""
         kept: list[Hypothesis] = []
