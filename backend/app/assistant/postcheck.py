@@ -179,7 +179,8 @@ def name_servers(answer: str, block_texts: list[str]) -> tuple[str, list[str]]:
 
     def put(m: re.Match[str]) -> str:
         host = hosts.get(m["id"])
-        if host is None:
+        after = re.match(r"\w*[:,]? «?([\w-]+)", answer[m.end() :])
+        if host is None or (after and after[1] in hosts.values()):  # "iaa3e0d server db-01"
             return m[0]
         done.append(f"{m['id']}={host}")
         return m[0].replace(m["id"], host)

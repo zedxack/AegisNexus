@@ -183,7 +183,7 @@ def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolAr
     if name := {"list_alerts": "state", "list_incidents": "status"}.get(tool):
         value = given.get(name)
         newest = _NEWEST[tool].search(q)
-        if newest and value and value not in _qualified(newest[0]):
+        if newest and value and value not in _qualified(newest[0] if _ASKS_STATE.match(q) else q):
             drop.add(name)  # "is the last incident resolved?" asks for the state
         asked = _STATE.get(str(value))
         if asked and not asked.search(_NOT_DONE.sub(" ", q)):
@@ -374,8 +374,12 @@ _BEGAN = re.compile(
 )
 
 
+_ASKS_STATE = re.compile(r"(?:is|was|has) ")  # "is the last incident resolved?"
+
+
 def _qualified(phrase: str) -> set[str]:
-    """The argument values that "the latest critical open ..." asks for."""
+    """The argument values that "the latest critical open ..." asks for. "Hal bo'lganmi" asks for
+    the state instead of naming it, and is no match."""
     return {
         value
         for words, applied in _QUALIFIER.items()
@@ -393,6 +397,8 @@ def _about_the_newest(tool: str, q: str) -> str | None:
     rest = q.replace(found[0], " ")
     if any(p.search(rest) for p in (*_SEVERITY.values(), *_RULE.values(), *_SUBJECT.values())):
         return None  # "... disk bo'yicha", "... qaysi playbook bajarilgan"
+    if _qualified(rest) and not _ASKS_STATE.match(q):
+        return None  # "hal qilingan oxirgi insident", "qachon hal bo'lgan"
     return found[0] if _all_known(tool, q, _NEWEST_WORD) else None
 
 

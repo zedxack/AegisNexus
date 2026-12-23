@@ -98,13 +98,16 @@ _CAUSE = re.compile(
 )
 _CAUSE_METRICS = {"cpu.percent": "CPU", "mem.percent": "RAM", "swap.percent": "swap",
                   "disk.used_percent": "disk"}  # fmt: skip
-# Rule family of a firing alert -> what it means for the server, the likeliest reason first.
+_DOWN = re.compile(
+    r"ishlama|javob berma|o'ch|oflayn|offline|yiqil|down|unresponsive|not |не |недоступен"
+)
+# Rule family of a firing alert -> why the server may be slow or silent, the likeliest first. A
+# nearly full disk or an anomaly score alone proves neither.
 _LIKELY = {
     "service": "xizmat to'xtagan",
     "cpu": "protsessor yuklanishi yuqori",
     "mem": "xotira yetishmayapti",
     "swap": "xotira yetishmayapti",
-    "disk": "diskda joy tugayapti",
 }
 _CLOSING = re.compile(r",? (?:bilasanmi|bilasizmi|ko'ryapsanmi|ayt|ayting|aytchi)$")
 POSTMORTEM = re.compile(r"post-?mortem")
@@ -154,6 +157,7 @@ class Spec:
     by_count: bool = False
     latest: str = ""  # the list tool whose newest row is asked for
     values: tuple[str, ...] = ()
+    down: bool = False  # the question says that the server does not work
 
     @property
     def tool(self) -> str:
@@ -224,13 +228,15 @@ def _compared(q: str, hosts: tuple[str, ...]) -> tuple[str, ...] | None:
     return tuple(named) if all(_WORSE.fullmatch(w) for w in words) else None
 
 
-def _troubled(q: str, hosts: tuple[str, ...]) -> str | None:
-    """The one server a "why is it slow?" question is about."""
+def _troubled(q: str, hosts: tuple[str, ...]) -> Spec | None:
+    """A "why is it slow?" question about one server."""
     named = [h for h in hosts if re.search(rf"(?<![\w-]){re.escape(h)}(?![\w-])", q)]
     if len(named) != 1:
         return None
     rest = " ".join(re.sub(rf"{re.escape(named[0])}(?:da|ning)?:?", " ", q).split())
-    return named[0] if _CAUSE.fullmatch(rest) else None
+    if not _CAUSE.fullmatch(rest):
+        return None
+    return Spec("cause", host=named[0], down=_DOWN.search(rest) is not None)
 
 
 def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
@@ -247,8 +253,8 @@ def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     if (compared := _compared(q.strip(" ?!."), hosts)) is not None:
         most = re.search(r"\bko'p|\bmost\b|\bmore\b|больше", q) is not None
         return Spec("worst", hosts=compared, by_count=most)
-    if host := _troubled(" ".join(q.strip(" ?!.").split()), hosts):
-        return Spec("cause", host=host)
+    if cause := _troubled(" ".join(q.strip(" ?!.").split()), hosts):
+        return cause
     if newest := grounding.latest_one(question, hosts):
         tool, named_host, values = newest
         return Spec("latest", host=named_host, latest=tool, values=tuple(sorted(values)))
@@ -587,6 +593,17 @@ async def _cause(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
             {**p, "s": server.id, "m": list(_CAUSE_METRICS)},
         )
     ).all()
+    solved = (
+        await ctx.conn.execute(
+            text(
+                "SELECT i.id, i.detected_at, i.resolved_at, (SELECT string_agg(DISTINCT "
+                "a.rule_key, ', ') FROM alerts a WHERE a.incident_id = i.id) AS rules "
+                "FROM incidents i WHERE i.server_id = :s AND i.resolved_at > :week "
+                "ORDER BY i.resolved_at DESC LIMIT 1"
+            ),
+            {"s": server.id, "week": ctx.now - timedelta(days=7)},
+        )
+    ).one_or_none()
     seen = server.last_seen_at
     newest = {m.metric: m for m in samples}
     measured = [
@@ -608,10 +625,21 @@ async def _cause(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
         f"- yonib turgan alertlar: {_listed([_said(a) for a in alerts]) or NONE}",
         f"- so'nggi o'lchovlar ({FLEET_MINUTES} daqiqa ichida): {', '.join(measured) or NONE}",
         f"- hal bo'lmagan insidentlar: {server.incidents} ta",
-        "Ehtimoliy sabab: " + "; ".join(likely) + "."
-        if likely
-        else "Aniq sabab ko'rinmayapti: bu serverda yonib turgan alert yo'q.",
     ]
+    if solved:
+        lines.append(
+            f"- oxirgi hal bo'lgan insident ({ref('i', solved.id)}): {solved.rules or '-'}, "
+            f"{solved.resolved_at.astimezone(UTC).strftime(WHEN)} da hal bo'lgan "
+            f"(davomiyligi {dur(solved.detected_at, solved.resolved_at)})"
+        )
+    if spec.down and server.status == "online":
+        lines.append(f"{spec.host} hozir onlayn: signal kelib turibdi.")
+    if likely:
+        lines.append(f"Ehtimoliy sabab: {'; '.join(likely)}.")
+    elif alerts:
+        lines.append("Aniq sabab tasdiqlanmadi: yonib turgan alertlarning o'zi buni isbotlamaydi.")
+    else:
+        lines.append("Aniq sabab ko'rinmayapti: bu serverda yonib turgan alert yo'q.")
     rows = [
         row("S", spec.host, server.status, server.incidents),
         *(row("A", a.rule_key, a.severity, a.label) for a in alerts),

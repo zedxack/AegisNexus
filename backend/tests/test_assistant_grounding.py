@@ -4,10 +4,11 @@ import json
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.assistant import facts, grounding, postcheck
 from app.assistant import tools as T
@@ -341,6 +342,18 @@ async def test_the_answer_follows_the_list_that_was_asked_for(
     assert f"{{0,{longest}}}" in schema["properties"]["args"]["properties"]["answer"]["pattern"]
 
 
+async def resolved_incident(conn: AsyncConnection, server: UUID, began: datetime) -> None:
+    """A service that was down for seven minutes."""
+    alert, incident = await add_alert(
+        conn, server, "service_down", "smbd", now=began, state="resolved"
+    )
+    ended = {"r": began + timedelta(minutes=7), "a": alert, "i": incident}
+    await conn.execute(text("UPDATE alerts SET resolved_at = :r WHERE id = :a"), ended)
+    await conn.execute(
+        text("UPDATE incidents SET status = 'resolved', resolved_at = :r WHERE id = :i"), ended
+    )
+
+
 async def from_code(question: str, now: datetime = NOW) -> tuple[list[str], str]:
     """(lines, tool) of an answer that needs no model: its address is a closed port."""
     async with ro_conn() as ro:
@@ -354,19 +367,24 @@ async def from_code(question: str, now: datetime = NOW) -> tuple[list[str], str]
 async def test_why_one_server_is_in_trouble(engine: AsyncEngine) -> None:
     await seed(engine)
     async with engine.begin() as conn:
-        await add_server(conn, "file-01", "file", status="offline")
+        server = await add_server(conn, "file-01", "file", status="offline")
+        await resolved_incident(conn, server, NOW - timedelta(days=2))
         await add_server(conn, "app-01", "web")
     now = NOW + timedelta(minutes=5)
     web, tool = await from_code("Salom, web-01 nega javob bermayapti?", now)
     assert tool == "get_server_status" and web[1].startswith("- holat: online")
     assert web[2] == "- yonib turgan alertlar: cpu_high (critical, 97.2%, chegara 90%)"
     assert "CPU 95 %" in web[3] and web[4] == "- hal bo'lmagan insidentlar: 1 ta"
-    assert web[5] == "Ehtimoliy sabab: protsessor yuklanishi yuqori."
+    assert web[5:] == [
+        "web-01 hozir onlayn: signal kelib turibdi.",  # the question says that it is not
+        "Ehtimoliy sabab: protsessor yuklanishi yuqori.",
+    ]
     disk, _ = await from_code("Why is db-01 slow?", now)
     assert "disk_warn (warning, 86.4%, /var, chegara 85%)" in disk[2]
-    assert disk[3].endswith("yo'q") and disk[5] == "Ehtimoliy sabab: diskda joy tugayapti."
+    assert disk[3].endswith("yo'q") and disk[5].startswith("Aniq sabab tasdiqlanmadi")
     away, _ = await from_code("file-01 nega ishlamayapti?", now)
-    assert away[1] == "- holat: offline" and "signal kelmayapti" in away[5]
+    assert away[1] == "- holat: offline" and "signal kelmayapti" in away[-1]
+    assert "service_down" in away[5] and "davomiyligi 7m00s" in away[5]
     fine, _ = await from_code("Nega app-01 sekin?", now)
     assert fine[5] == "Aniq sabab ko'rinmayapti: bu serverda yonib turgan alert yo'q."
 
@@ -394,15 +412,7 @@ async def test_the_latest_incident_and_alert_by_code(engine: AsyncEngine) -> Non
     await seed(engine)
     async with engine.begin() as conn:
         server = await add_server(conn, "file-01", "file")
-        began = NOW + timedelta(minutes=1)
-        alert, incident = await add_alert(
-            conn, server, "service_down", "smbd", now=began, state="resolved"
-        )
-        ended = {"r": began + timedelta(minutes=7), "a": alert, "i": incident}
-        await conn.execute(text("UPDATE alerts SET resolved_at = :r WHERE id = :a"), ended)
-        await conn.execute(
-            text("UPDATE incidents SET status = 'resolved', resolved_at = :r WHERE id = :i"), ended
-        )
+        await resolved_incident(conn, server, NOW + timedelta(minutes=1))
     now = NOW + timedelta(minutes=30)
     last, tool = await from_code("Oxirgi insident qaysi serverda bo'lgan?", now)
     assert tool == "list_incidents" and last[0].startswith("Eng oxirgi insident: file-01 serverida")
@@ -425,6 +435,10 @@ async def test_the_latest_incident_and_alert_by_code(engine: AsyncEngine) -> Non
         "Oxirgi insidentda qaysi playbook bajarilgan?",
         "Oxirgi insidentni kim yopdi?",
         "Oxirgi insidentni yop",
+        "Hal qilingan oxirgi insident qaysi?",
+        "Yonib turgan oxirgi alert qaysi serverda?",
+        "Oxirgi insident qachon hal bo'lgan?",
+        "When was the last incident resolved?",
         "Oxirgi insidentlar",
         "Disk bo'yicha oxirgi alert qaysi serverda?",
         "Kecha oxirgi insident qaysi serverda bo'lgan?",
@@ -511,6 +525,7 @@ async def test_an_id_is_not_a_server_name(engine: AsyncEngine) -> None:
     assert said == "Oxirgi insident «web-01» serverda." and renamed == [f"{web}=web-01"]
     for fine in (
         f"{web} (web-01) serverda",
+        f"Insident {web} server web-01 da",
         f"web-01 serverida {web} insidenti",
         "ia00000 serverda",
     ):
@@ -889,6 +904,7 @@ def test_the_state_of_the_latest_one_is_what_is_asked() -> None:
         ({"status": "resolved"}, "Is the last incident resolved?", {}),
         ({"status": "resolved"}, "Oxirgi hal qilingan insident qaysi?", {"status": "resolved"}),
         ({"status": "open"}, "Oxirgi ochiq insident qaysi?", {"status": "open"}),
+        ({"status": "resolved"}, "Hal qilingan oxirgi insident", {"status": "resolved"}),
     ):
         assert widened("list_incidents", args, question)[0] == {**month, **kept}
     asked = "Oxirgi alert hali yonib turibdimi?"

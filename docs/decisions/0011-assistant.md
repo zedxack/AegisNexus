@@ -375,8 +375,8 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   tashlangan «critical» yoki «resolved» ni javobida takrorlardi.
 * **Yaroqsiz matn:** bir so'z yoki iborani takrorlab qolgan javob `degenerate_answer` xatosi bo'ladi, javob sifatida ko'rsatilmaydi.
 * **Bitta server:** «nima muammo bor», «onlaynmi» savollarida birinchi o'qishni kod tanlaydi. «Nega sekin», «nega javob
-  bermayapti» savoliga kod to'liq javob beradi: holat, oxirgi signal, yonib turgan alertlar, so'nggi o'lchovlar va alert turidan
-  kelib chiqadigan ehtimoliy sabab.
+  bermayapti» savoliga kod to'liq javob beradi: holat, oxirgi signal, yonib turgan alertlar, so'nggi o'lchovlar, oxirgi hal bo'lgan insident va
+  alert turidan kelib chiqadigan ehtimoliy sabab. Disk to'lishi yoki anomaliya balli yolg'iz o'zi sabab deb aytilmaydi.
 * **O'lchovga ta'siri:** baholovchi model argumentini emas, kod tuzatgan argumentni ko'radi. Dastlabki qiymat qadam izohida
   (`not_in_question`) saqlanadi.
 * **Prompt versiyasi:** `p15`. Tizim matni o'zgarmagan, yakuniy qadam ko'rsatmalari va grammatikasi o'zgargan.
