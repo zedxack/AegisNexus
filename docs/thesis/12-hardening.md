@@ -990,6 +990,21 @@ Qwen xotirada va bo'sh, bitta 15 soniyalik matn).
 namunalarda ism har safar tanildi, ba'zan "Jarviz" yoki "Heyjarvis" shaklida: kod bu shakllarni ham qabul qiladi. Bitta ibora 0,15–0,44 s da tanildi.
 Qwen javob yozayotgan paytda tanish medianasi 1,34 s dan 2,66–3,01 s ga chiqdi, shuning uchun sahifa o'sha paytda eshitmaydi.
 
+**Boshidan oxirigacha sinov** (`7691949`, haqiqiy stek va modellar, Chromium, mikrofon o'rnida `f1` ovozida sintez qilingan yozuv, 2 yurish). Ismsiz aytilgan "Bugun havo juda
+yaxshi" ikkala marta tashlandi. "Jarvis, serverlar holati qanday?" savolga aylandi, javob monitoring ma'lumotidan olindi va o'qib berildi. "Rahmat" javobdan keyingi 8 soniya ichida
+aytilganda suhbatni to'xtatdi, undan kech aytilganda esa ismsiz gap sifatida tashlandi.
+
+| Oraliq (1- / 2-yurish) | Vaqt |
+|---|---:|
+| Gap tugashi → savol ekranda (0,8 s gap tugaganini bildiruvchi jimlik bilan) | 1,5 / 1,3 s |
+| Savol yuborilishi → birinchi tovush | 0,73 / 0,74 s |
+| Gap tugashi → birinchi tovush (bekor qilish uchun 1,5 s kutish bilan) | 3,8 / 3,6 s |
+
+Bu savolga kod javob beradi. Til modeli kerak bo'lgan savolda javob §12 dagidek sekin: ovoz uni tezlashtirmaydi.
+
+**Cheklovlar.** Ism va savollar faqat sintez qilingan ovozda sinaldi: operatorning o'z ovozi, shovqinli xona va karnaydan mikrofonga qaytgan tovush o'lchanmagan.
+Ovozning yoqimliligi tinglab baholanadi.
+
 ## 15. Yakuniy yurish: oldindan yozilgan reja
 
 > Bu bo'lim yurishdan **oldin** yozildi. Natija kelgach, reja o'zgartirilmaydi, natija §15.4 ga yoziladi.

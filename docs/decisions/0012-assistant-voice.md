@@ -64,20 +64,23 @@ profilida, o'zining `voice` tarmog'ida (`internal`) ishlaydi. Bu tarmoqda undan 
 9. **Mikrofon.** `Permissions-Policy: microphone=(self)`, ruxsatni brauzer so'raydi. Tugma yozuvi 29, suhbat bo'lagi 15 soniyada to'xtaydi.
 10. Eksperiment vaqtida ovoz ham yordamchi bilan birga to'xtaydi (`503`).
 
-## 5. O'lchov (i5-6200U, 4 oqim, Qwen yuklangan, bo'sh turgan holatda)
+## 5. O'lchov (i5-6200U, tanish 4 oqim, o'qish 2 oqim, Qwen yuklangan, bo'sh turgan holatda)
 | Ko'rsatkich | Natija |
 |---|---:|
 | FLEURS uz, 100 yozuv, 1134 s: so'z xatosi (WER) / belgi xatosi (CER), normallashtirilgan | 16,8 % / 5,5 % |
 | shundan raqamsiz 81 yozuv | 11,8 % / 2,5 % |
 | Operatorning 10 ta savol yozuvi | 14,0 % / 4,2 % (5 tasi aynan) |
 | Tanish vaqti, 1 s audio uchun | 0,109 s |
-| O'qib berish, 12 javob: mediana / eng uzuni (12,9 s nutq) | 0,28 s / 0,68 s |
-| Xizmatning ishga tushishi / xotirasi (cho'qqi) | 2,6 s / 490 MB (666 MB) |
+| O'qib berish: birinchi tovush / 15 soniyalik matnning hammasi | 0,10–0,14 s / 6,0–6,6 s |
+| Suhbatda gap tugashidan javobning birinchi tovushigacha (kod javob beradigan savol, 1,5 s kutish bilan) | 3,6–3,8 s |
+| Xizmatning ishga tushishi / xotira cho'qqisi | 2,9–5,4 s / 663 MB |
 
 ## 6. Oqibatlar va cheklovlar
-- Yozib bo'lingan savol bu noutbukda yarim soniya atrofida matnga aylanadi. Jarvis javobining o'zi avvalgidek sekin (mediana 68,2 s).
+- Yozib bo'lingan savol bu noutbukda yarim soniya atrofida matnga aylanadi. Til modeli kerak bo'lgan javobning o'zi avvalgidek sekin (mediana 68,2 s).
 - WER kichik namunada o'lchangan. FLEURS'dan tanlangan 100 yozuvning hammasi ayol ovozi deb belgilangan. Operator yozuvlari bitta odamniki.
   FLEURS model o'quv ma'lumotiga kirgan-kirmagani noma'lum.
-- Qwen javob yozayotgan paytdagi nutq tezligi o'lchanmagan.
+- Qwen javob yozayotganda nutqni tanish 2 baravar sekinlashadi (mediana 1,34 s o'rniga 2,66–3,01 s). Sahifa o'sha paytda eshitmaydi, "Tekshiryapman" iborasi esa
+  oldindan, salomlashish paytida tayyorlanadi.
+- Ism va suhbat faqat sintez qilingan ovozda sinalgan (thesis 12 §14.3): operatorning o'z ovozi va shovqinli xona o'lchanmagan.
 - O'qish ovozining tabiiyligi faqat tinglab baholanadi, unga son berilmagan.
 - Ishga tushirish: `make voice-models` (bir marta), `make voice-up`, `.env` da `ASSISTANT_VOICE_ENABLED=true`, `make up`.
