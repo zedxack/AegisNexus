@@ -989,3 +989,62 @@ Qwen xotirada va bo'sh, bitta 15 soniyalik matn).
 **Ismni tanish.** Alohida uyg'otish modeli yo'q: jimlikdan keyingi bo'lakni §14.2 dagi STT taniydi, backend esa ismni qidiradi. `m1` va `f1` ovozlarida sintez qilingan
 namunalarda ism har safar tanildi, ba'zan "Jarviz" yoki "Heyjarvis" shaklida: kod bu shakllarni ham qabul qiladi. Bitta ibora 0,15–0,44 s da tanildi.
 Qwen javob yozayotgan paytda tanish medianasi 1,34 s dan 2,66–3,01 s ga chiqdi, shuning uchun sahifa o'sha paytda eshitmaydi.
+
+**Konteynerdagi o'lchov** (`8b826a5`, Qwen xotirada va bo'sh, §14.2 dagi 100 yozuv va 12 javob).
+
+| | Natija |
+|---|---:|
+| WER / CER, 100 yozuv | 16,1 % / 5,4 % |
+| Tanish, 1 s audio uchun | 0,115 s |
+| O'qib berish, birinchi tovush: mediana / eng uzuni | 0,10 / 0,20 s |
+| O'qib berish, 1 s nutq uchun ish | 0,42 s |
+| Konteyner xotirasi, cho'qqi (chegara 1536 MiB) | 875 MiB |
+
+100 matndan 71 tasi §14.2 dagi yurish bilan aynan bir xil chiqdi. Tanish kodi o'zgarmagan, takroriy so'rovlar bir xil matn beradi (10 / 10). Farqning ehtimoliy sababi o'lchov skripti:
+avval audio qiymatlari butun songa kesilardi, endi yaxlitlanadi. Bu alohida tekshirilmadi. 0,7 foizli farq yaxshilanish emas.
+
+**Boshidan oxirigacha sinov** (`7691949`, haqiqiy stek va modellar, Chromium, mikrofon o'rnida `f1` ovozida sintez qilingan yozuv, 2 yurish). Ismsiz aytilgan "Bugun havo juda
+yaxshi" ikkala marta tashlandi. "Jarvis, serverlar holati qanday?" savolga aylandi, javob monitoring ma'lumotidan olindi va o'qib berildi. "Rahmat" javobdan keyingi 8 soniya ichida
+aytilganda suhbatni to'xtatdi, undan kech aytilganda esa ismsiz gap sifatida tashlandi.
+
+| Oraliq (1- / 2-yurish) | Vaqt |
+|---|---:|
+| Gap tugashi → savol ekranda (0,8 s gap tugaganini bildiruvchi jimlik bilan) | 1,5 / 1,3 s |
+| Savol yuborilishi → birinchi tovush | 0,73 / 0,74 s |
+| Gap tugashi → birinchi tovush (bekor qilish uchun 1,5 s kutish bilan) | 3,8 / 3,6 s |
+
+Bu savolga kod javob beradi. Til modeli kerak bo'lgan savolda javob §12 dagidek sekin: ovoz uni tezlashtirmaydi.
+
+**Cheklovlar.** Ism va savollar faqat sintez qilingan ovozda sinaldi: operatorning o'z ovozi, shovqinli xona va karnaydan mikrofonga qaytgan tovush o'lchanmagan.
+Ovozning yoqimliligi tinglab baholanadi.
+
+## 15. Yakuniy yurish: oldindan yozilgan reja
+
+> Bu bo'lim yurishdan **oldin** yozildi. Natija kelgach, reja o'zgartirilmaydi, natija §15.4 ga yoziladi.
+> Yurish boshlanishidan oldingi tekshiruvda bitta xato tuzatildi: birinchi matnda disk prognozi yoqiq deb yozilgan edi, baholash profili esa uni o'chiradi.
+
+### 15.1 Savol
+Oxirgi to'liq baseline (§6.1, `282ff6b7ad`) dan keyin tizim ancha o'zgardi: har servisga alohida DB roli (12b), agent navbati diskda (B3), Isolation
+Forest'dan mustaqil disk prognozi (B4), zaxira va yordamchi. Savol: shu o'zgarishlardan keyin nosozliklarni aniqlash va avtomatik tiklash
+avvalgidek ishlaydimi?
+
+### 15.2 Usul
+- **Reja:** o'zgarmagan `baseline.yml` (sha256 `ed8db27649cb`), `full` rejim, har stsenariy 5 takror: 45 nosozlik, 10 nazorat oynasi, taxminan 6,6 soat.
+- **Kod:** ovoz qismi (§14.2, §14.3) birlashtirilgandan keyingi `main`. Uning commit'i hisobotda yoziladi.
+- **Sozlama:** baholash profili (`deploy/docker-compose.eval.yml`): `ADAPTIVE_ENABLED=true`, `ML_ENABLED=false`, `FORECAST_ENABLED=false`. Oxirgisi mahsulotdagi
+  standartdan farq qiladi: profil 7- va 9-bosqichlardagi shartni saqlaydi, unda prognoz faqat ML bilan ishlagan. Shuning uchun B4 bu yurishda
+  **sinalmaydi**, uning alohida sinovi §7.4 da. Qoidalar va playbook'lar o'zgartirilmaydi. Yordamchi va ovoz konteynerlari to'xtatiladi: ular bu yurishda o'lchanmaydi.
+- **Taqqoslash:** shu noutbukdagi `baseline-full-01a27c5a-wsl2`. Aniqlash sozlamalari ikkalasida bir xil.
+- **Yurish soni:** bitta. Texnik uzilish bo'lsa, `resume` bilan davom ettiriladi va hisobotda aytiladi. Natija yoqmagani uchun qayta yuritilmaydi.
+
+### 15.3 Oldindan belgilangan mezonlar
+| | Mezon | Bajariladi, agar |
+|---|---|---|
+| M1 | Aniq nosozliklarni aniqlash | 25 / 25 |
+| M2 | Aniq nosozliklarni avtomatik tiklash | 25 / 25 |
+| M3 | Nazorat oynalarida soxta alert | 0 |
+| M4 | Aniqlash vaqti (MTTD) yomonlashmagan | 5 ta aniq stsenariyning birortasida ham yangi 95 % oralig'i avvalgisidan to'liq yuqorida emas |
+| M5 | Tiklash vaqti (MTTR) yomonlashmagan | xuddi shu qoida MTTR uchun |
+
+Nozik nosozliklar (20 ta) uchun mezon qo'yilmaydi: ular natijada alohida ko'rsatiladi. n = 5 kichik, shuning uchun M4 va M5 faqat katta yomonlashishni
+ko'rsata oladi; ular bajarilsa ham "farq yo'q" degan xulosa chiqmaydi.
