@@ -10,11 +10,12 @@ import { AssistantCtx } from "./context";
 export function AssistantProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [live, setLive] = useState<LiveTurn | null>(null);
+  const [talking, setTalking] = useState(false);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
 
-  const ask = useCallback(async (question: string, sessionId: string | null): Promise<void> => {
-    if (abort.current) return; // one question at a time (the server enforces it too: 429)
+  const ask = useCallback(async (question: string, sessionId: string | null): Promise<LiveTurn | null> => {
+    if (abort.current) return null; // one question at a time (the server enforces it too: 429)
     const ctl = new AbortController();
     abort.current = ctl;
     let turn = newTurn(question, sessionId);
@@ -36,10 +37,11 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       release();
       void qc.invalidateQueries({ queryKey: ["assistant"] });
     }
+    return turn;
   }, [qc]);
 
   const dismiss = useCallback(() => { if (!abort.current) setLive(null); }, []);
   const busy = live !== null && (live.phase === "queued" || live.phase === "started");
-  const value = useMemo(() => ({ live, busy, ask, dismiss }), [live, busy, ask, dismiss]);
+  const value = useMemo(() => ({ live, busy, ask, dismiss, talking, setTalking }), [live, busy, ask, dismiss, talking]);
   return <AssistantCtx.Provider value={value}>{children}</AssistantCtx.Provider>;
 }

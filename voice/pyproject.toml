@@ -1,0 +1,48 @@
+[project]
+name = "aegisnexus-voice"
+version = "0.2.0"
+description = "Offline Uzbek speech service of the assistant (optional, ADR 0012)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.165.0",
+    "gapiring==0.2.1",
+    "numpy>=2.3",
+    "onnxruntime>=1.23",
+    "tokenizers<1",  # gapiring 0.2.1 calls Tokenizer.encode, which 1.0 no longer has
+    "uvicorn>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["aegis_voice"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["voice_model: needs the speech models in deploy/models/voice"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["aegis_voice"]
+
+[[tool.mypy.overrides]]
+module = ["onnxruntime.*", "gapiring.*"]
+ignore_missing_imports = true

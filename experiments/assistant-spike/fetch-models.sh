@@ -4,11 +4,13 @@
 # small non-LFS files). A file is downloaded to <dest>.part, checked, and only then renamed; a
 # mismatch deletes the .part and exits non-zero. Already verified files are skipped (re-verified).
 # After this, nothing in the spike touches the network.
+# Another lock file (paths under deploy/models/ as well): LOCK=voice/models.lock fetch-models.sh
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 out="$root/deploy/models"
+lock=${LOCK:-$here/models.lock}
 mkdir -p "$out"
 
 git_sha1() { # git blob id: sha1("blob <size>\0" + content)
@@ -28,7 +30,7 @@ verify() { # verify <file> <algo> <hash> <size>
 }
 
 only=${1:-}
-grep -v '^#' "$here/models.lock" | while read -r hash algo size dest url; do
+grep -v '^#' "$lock" | while read -r hash algo size dest url; do
   [[ -z $hash ]] && continue
   [[ -n $only && $dest != "$only"/* ]] && continue
   f="$out/$dest"

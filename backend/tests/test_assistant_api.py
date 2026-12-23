@@ -336,6 +336,7 @@ async def test_status_names_the_assistant_also_when_off(
             "state": "off",
             "model_up": False,
             "busy": False,
+            "voice": False,
         }
     finally:
         monkeypatch.undo()

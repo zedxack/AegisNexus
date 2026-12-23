@@ -32,11 +32,12 @@ export function errorMessage(body: unknown, fallback: string): string {
 
 async function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const raw = body instanceof Blob; // audio: the browser sends the type of the blob
+  if (body !== undefined && !raw) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
   const res = await fetch(`/api/v1${path}`, {
     method, headers, credentials: "same-origin", signal,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
   });
   if (res.ok) return res;
   let parsed: unknown = null;
@@ -65,7 +66,7 @@ export async function deleteJson<T>(path: string): Promise<T | undefined> {
   return (res.status === 204 ? undefined : await res.json()) as T | undefined;
 }
 
-/** A POST whose response body is read by the caller (the assistant's SSE answer). */
-export function postStream(path: string, body: unknown, signal: AbortSignal): Promise<Response> {
+/** A POST whose response body is read by the caller (the assistant's SSE answer or its voice). */
+export function postStream(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   return send("POST", path, body, signal);
 }

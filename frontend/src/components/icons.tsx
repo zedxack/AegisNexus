@@ -12,6 +12,9 @@ export const Icon = {
   chat: () => <svg {...P}><path d="M4 5h16v11H9l-5 4z" /></svg>,
   more: () => <svg {...P}><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>,
   logout: () => <svg {...P}><path d="M9 4H4v16h5M16 8l4 4-4 4M20 12H9" /></svg>,
+  mic: () => <svg {...P}><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" /></svg>,
+  stop: () => <svg {...P}><path d="M7 7h10v10H7z" /></svg>,
+  sound: () => <svg {...P}><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6" /></svg>,
   check: () => <svg {...P} width={12} height={12} strokeWidth={3}><path d="M4 12l5 5L20 6" /></svg>,
   cross: () => <svg {...P} width={12} height={12} strokeWidth={3}><path d="M6 6l12 12M18 6L6 18" /></svg>,
 };

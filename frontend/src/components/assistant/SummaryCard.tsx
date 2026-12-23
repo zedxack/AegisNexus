@@ -29,7 +29,7 @@ export function SummaryCard() {
       <div className="cardhead"><h2>{name}<span className="exp">{s.assistant.experimental}</span></h2><Link to="/assistant">{s.assistant.sessionsAll}</Link></div>
       <StateNotice status={status.data} />
       {ready && (
-        <Composer name={name} compact busy={busy} disabled={false} onAsk={(q) => { void ask(q, null); nav("/assistant"); }} />
+        <Composer name={name} compact voice={status.data.voice} busy={busy} disabled={false} onAsk={(q) => { void ask(q, null); nav("/assistant"); }} />
       )}
       {ready && question && <p className="small mute">{s.assistant.you}: {question.content}</p>}
       {ready && answer && (

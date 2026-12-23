@@ -23,6 +23,7 @@ os.environ["POSTGRES_DB"] = TEST_DB
 os.environ["MAINTENANCE_ENABLED"] = "false"  # tests start the loop explicitly
 # the default under test, whatever the developer's .env says (tests that need it on switch it on)
 os.environ["ASSISTANT_ENABLED"] = "false"
+os.environ["ASSISTANT_VOICE_ENABLED"] = "false"
 get_settings.cache_clear()
 assert get_settings().postgres_db == TEST_DB
 

@@ -27,6 +27,9 @@ jobs:
       - name: ruff (agent)
         working-directory: agent
         run: uv run --frozen ruff check . && uv run --frozen ruff format --check .
+      - name: ruff (voice)
+        working-directory: voice
+        run: uv run --frozen ruff check . && uv run --frozen ruff format --check .
 
   typecheck:
     runs-on: ubuntu-latest
@@ -41,6 +44,9 @@ jobs:
         run: uv run --frozen mypy
       - name: mypy (agent)
         working-directory: agent
+        run: uv run --frozen mypy
+      - name: mypy (voice)
+        working-directory: voice
         run: uv run --frozen mypy
 
   test:
@@ -134,6 +140,11 @@ jobs:
         run: |
           uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/agent-req.txt"
           uvx pip-audit -r "$RUNNER_TEMP/agent-req.txt" --no-deps --disable-pip
+      - name: pip-audit (voice)
+        working-directory: voice
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/voice-req.txt"
+          uvx pip-audit -r "$RUNNER_TEMP/voice-req.txt" --no-deps --disable-pip
       - name: npm audit (frontend, high and above)
         run: |
           docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/frontend:/app" -w /app node:24-alpine \
@@ -159,6 +170,7 @@ jobs:
         run: |
           docker build -t aegisnexus-backend:ci -f backend/Dockerfile .
           docker build --target web -t aegisnexus-testbed:ci -f testbed/Dockerfile .
+          docker build -t aegisnexus-voice:ci voice
       - name: Trivy (backend)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         continue-on-error: true
@@ -171,5 +183,12 @@ jobs:
         continue-on-error: true
         with:
           image-ref: aegisnexus-testbed:ci
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+      - name: Trivy (voice)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        continue-on-error: true
+        with:
+          image-ref: aegisnexus-voice:ci
           severity: HIGH,CRITICAL
           exit-code: "0"

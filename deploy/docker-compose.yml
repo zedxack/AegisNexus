@@ -134,6 +134,8 @@ services:
       ASSISTANT_MEMORY_TURNS: ${ASSISTANT_MEMORY_TURNS:-4}
       ASSISTANT_KNOWLEDGE_ENABLED: ${ASSISTANT_KNOWLEDGE_ENABLED:-true}
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:-}
+      ASSISTANT_VOICE_ENABLED: ${ASSISTANT_VOICE_ENABLED:-false}
+      ASSISTANT_RATE_LIMIT_COUNT: ${ASSISTANT_RATE_LIMIT_COUNT:-10}
       PROFANITY_FILE: /etc/aegis/rules/profanity.yml
       ASSISTANT_INTENT_FILE: /etc/aegis/rules/assistant_intent.yml
     volumes:
@@ -147,7 +149,7 @@ services:
       migrate:
         condition: service_completed_successfully
     # default: database + host port; assistant: the internal network of the model containers.
-    networks: [default, assistant]
+    networks: [default, assistant, voice]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/v1/health').status == 200 else 1)"]
       interval: 10s
@@ -163,6 +165,8 @@ services:
     image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     <<: *hardened
     user: "${PROXY_UID:-1000}:${PROXY_GID:-1000}"
+    labels:
+      aegisnexus.caddyfile: "${CADDYFILE_SHA:-}"
     mem_limit: 128m
     memswap_limit: 128m
     cpus: 1
@@ -333,11 +337,36 @@ services:
       retries: 30
       start_period: 10s
 
+  # Uzbek speech for the assistant page (ADR 0012), optional: `make voice-up`. Only the backend can
+  # reach it; the models are mounted read-only and no audio or text is stored or logged.
+  assistant-voice:
+    profiles: ["voice"]
+    build:
+      context: ../voice
+    image: aegisnexus-voice
+    restart: unless-stopped
+    <<: *hardened
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 4
+    volumes:
+      - ./models/voice:/models:ro
+    networks: [voice]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
 networks:
   default: {}
   # No route to the outside world: the model containers can only be reached by the backend and
   # the responder (assistant over Telegram).
   assistant:
+    internal: true
+  # Only the backend and the speech service (ADR 0012): it trusts its callers.
+  voice:
     internal: true
 
 volumes:
