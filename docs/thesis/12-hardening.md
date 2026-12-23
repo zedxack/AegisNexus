@@ -827,7 +827,7 @@ Tuzatishlar suhbat va bilim javoblarini buzmaganini tekshirish uchun `2a1071d` d
 | To'plam | Oldin | `2a1071d` |
 |---|---|---|
 | `chat-dev2`, `weak` va `not_chat` (§12.3) | 31 / 35 (`1dabcac`) | 34 / 35, vaqt tugashi yo'q |
-| `learning-dev`, bilim yoqilgan | hammasi o'tgan (2026-12-16) | 17 / 17, qattiq darvozalar buzilmagan |
+| `learning-dev`, bilim yoqilgan | 17 / 17 (2026-12-16 dagi ikki yurishning yaxshisi) | 17 / 17, qattiq darvozalar buzilmagan |
 
 `chat-dev2` mazmunni baholamaydi, shuning uchun javoblar o'qib chiqildi. O'tgan deb sanalgan ikki javob noto'g'ri edi: model
 ikkita yonib turgan alertni o'qigan, lekin ular 18 kun oldin boshlangani uchun «hozir yonib turgan xabarlar topilmadi»
