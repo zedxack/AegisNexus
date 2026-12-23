@@ -55,6 +55,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `experiments/plans/hardening-smoke.yml`: one fault identical to `web_cpu_100` of the baseline (regression smoke).
 
 ### Changed
+- Assistant renamed "Sardor" -> "Jarvis" (default of `ASSISTANT_NAME`; both earlier names were temporary). The Telegram command follows the name: `/jarvis`. Two dashboard texts had the old name written in and now take it from the API. A `.env` that sets `ASSISTANT_NAME=Sardor` keeps the old name until that line is changed. Recorded results, closed sets and mockups keep the name they were made with.
 - Stage 12c Sardor latency: compact stable system prompt, code-selected first reads for
   unambiguous live questions, and bounded final generation for those reads.
   Includes paired AC-powered measurements on the existing CPU model in thesis 12 §11.

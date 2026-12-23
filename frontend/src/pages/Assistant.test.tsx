@@ -7,7 +7,7 @@ import { setup, type Routes } from "../test-utils";
 import { Assistant } from "./Assistant";
 
 const status = (over: object = {}) => ({ name: "Yordamchi-X", enabled: true, state: "ready", model_up: true, busy: false, ...over });
-const unlinked = { linked: false, telegram_username: null, linked_at: null, command: "sardor", available: true, reason: null };
+const unlinked = { linked: false, telegram_username: null, linked_at: null, command: "jarvis", available: true, reason: null };
 const base: Routes = { "GET /assistant-status": status(), "GET /assistant/sessions": [], "GET /playbooks": [], "GET /telegram-link": unlinked };
 const input = () => screen.getByRole("textbox", { name: "Yordamchi-Xga savol" });
 const sse = (events: [string, object][]) => () =>
@@ -147,7 +147,7 @@ describe("review regressions", () => {
 });
 
 describe("telegram linking", () => {
-  const status = { name: "Sardor", enabled: false, state: "off", model_up: false, busy: false };
+  const status = { name: "Jarvis", enabled: false, state: "off", model_up: false, busy: false };
 
   it("shows a one-time code as the exact bot message, also while the assistant is off", async () => {
     const { calls, show } = setup("viewer", {
@@ -170,7 +170,7 @@ describe("telegram linking", () => {
     });
     show(<Assistant />, "/assistant");
     expect(await screen.findByText(/@ali/)).toBeTruthy();
-    expect(screen.getByText(/\/sardor savolingiz/)).toBeTruthy();
+    expect(screen.getByText(/\/jarvis savolingiz/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Bogʻlanishni bekor qilish" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/telegram-link")).toBe(true));
   });

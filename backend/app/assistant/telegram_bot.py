@@ -41,7 +41,7 @@ MAX_QUESTION = 1000  # as the web API
 
 
 def command_name(settings: Settings) -> str:
-    """ "/sardor" follows ASSISTANT_NAME; Telegram commands allow only a-z, 0-9 and _."""
+    """ "/jarvis" follows ASSISTANT_NAME; Telegram commands allow only a-z, 0-9 and _."""
     return re.sub(r"[^a-z0-9_]", "", settings.assistant_name.lower())[:32] or "ask"
 
 
