@@ -834,8 +834,12 @@ ikkita yonib turgan alertni o'qigan, lekin ular 18 kun oldin boshlangani uchun �
 deb yozgan. Endi kod (`denial.py`) bunday gapni o'qilgan qatorlar bilan solishtiradi va o'rniga shu qatorlarni qo'yadi. Birinchi
 variantini tekshiruvchi to'g'ri «yo'q» javoblarini ham buzishi mumkinligi bilan qaytardi, shuning uchun qoida toraytirildi:
 gapda notanish so'z, son yoki boshqa kun bo'lsa, u o'zgarmaydi. Testlarda modelning haqiqiy to'g'ri va yolg'on inkorlari bor.
-Besh savollik sinovda (`4b7b65b`) yana ikki yolg'on inkor o'tib ketdi, chunki model ularga «chunki ...» deb sabab
-qo'shgan edi. Endi bunday sabab gapdan ajratiladi, o'sha ikki gap ham testda. Yordamchi testlari shundan keyin 845 ta.
+Haqiqiy model bilan besh savollik sinovda (`4b7b65b`) yana ikki yolg'on inkor o'tib ketdi, chunki model ularga «chunki ...»
+deb sabab qo'shgan edi. Tuzatishdan keyin (`6c0bccd`) o'sha ikki savoldan biri to'g'ri chiqdi, ikkinchisida model gapni
+«shuning uchun ...» deb davom ettirgani uchun xato yana qoldi. Endi gap vergul yoki bog'lovchigacha ham tekshiriladi, yolg'on
+inkorning sababi va xulosasi u bilan birga olib tashlanadi. Uchala gap aynan testda turibdi. Yordamchi testlari shundan keyin
+850 ta. Xatoning ildizi blok sarlavhasidagi `sana` maydoni bo'lishi mumkin: u alert boshlangan kunni bildiradi, model esa uni
+ma'lumot olingan kun deb o'qiyotganga o'xshaydi. Bu taxmin tekshirilmagan.
 
 O'qishda yana ikki kamchilik ko'rindi va tuzatilmadi: «Kechadan beri nima o'zgardi?» savoliga eski alertlar yangi deb
 aytildi, 86,4 % band disk esa «to'liq» deb ataldi.

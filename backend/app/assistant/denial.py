@@ -42,8 +42,17 @@ _GOING_ROWS = {
 }
 _OTHER_SCOPE = re.compile(r"\bboshqa|\btashqari|\bother\b|\bexcept\b|\belse\b|\bкроме\b|\bдруг")
 _ABOUT = re.compile(r"\b(?:bo'yicha|haqida|about|for|насчет|про)\b")
-_CLAUSE = re.compile(r",?\s+(lekin|ammo|biroq|chunki|sababi)\s+", re.IGNORECASE)
+# A sentence is read whole first, then up to each of these joints, the longest part first. The
+# reason or conclusion of a false denial goes with it. A contrast ("lekin 2026-12-05 kuni ..."),
+# "no data about the printer" and a separate fact with a number or a server in it stay.
+_CLAUSE = re.compile(
+    r",\s+(?:(?:lekin|ammo|biroq)\s+)?|\s+(?:lekin|ammo|biroq|chunki|sababi)\s+", re.IGNORECASE
+)
+_EXCEPTION = re.compile(r"\bfaqat\b|\btashqari\b|\bboshqa|\bbundan\b|\bistisno")
 _NO_DATA = re.compile(r"ma'lumot\w*\b.*\b(?:yo'q|mavjud emas|topilma(?:di|gan))\b")
+_REASON = re.compile(
+    r"^(?:chunki|sababi|shuning uchun|shu sababli|shu bois|demak)\s+", re.IGNORECASE
+)
 SHOWN = 5
 
 
@@ -115,6 +124,27 @@ def _false(
     return (f"Hozir {'; '.join(facts)}" if facts else ""), used
 
 
+def _cuts(sentence: str) -> list[tuple[str, str, str]]:
+    """(clause, joint, rest): the whole sentence, then every shorter start that holds a denial."""
+    cuts = [(sentence, "", "")]
+    for m in reversed(list(_CLAUSE.finditer(sentence))):
+        if _DENIED.search(normalise(sentence[: m.start()])):
+            cuts.append((sentence[: m.start()], m[0], sentence[m.end() :]))
+    return cuts
+
+
+def _kept(joint: str, rest: str, hosts: tuple[str, ...]) -> str:
+    """What stays of the text after a false denial."""
+    said = normalise(rest)
+    if _NO_DATA.search(said):
+        return _REASON.sub("", rest)
+    if re.search(r"\b(?:lekin|ammo|biroq)\b", joint, re.IGNORECASE):
+        return rest
+    if _REASON.match(rest) or re.search(r"\b(?:chunki|sababi)\b", joint, re.IGNORECASE):
+        return ""
+    return rest if re.search(r"\d", said) or grounding.named_hosts(said, hosts) else ""
+
+
 def corrected(
     answer: str, question: str, today: date, hosts: tuple[str, ...], block_texts: list[str]
 ) -> tuple[str, list[str]]:
@@ -122,21 +152,17 @@ def corrected(
     parts = re.split(rf"({postcheck.SENTENCE_END})", answer)
     used: set[str] = set()
     for n in range(0, len(parts), 2):
-        join = _CLAUSE.search(parts[n])
-        clause, rest = (
-            (parts[n][: join.start()], parts[n][join.end() :]) if join else (parts[n], "")
-        )
-        fact, ids = _false(clause, "".join(parts[:n]), question, today, hosts, block_texts)
-        if fact:
+        for clause, joint, rest in _cuts(parts[n]):
+            if _EXCEPTION.search(normalise(rest)):
+                continue  # "none is firing, only the one on web-01"
+            fact, ids = _false(clause, "".join(parts[:n]), question, today, hosts, block_texts)
+            if not fact:
+                continue
             used |= ids
-            if (
-                join
-                and join[1].lower() in ("chunki", "sababi")
-                and not _NO_DATA.search(normalise(rest))
-            ):
-                rest = ""  # it explains what is not so; "no data about the printer" stays
+            rest = _kept(joint, rest, hosts)
             lead = re.match(r"\s*(?:[-–•]\s+)?", clause)
             if rest and not grounding.named_hosts(rest.split()[0].lower(), hosts):
                 rest = rest[0].upper() + rest[1:]
             parts[n] = (lead[0] if lead else "") + fact + (f". {rest}" if rest else "")
+            break
     return "".join(parts), sorted(used)
