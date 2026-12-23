@@ -202,6 +202,10 @@ def test_leading_pronoun_without_antecedent() -> None:
         assert intent.bare_reference(then) is None, then
     for other in ("Bu server xonasida harorat qancha?", "Bu hosting qancha turadi?"):
         assert intent.bare_reference(other) is None, other
+    for about in ("CPU-chi?", "Diski-chi?", "xotirasichi"):  # "and its disk?"
+        assert intent.uses_history(about) and intent.bare_reference(about) is None, about
+    for other in ("Siz-chi?", "db-01-chi?", "Diski qancha?"):
+        assert not intent.uses_history(other), other
     # A plural after "o'sha" still counts as an implicit target: no action may be proposed on it.
     assert intent.uses_history("O'sha serverlarda CPU ni kamaytirish uchun amal taklif qil")
 

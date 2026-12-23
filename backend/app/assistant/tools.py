@@ -42,6 +42,14 @@ from app.assistant.format import (
     ts,
     utf8_bytes,
 )
+from app.assistant.grounding import (
+    NEW_NOTE,
+    NEWEST_NOTE,
+    asked_family,
+    asks_new,
+    names_period,
+    newest_only,
+)
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.core.config import Settings
 from app.core.metric_catalog import METRIC_CATALOG
@@ -148,6 +156,8 @@ class OnlineServers(ToolArgs):
 
 class LatestIncidentCause(ToolArgs):
     latest_cause: Literal[True]
+    hostname: str | None = None
+    _h = field_validator("hostname")(_host)
 
 
 class CurrentOpenIncidents(ToolArgs):
@@ -301,6 +311,29 @@ def _branch(name: str, props: dict[str, Any], required: list[str]) -> dict[str, 
         "required": ["tool", "args"],
         "additionalProperties": False,
     }
+
+
+_INCIDENT_IDS = re.compile(rf"(?<![\w-])(?:{_UUID_PAT}|i[0-9a-f]{{6}})(?![\w-])")
+
+
+def incident_ids(texts: list[str]) -> list[str]:
+    """Every incident id the model can know: from the question, the earlier turns and the blocks."""
+    return list(dict.fromkeys(x for t in texts for x in _INCIDENT_IDS.findall(t.lower())))
+
+
+def known_ids_only(branches: list[dict[str, Any]], ids: list[str]) -> list[dict[str, Any]]:
+    """The model invented an incident id in one run after another, and the refused call cost a whole
+    step. The grammar offers only ids it has seen, and no such tool before the first one."""
+    out = []
+    for branch in branches:
+        args = branch["properties"]["args"]
+        if "incident_id" not in args["properties"]:
+            out.append(branch)
+        elif ids:
+            props = {**args["properties"], "incident_id": {"enum": ids}}
+            given = {**args, "properties": props}
+            out.append({**branch, "properties": {**branch["properties"], "args": given}})
+    return out
 
 
 def tool_branches(enums: Enums) -> list[dict[str, Any]]:
@@ -480,7 +513,7 @@ def validate_args(tool: str, args: Any, enums: Enums, *, code_selected: bool = F
         if tool == "get_server_status" and "online_only" in args:
             return OnlineServers.model_validate(args)
         if tool == "get_incident" and "latest_cause" in args:
-            return LatestIncidentCause.model_validate(args)
+            return LatestIncidentCause.model_validate(args, context={"enums": enums})
         if tool == "list_incidents" and "include_rows" in args:
             return CurrentOpenIncidents.model_validate(args)
     model = ARG_MODELS.get(tool)
@@ -798,6 +831,7 @@ ALERT_WHERE = (
     "AND (CAST(:st AS text) IS NULL OR a.state = :st) "
     "AND (CAST(:sev AS text) IS NULL OR a.severity = :sev) "
     "AND (CAST(:rk AS text) IS NULL OR a.rule_key = :rk) "
+    "AND (CAST(:fam AS text) IS NULL OR a.metric ~ :fam) "
     "AND ((a.started_at >= :since AND a.started_at < :until) "
     "OR (NOT :dated AND a.state = 'firing'))"
 )
@@ -805,8 +839,17 @@ ALERT_WHERE = (
 
 async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
     start, end = window(ctx, a, 24)
+    family = asked_family(a, ctx.question)
+    if family:
+        a = a.model_copy(update={"rule_key": None})
     params = {"h": a.hostname, "st": a.state, "sev": a.severity, "rk": a.rule_key,
-              "since": start, "until": end, "dated": a.has_dates}  # fmt: skip
+              "fam": family[1] if family else None,
+              "since": start, "until": end,
+              "dated": a.has_dates or asks_new("list_alerts", a, ctx.question)}  # fmt: skip
+    newest = newest_only("list_alerts", a, ctx.question)
+    order = "a.started_at DESC LIMIT 1" if newest else (
+        "(a.state = 'firing') DESC, a.started_at DESC LIMIT 200"
+    )  # fmt: skip
     rs = (
         await ctx.conn.execute(
             text(
@@ -814,7 +857,7 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
                 "a.state, a.message, a.observed_value, a.threshold_value, a.started_at, "
                 "a.resolved_at, "
                 f"count(*) OVER () AS total FROM {ALERT_FROM} WHERE {ALERT_WHERE} "
-                "ORDER BY (a.state = 'firing') DESC, a.started_at DESC LIMIT 200"
+                f"ORDER BY {order}"
             ),
             params,
         )
@@ -824,7 +867,7 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
         ("daraja", "a.severity", "count(*)", ALERT_FROM, ALERT_WHERE),
         ("qoida", "a.rule_key", "count(*)", ALERT_FROM, ALERT_WHERE),
         ("holat", "a.state", "count(*)", ALERT_FROM, ALERT_WHERE),
-    ]) if rs else {}  # fmt: skip
+    ]) if rs and not newest else {}  # fmt: skip
     times = [t for r in rs for t in (r.started_at, r.resolved_at)]
     y = _fmt(times)
     cols, rows, common = table(
@@ -858,10 +901,12 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
             for r in rs
         ],
     )
-    total = rs[0].total if rs else 0
+    total = rs[0].total if rs and not newest else len(rs)
+    note = NEWEST_NOTE if newest else NEW_NOTE if params["dated"] and not a.has_dates else None
     return await _emit(
         ctx, "list_alerts", _shown_args(a, 24), cols, rows, times, common,
-        {"guruhlar": g} if g else None, total=total,
+        {**({"mavzu": f"faqat {family[0]} alertlari"} if family else {}),
+         **({"izoh": note} if note else {}), **({"guruhlar": g} if g else {})} or None, total=total,
     )  # fmt: skip
 
 
@@ -906,7 +951,9 @@ INCIDENT_FROM = "incidents i JOIN servers s ON s.id = i.server_id"
 INCIDENT_WHERE = (
     "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
     "AND (CAST(:st AS text) IS NULL OR i.status = :st) "
-    "AND i.detected_at >= :since AND i.detected_at < :until"
+    "AND ((i.detected_at >= :since AND i.detected_at < :until) "
+    # a question without a period: an unresolved incident is current whatever its age
+    "OR (:current AND i.status IN ('open', 'acknowledged', 'mitigating')))"
 )
 
 
@@ -922,22 +969,30 @@ async def list_incidents(ctx: ToolContext, a: ListIncidents | CurrentOpenInciden
     else:
         start, end = window(ctx, a, 168)
         where, shown = INCIDENT_WHERE, _shown_args(a, 168)
-        params = {"h": a.hostname, "st": a.status, "since": start, "until": end}
-    rs = await _incident_rows(ctx, where, params)
+        params = {"h": a.hostname, "st": a.status, "since": start, "until": end,
+                  "current": not a.has_dates and not names_period(ctx.question)
+                  and not asks_new("list_incidents", a, ctx.question)}  # fmt: skip
+    newest = newest_only("list_incidents", a, ctx.question)
+    rs = await _incident_rows(ctx, where, params, 1 if newest else 200)
     with_alerts = f"{INCIDENT_FROM} JOIN alerts a ON a.incident_id = i.id"
+    extra: dict[str, Any] = {}
+    if newest:
+        extra["izoh"] = NEWEST_NOTE
+    elif params.get("current") and any(r.detected_at < params["since"] for r in rs):
+        extra["izoh"] = "hal bo'lmaganlar shu davrdan eski bo'lsa ham kiritilgan"
     g = await groups(ctx, params, [
         ("host", "s.hostname", "count(*)", INCIDENT_FROM, where),
         ("daraja", "i.severity", "count(*)", INCIDENT_FROM, where),
         ("holat", "i.status", "count(*)", INCIDENT_FROM, where),
         ("qoida", "a.rule_key", "count(DISTINCT i.id)", with_alerts, where),
-    ]) if rs else {}  # fmt: skip
+    ]) if rs and not newest else {}  # fmt: skip
     times = [t for r in rs for t in (r.detected_at, r.resolved_at)]
     y = _fmt(times)
     cols, rows, common = table(INCIDENT_COLS, [_incident_values(r, y) for r in rs])
-    total = rs[0].total if rs else 0
+    total = rs[0].total if rs and not newest else len(rs)
     return await _emit(
         ctx, "list_incidents", shown, cols, rows, times, common,
-        {"guruhlar": g} if g else None, total=total,
+        {**extra, **({"guruhlar": g} if g else {})} or None, total=total,
     )  # fmt: skip
 
 
@@ -995,7 +1050,7 @@ async def list_actions(ctx: ToolContext, a: ListActions) -> ToolResult:
     )  # fmt: skip
 
 
-async def _latest_incident_cause(ctx: ToolContext) -> ToolResult:
+async def _latest_incident_cause(ctx: ToolContext, hostname: str | None) -> ToolResult:
     # The exact latest-cause question needs incident identity and alert evidence. Keep
     # action history and the audit timeline on the ordinary incident-details path.
     incident = (
@@ -1003,9 +1058,10 @@ async def _latest_incident_cause(ctx: ToolContext) -> ToolResult:
             text(
                 "SELECT i.id, s.hostname, i.status, i.root_cause FROM incidents i "
                 "JOIN servers s ON s.id = i.server_id WHERE i.detected_at <= :now "
+                "AND (CAST(:h AS text) IS NULL OR s.hostname = :h) "
                 "ORDER BY i.detected_at DESC, i.id DESC LIMIT 1"
             ),
-            {"now": ctx.now},
+            {"now": ctx.now, "h": hostname},
         )
     ).one_or_none()
     if incident is None:
@@ -1037,7 +1093,7 @@ async def _latest_incident_cause(ctx: ToolContext) -> ToolResult:
 
 async def get_incident(ctx: ToolContext, a: GetIncident | LatestIncidentCause) -> ToolResult:
     if isinstance(a, LatestIncidentCause):
-        return await _latest_incident_cause(ctx)
+        return await _latest_incident_cause(ctx, a.hostname)
     iid = await resolve_id(ctx.conn, "i", a.incident_id)
     inc = (
         await ctx.conn.execute(

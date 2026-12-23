@@ -726,3 +726,98 @@ yakunlanganini bildiradi, mazmun baholanmaydi. Javoblarni o'qiganda quyidagi xat
 Oldin bunday savollarning bir qismi vaqt tugashi bilan yakunlangan edi. Ishonch bilan aytilgan xato
 javob undan xavfliroq bo'lishi mumkin, shuning uchun yopiq sinovdan oldin mazmun ham dev
 savollarda tekshiriladi. Har versiya bir martadan yurgizilgan, kichik farqlar tasodifiy bo'lishi mumkin.
+
+**Quvvat bo'yicha izoh.** Noutbuk 2026-12-22 kuni 20:34 va 22:37 UTC orasida tarmoq quvvatidan uzilgan, aniq vaqti
+yozib borilmagan. «Keyin» yurishi 22:27 da tugagan, demak uning oxiri batareyada o'tgan bo'lishi mumkin.
+Batareyada protsessor sekinlashsa, bu «keyin» vaqtlarini yaxshilamaydi, faqat yomonlashtiradi.
+
+### 12.4 Ro'yxat o'qish savoldan tor bo'lmaydi
+
+12.3 da ko'ringan «0 ta alert» xatosining sababi filtrda edi. Prompt modelga savolda yo'q filtrni qo'shmaslikni
+allaqachon aytadi, 4B model esa bunga har doim ham amal qilmaydi. Shuning uchun qoida kodga o'tkazildi
+(`backend/app/assistant/grounding.py`, ADR 0011 T7). O'zgarishlar uch bosqichda, har safar jonli yurishdagi javoblarni
+o'qib chiqqandan keyin qilindi.
+
+**Birinchi bosqich: filtr va o'qish.**
+
+- Savolda asosi bo'lmagan daraja, qoida va davr olib tashlanadi, bu haqda modelga aytiladi va auditga yoziladi.
+- Bitta server ko'rsatkichi so'ralib, server aytilmasa, Sardor qaysi server ekanini so'raydi.
+- Savolda davr bo'lmasa, hal bo'lmagan insident yoshidan qat'i nazar ro'yxatga kiradi.
+- «Serverlar yaxshimi?» kabi savolga kod barcha faol serverlardan javob yig'adi, model chaqirilmaydi.
+- To'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi.
+
+**Ikkinchi bosqich: qadamlar soni va yaroqsiz matn.**
+
+- O'qilgan ma'lumot savolga yetarli bo'lsa, keyingi qadam qisqa javob bo'ladi. Bu faqat savoldagi har bir so'z kodga
+  ma'lum bo'lganda ishlaydi. Sabab so'ralmagan savolga model gipoteza yoza olmaydi.
+- «Qaysi serverda CPU yuqori?» va «Qaysi biri yomonroq?» savollariga kod barcha faol serverlarni solishtirib javob beradi.
+- Kod argumentni tuzatsa, suhbat tarixida ham tuzatilgan chaqiruv turadi: aks holda model olib tashlangan filtrni
+  javobida takrorlardi.
+- Bir so'z yoki iborani takrorlab qolgan matn xato deb belgilanadi, javob sifatida ko'rsatilmaydi.
+
+**Uchinchi bosqich: tez-tez so'raladigan savollar.**
+
+- «Oxirgi insident qaysi?» va «web-01 nega sekin?» savollariga kod to'liq javob beradi.
+- «Xotira bo'yicha alert bormi?» savolida faqat shu mavzudagi alertlar o'qiladi: model disk alertini «xotira» deb aytgan edi.
+- Model faqat savolda yoki o'qilgan ma'lumotda uchragan insident raqamini so'ray oladi.
+- Disk to'lishi yoki anomaliya balli yolg'iz o'zi sekinlik sababi deb aytilmaydi.
+
+Tizim matni va vositalar sxemasi o'zgarmadi. Yakuniy qadam ko'rsatmalari va grammatikasi o'zgargani uchun prompt
+versiyasi `p15`.
+
+Kod olti marta alohida tekshiruvdan o'tdi: 10, 7, 14, 11, 7 va 6 ta kamchilik topildi, hammasi ko'rib chiqildi. Eng
+muhimlari bir turda edi: qoida o'zi tushunmagan savolga ham qo'llanardi. Masalan, «Kechki alertlar» da davr tanilmay,
+sanoq 24 soatlik bo'lib qolardi, «Oxirgi insidentni kim yopdi?» esa erta yopilardi. Shuning uchun taqiqlangan so'zlar
+ro'yxati o'rniga ruxsat etilgan so'zlar ro'yxati qo'yildi: savolda bitta notanish so'z bo'lsa ham, qarorni model
+qabul qiladi. Topilgan savollar testga qo'shildi. Yordamchi testlari: 808 ta o'tdi, 14 tasi o'tkazib yuborildi
+(asosan haqiqiy model talab qiladiganlari).
+
+#### O'lchov
+
+Javob mazmunini tekshirish uchun [`live-dev`](../assistant/eval/live-dev/README.md) to'plami yozildi: 45 savol, shundan
+5 tasi umumiy ahvol, 3 tasi server so'rash, 37 tasi jonli o'qishni talab qiladi. Yurishlar bitta noutbukda, haqiqiy
+model (Qwen3.5-4B Q4) bilan o'tdi. Har kod har savolda bir marta o'lchandi, istisnolar quyida aytilgan.
+
+| Kod | LD01–LD28 | LD29–LD35 | LD36–LD45 | Jonli savol medianasi |
+|---|---|---|---|---|
+| Tuzatishdan oldin (`4f240a1`) | 11 / 28 | 3 / 7 | 0 / 10 | 149,9 s |
+| Birinchi bosqich (`1b636ae`) | 20 / 28 | – | – | 154,3 s |
+| Ikkinchi bosqich (`fe4f10c`) | 24 / 28 | **5 / 7** | – | 71,5 s |
+| Uchinchi bosqich boshi (`7701900`) | 26 / 28 | 7 / 7 | **7 / 10** | 73,0 s |
+| Yakuniy kod (`4f82a53`) | 28 / 28 | 6 / 7 | 10 / 10 | 68,2 s |
+
+Mediana har yurishdagi barcha `live` savollar bo'yicha; `4f240a1` qatorida u LD01–LD28 yurishidan olingan.
+
+Qalin sonlar eng ishonchlisi: bu savollar shu kod birinchi marta yurgizilishidan oldin yozilgan, kod ulardagi xatolarni
+hali ko'rmagan. Qolgan ustunlarda kod aynan shu savollardagi xatolarni ko'rib tuzatilgan, shuning uchun o'sish qisman
+to'plamga moslashishdir.
+
+O'lchov haqida to'rtta eslatma:
+
+- **Baho qattiqlashdi.** `fe4f10c` yurishidan keyin javoblarni o'qiganda uchta noto'g'ri javob o'tgan deb sanalgani
+  ko'rindi. Baholash qoidasi qattiqlashtirildi va barcha saqlangan yurishlarga qayta qo'llandi. Jadvalda yangi qoida
+  bo'yicha sonlar turibdi (`fe4f10c` eski qoidada 27 / 28 edi). LD33 qoidasi keyinroq, xuddi shu sabab bilan qattiqlashdi.
+- **Bitta savolda o'lchovlar eskirgan edi.** `4f240a1` ning birinchi yurishida LD21 uchun sinov bazasidagi o'lchovlar
+  eskirib qolgan. Yangi o'lchov bilan u o'tdi, ya'ni eski kod natijasini 12 / 28 deb o'qish ham mumkin.
+- **Takrorlangan yurish.** Eski kodning LD36–LD45 dagi birinchi yurishi 0 / 10 berdi, lekin o'sha paytda noutbuk sekinlashib,
+  model sekundiga 1,1 token yozgan (boshqa yurishlarda median 2,55–3,06 token/s). Shu sababli u bir marta takrorlandi va
+  yana 0 / 10 chiqdi. Takrorda ham ikki savol (LD41, LD42) sekin o'tdi va noutbuk bir qismini batareyada ishladi, shuning
+  uchun bu ikkisidagi vaqt tugashini faqat kodga bog'lab bo'lmaydi. Javoblarni o'qiganda LD36 to'g'ri chiqdi: uni qoida
+  `db-01` tilga olingani uchun yiqitgan. Ya'ni mazmun bo'yicha eski kod 10 tadan 1 tasini topgan.
+- **Bir muallif, bir yurish.** Savollar, kutilgan javoblar va tuzatishlar bitta tomondan yozilgan. Yurishlar
+  takrorlanmagan, shuning uchun 1–2 savollik farq tasodif bo'lishi mumkin.
+
+Yakuniy yurishdagi 37 jonli javob baholash qoidasidan alohida, birma-bir o'qib ham chiqildi: 35 tasi to'g'ri, 1 tasi
+qisman to'g'ri (LD45: 86,4 % band disk «to'liq» deb aytilgan), 1 tasida javob yo'q (LD31 uchta o'qishdan keyin 180 s
+chegaraga yetdi). Noto'g'ri javob uchramadi.
+
+Javoblarning bir qismi endi modelniki emas: 37 tadan 12 tasini kod shabloni 0,2 soniya ichida berdi (`7701900` da 4 tasi edi).
+Model yozgan 25 javobdan 24 tasi o'tdi. Mediana vaqt ham qisman shu sababli kamaygan.
+
+Oltinchi tekshiruv yakuniy yurishdan keyin o'tdi. Eng muhim topilma: «Oxirgi insident yopilgan?» savolida modelning
+`resolved` filtri saqlanib, ochiq insident ko'rinmay qolishi mumkin edi. Tuzatishlar 45 savolda modelga beriladigan
+ma'lumotni o'zgartirmaydi, shuning uchun model yurishi takrorlanmadi. Kod javob beradigan 12 jonli savol va 5 umumiy ahvol
+savoli yangi kodda qayta tekshirildi va o'tdi, endi ular har CI yurishida tekshiriladi.
+
+**Cheklov.** So'z ro'yxati to'liq emas. Tanilmagan davr so'zi o'qishni kengaytiradi, sanoq ham keng oynaniki bo'ladi.
+Bu natijalar dev to'plamda olingan va yopiq sinov natijasini (§10.4) o'zgartirmaydi.

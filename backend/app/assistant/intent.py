@@ -153,6 +153,8 @@ _OWN_SUBJECT = re.compile(
 # "unda" and "o'shanda" also mean "then". They stand for a server next to what one server has.
 _THEN = re.compile(r"(?:unda|o'shanda)\b")
 _PER_SERVER = re.compile(r"\b(?:cpu|protsessor|ram|xotira|disk|yuklama|yuklan|swap|uptime)\w*")
+# "Diski-chi?" after a question about web-01: "and its disk?"
+_WHAT_ABOUT = re.compile(rf"(?:{_PER_SERVER.pattern}-?chi)")
 
 
 def reference(question: str) -> bool:
@@ -184,6 +186,8 @@ _SERVER_SELECTION = re.compile(
 
 def uses_history(question: str) -> bool:
     text = normalise(question)
+    if _WHAT_ABOUT.fullmatch(_phrase(question)):
+        return True
     # Ranking alert rules on "that server" still refers to a previous host.
     self_contained = re.sub(_POINTED, "", text)
     return bool(_REFERENCE.search(text) and not _SERVER_SELECTION.search(self_contained))

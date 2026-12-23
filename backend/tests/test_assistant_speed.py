@@ -38,6 +38,22 @@ from tests.assistant_helpers import NOW, ro_conn, seed, tool_ctx
                 {"hostname": "web-01", "metric": "disk.used_percent", "window_minutes": 60},
             ),
         ),
+        ("file-01 onlaynmi?", ["file-01"], ("get_server_status", {"hostname": "file-01"})),
+        ("db-01 da nima muammo bor?", ["db-01"], ("get_server_status", {"hostname": "db-01"})),
+        ("web-01 nega sekin ishlayapti?", ["web-01"], None),  # answered by facts.py
+        (
+            "Insident sababini tushuntir: web-01",
+            ["web-01"],
+            ("get_incident", {"latest_cause": True, "hostname": "web-01"}),
+        ),
+        (
+            "web-01 protsessori hozir necha foiz band?",
+            ["web-01"],
+            (
+                "get_metric_summary",
+                {"hostname": "web-01", "metric": "cpu.percent", "window_minutes": 15},
+            ),
+        ),
         ("Qaysi serverlar onlayn, keyin ularni qayta ishga tushir?", [], None),
         ("web-01 va db-01 holati nima?", ["web-01", "db-01"], None),
         ("db-01 da oxirgi 45 daqiqada RAM bandligi qancha?", [], None),
@@ -79,7 +95,9 @@ def test_compact_final_schemas_preserve_evidence_and_citation_constraints() -> N
     (explain,) = step_schema(enums, allow_tools=False, short_final="explain")["anyOf"]
     explanation = explain["properties"]["args"]["properties"]
     assert re.fullmatch(explanation["answer"]["pattern"], "Sabab CPU yuklanishi.")
-    assert not re.fullmatch(explanation["answer"]["pattern"], "Sabab 99 foiz yuklanish.")
+    # Digits are allowed: a ban also forbids "web-01". The post-check flags an invented value.
+    assert re.fullmatch(explanation["answer"]["pattern"], "web-01 da CPU 97.2% band.")
+    assert not re.fullmatch(explanation["answer"]["pattern"], "a" * 141 + ".")
     evidence = explanation["hypotheses"]["items"]["properties"]["evidence"]
     assert evidence["minItems"] == evidence["maxItems"] == 1
     assert evidence["items"]["required"] == ["block", "fact"]

@@ -18,14 +18,14 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.assistant import facts, first_read, intent, knowledge, postcheck
+from app.assistant import facts, first_read, grounding, intent, knowledge, postcheck
 from app.assistant.format import Block, render_excerpt, truncation_note, utf8_bytes
 from app.assistant.llm import LlmClient, LlmUnavailable, StreamEnd
 from app.assistant.prompts import (
@@ -33,6 +33,8 @@ from app.assistant.prompts import (
     KNOWLEDGE_ONLY,
     PROMPT_CANARY,
     PROMPT_VERSION,
+    SHORT_TOKENS,
+    ShortFinal,
     knowledge_schema,
     step_schema,
     system_prompt,
@@ -49,6 +51,7 @@ from app.assistant.tools import (
     ToolContext,
     ToolRefused,
     canonical_call,
+    incident_ids,
     row,
     run_tool,
     search_knowledge,
@@ -96,14 +99,26 @@ NO_EVIDENCE = "dalil yetarli emas"
 
 class FinalExplain(FinalAnswer):
     hypotheses: list[Hypothesis] = Field(max_length=3)
-    missing_data: list[str] = Field(max_length=3)
+    missing_data: list[str] = Field(default_factory=list, max_length=3)
 
 
 # After this share of the time limit a question that already has data gets its final step. On the
 # laptop one step takes 20-60 s, and dev questions that kept reading ended as a timeout with the
 # answer already in hand (thesis 12 s.12.3).
 FINISH_AT = 0.4
-CAUSE_WORDS = ("sabab", "nega", "nima uchun", "postmortem", "why", "cause", "почему", "причин")
+CAUSE_WORDS = (
+    "sabab", "nega", "nima uchun", "nimaga", "nimadan", "postmortem", "why", "cause", "reason",
+    "почему", "причин", "из-за", "отчего",
+)  # fmt: skip
+
+# Said once the data for the whole answer is read.
+FINAL_HINT = {
+    "answer": "Bir gapda faqat so'ralgan natijani ayting. Topilgan bo'lsa, qaysi serverda ekanini "
+    "ham ayting. Sanashda jami 0 bo'lsa, 0 deb ayting. "
+    "Sabab yoki taxmin qo'shmang.",
+    "items": "Har bir elementni server nomi bilan qisqa sanang; ko'rsatilmaganlari bo'lsa, ayting. "
+    "Sabab yoki taxmin qo'shmang.",
+}
 
 CLARIFY_SERVER = "Qaysi serverni nazarda tutdingiz?"
 
@@ -433,6 +448,7 @@ class Orchestrator:
         self.t0 = time.monotonic()
         self.metrics: dict[str, Any] = {}
         self.steps: list[StepRecord] = []
+        self.reads: list[tuple[str, ToolArgs, Block]] = []  # list calls and what they returned
         self.filter_notes: list[str] = []
         self.question = ""
         self.skeleton: tuple[str, str] | None = None  # T2: (facts block id, facts text)
@@ -445,6 +461,8 @@ class Orchestrator:
     def _refusal(self, reason: str, flags: list[dict[str, Any]] | None = None) -> Outcome:
         """12b: cannot_do (status `refused`) only when the question asks to DO something (or for a
         secret); any other question that cannot be answered is `insufficient_data`."""
+        if postcheck.degenerate(reason):
+            reason, flags = "model sababini yoza olmadi.", [{"flag": "degenerate_answer"}]
         checked = postcheck.check(reason, [], set(), [], question=self.question)
         flags = [*(flags or []), *checked.flags]
         if self._is_action():
@@ -544,24 +562,28 @@ class Orchestrator:
             assert found is not None
             return found
         spec = facts.detect(question, self.ctx.enums.hosts, now)
+        if spec is None:  # "Salom, serverlar yaxshimi?"
+            core = self.intent.core(question, self.s.assistant_name)
+            spec = facts.detect(core, self.ctx.enums.hosts, now)
+            spec = spec if spec and spec.complete else None
         made = None
         if spec:
             try:
                 made = await facts.skeleton(self.ctx, spec)
             except OutsideData as e:  # a brief of a day before the data (reviewer, after test v2)
-                step = StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(), "refused")
+                step = StepRecord(len(self.steps) + 1, spec.tool, spec.args(), "refused")
                 step.note = "outside_data"
                 self.steps.append(step)
                 return self._refusal(str(e))
             except DBAPIError as e:  # an observation, not a crash: the model path continues
                 await self.ctx.conn.rollback()
-                self.steps.append(StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(),
+                self.steps.append(StepRecord(len(self.steps) + 1, spec.tool, spec.args(),
                                              "db_error", note=type(e.orig).__name__ if e.orig
                                              else "DBAPIError"))  # fmt: skip
         if spec and made:  # T2: brief / postmortem facts computed in code, before the model
             block, facts_text = made
             self.skeleton = (block.block_id, facts_text)
-            rec = StepRecord(len(self.steps) + 1, f"{spec.kind}_facts", spec.args(), "ok",
+            rec = StepRecord(len(self.steps) + 1, spec.tool, spec.args(), "ok",
                              block.block_id, f"{block.rows_shown}/{block.rows_total}",
                              block.tokens, "facts_skeleton")  # fmt: skip
             self.steps.append(rec)
@@ -569,6 +591,8 @@ class Orchestrator:
             data = {"n": rec.n, "tool": rec.tool, "label": label, "args": rec.args,
                     "duplicate": False, "auto": True}  # fmt: skip
             self.emit(Event("step", data))
+            if spec.complete:
+                return Outcome("ok", facts_text, [block.block_id])
             note = facts.INSTRUCTION[spec.kind].format(block=block.block_id)
             messages.append({"role": "user", "content": f"{block.text}\n{note}"})
         planned = (
@@ -582,12 +606,14 @@ class Orchestrator:
         seen: dict[str, str] = {}  # canonical tool call -> block id (or outcome)
         tool_calls = 0
         allow_tools = True
-        short_final: Literal["answer", "explain"] | None = None
+        repeats = 0
+        short_final: ShortFinal | None = None
+        details = grounding.needs_details(question) or self.skeleton is not None
         while True:
             n = len(self.steps) + 1
             if tool_calls >= self.s.assistant_max_steps:
                 allow_tools = False
-            if allow_tools and planned is None and (late := self._late_final()):
+            if short_final is None and planned is None and (late := self._late_final()):
                 allow_tools, short_final = False, late
                 self._mark("late_final_s")
                 messages.append(
@@ -603,7 +629,14 @@ class Orchestrator:
                 step_text = json.dumps({"tool": tool, "args": args}, ensure_ascii=False)
                 model_timing = {}
             else:
-                schema = step_schema(enums, allow_tools=allow_tools, short_final=short_final)
+                seen_ids = incident_ids(
+                    [question, *(b.text for b in self.ctx.blocks)]
+                    + [text for turn in self.ctx.history for text in turn]
+                )
+                schema = step_schema(
+                    enums, allow_tools=allow_tools, short_final=short_final, explain=details,
+                    incident_ids=seen_ids,
+                )  # fmt: skip
                 stream, guard = AnswerStream(), CanaryGuard()
                 end: StreamEnd | None = None
                 max_tokens = (
@@ -612,7 +645,7 @@ class Orchestrator:
                     else self.s.assistant_step_max_tokens
                 )
                 if short_final is not None:
-                    max_tokens = min(max_tokens, 180 if short_final == "explain" else 144)
+                    max_tokens = min(max_tokens, SHORT_TOKENS[short_final])
                 async for item in self.llm.chat_stream(
                     messages, schema=schema, max_tokens=max_tokens
                 ):
@@ -631,6 +664,27 @@ class Orchestrator:
                     obj = json.loads(step_text, strict=False)  # raw newlines in the answer are fine
                     tool, args = obj["tool"], obj["args"]
                 except (ValueError, KeyError, TypeError):
+                    if stream.closed and end.finish_reason == "length" and self.ctx.blocks:
+                        # The token limit cut the JSON after a complete answer text: keep the text
+                        # (post-check still applies) and cite what was read.
+                        self.steps.append(StepRecord(n, "answer", {}, "final", llm=model_timing,
+                                                     note="cut_after_answer"))  # fmt: skip
+                        rest = (
+                            step_text.rpartition('"citations"')[2]
+                            if '"citations"' in step_text
+                            else ""
+                        )
+                        cited = (
+                            re.findall(r'"([dk][0-9]{1,3})"', rest)
+                            or [b.block_id for b in self.ctx.blocks if b.block_id.startswith("d")][
+                                -8:
+                            ]
+                        )
+                        unsure = "yetarli" in guard.text or "ma'lumot yo'q" in guard.text
+                        out = self._final("answer", {"answer": guard.text, "citations": cited,
+                                                     "insufficient_data": unsure})  # fmt: skip
+                        out.flags.append({"flag": "cut_after_answer"})
+                        return out
                     self.steps.append(
                         StepRecord(n, "?", {}, "invalid", llm=model_timing, note=step_text[:200])
                     )
@@ -668,6 +722,7 @@ class Orchestrator:
                 llm=model_timing,
             )
             self.steps.append(rec)
+            args = grounding.one_period(args, question, now.astimezone(UTC).date())
             try:
                 parsed = validate_args(tool, args, enums, code_selected=code_selected)
             except (ValidationError, ValueError) as e:
@@ -681,19 +736,33 @@ class Orchestrator:
                 )
                 tool_calls += 1
                 continue
-            parsed, scoped = host_scope(
-                tool, parsed, known, question, first=not self.ctx.blocks, inferred=inferred
-            )
+            hint = ""
+            if code_selected:
+                parsed, scoped = host_scope(tool, parsed, known, question, first=True)
+            else:
+                parsed, scoped, hint = self._ground(tool, parsed, known, inferred=inferred)
             if scoped:
                 rec.note = scoped
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
+            if scoped and not code_selected:  # the model sees the call that ran, not its own one
+                ran = {"tool": tool, "args": rec.args}
+                messages[-1]["content"] = json.dumps(ran, ensure_ascii=False)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"
                 return self._remark() or self._refusal(parsed.reason)
             self._mark("first_step_s")
+            if not code_selected and self._server_missing(tool, known):
+                rec.outcome, rec.note = "refused", "server_not_named"
+                self.messages = messages[:2]
+                alt = await self._knowledge_only(enums, fallback=True) if enums.knowledge else None
+                return alt or Outcome("ok", CLARIFY_SERVER, insufficient_data=True)
             # "Same tool + same arguments": compared after validation (defaults filled in) and with
             # ids resolved, so a short ref and the full uuid of one incident are the same call.
             canonical = await canonical_call(self.ctx, tool, parsed)
+            within = None if code_selected else grounding.contained(tool, parsed, self.reads)
+            if within and canonical not in seen:
+                seen[canonical] = within
+                rec.note = "; ".join(filter(None, [rec.note, f"contained_in {within}"]))
             duplicate = canonical in seen
             label = "takroriy chaqiruv (bajarilmadi)" if duplicate else STEP_LABELS[tool]
             self.emit(Event("step", {"n": n, "tool": tool, "label": label, "args": rec.args,
@@ -701,14 +770,24 @@ class Orchestrator:
             tool_calls += 1
             if duplicate:
                 rec.outcome = "duplicate"
+                repeats += 1
+                # A cause or a comparison is not in a list: after the first repeat the details may
+                # still be read.
+                more = details or len(known) > 1
+                allow_tools = bool(within) and repeats == 1 and more
+                if not allow_tools and not details:
+                    short_final = self._short_final(tool)
+                then = (
+                    "Kerak bo'lsa boshqa vosita bilan tafsilotni o'qing, bo'lmasa javob bering."
+                    if allow_tools
+                    else "Endi javob bering."
+                )
                 messages.append(
                     {
                         "role": "user",
-                        "content": f"Bu chaqiruv allaqachon bajarilgan "
-                        f"({seen[canonical]}). Endi javob bering.",
+                        "content": f"Bu chaqiruv allaqachon bajarilgan ({seen[canonical]}). {then}",
                     }
                 )
-                allow_tools = False
                 continue
             try:
                 result = await run_tool(self.ctx, tool, parsed)
@@ -748,7 +827,8 @@ class Orchestrator:
                 f"{b.rows_shown}/{b.rows_total}",
             )
             seen[canonical] = b.block_id
-            messages.append({"role": "user", "content": b.text})
+            self.reads.append((tool, parsed, b))
+            messages.append({"role": "user", "content": b.text + hint})
             if code_selected:
                 # This exact read already satisfies the selected scope. Still use the normal
                 # constrained final schema, validation, postcheck, and citation handling.
@@ -775,10 +855,7 @@ class Orchestrator:
                     hint = "Ko'rsatilgan barcha elementlarni sanang; qolganlari bo'lsa, ayting."
                 else:
                     short_final = "answer"
-                    hint = (
-                        "Bir gapda faqat so'ralgan natijani ayting. "
-                        "Sanashda jami 0 bo'lsa, 0 deb ayting."
-                    )
+                    hint = FINAL_HINT["answer"]
                 messages.append({"role": "user", "content": hint})
 
             filt = unasked_filter(tool, parsed, question)
@@ -787,6 +864,15 @@ class Orchestrator:
                 if retry is not None:
                     tool_calls += 1
                     messages.append({"role": "user", "content": retry})
+            if (
+                not code_selected
+                and (b.rows_total > 0 or tool in grounding.DEFAULT_HOURS)
+                and grounding.answered_by(
+                    tool, parsed, self.intent.core(question, self.s.assistant_name), known
+                )
+            ):
+                allow_tools, short_final = False, self._short_final(tool)
+                messages.append({"role": "user", "content": FINAL_HINT[short_final]})
 
     async def _retry_without(
         self,
@@ -827,6 +913,7 @@ class Orchestrator:
         b = result.block
         rec.block_id, rec.tokens, rec.rows = b.block_id, b.tokens, f"{b.rows_shown}/{b.rows_total}"
         seen[canonical] = b.block_id
+        self.reads.append((tool, args, b))
         self.filter_notes.append(
             f"{first_block} `{name}={value}` filtri bilan 0 qator qaytardi; savolda bu filtr "
             f"so'ralmagan, shuning uchun {b.block_id} filtrsiz o'qildi"
@@ -849,7 +936,19 @@ class Orchestrator:
                 "Javob bera olmadim: model javobi sxemaga mos emas.",
                 flags=[{"flag": "invalid_final"}],
             )
+        if postcheck.degenerate(fa.answer):
+            return Outcome(
+                "error",
+                "Javob bera olmadim: model yaroqsiz matn yozdi.",
+                flags=[{"flag": "degenerate_answer"}],
+            )
         texts = [b.text for b in self.ctx.blocks]
+        named, renamed = postcheck.name_servers(fa.answer, texts)
+        if renamed:
+            fa = fa.model_copy(update={"answer": named})
+            self.steps[-1].note = "; ".join(
+                filter(None, [self.steps[-1].note, f"id_as_server: {', '.join(renamed)}"])
+            )
         checked_text = fa.answer
         extra = ""
         kept: list[Hypothesis] = []
@@ -857,7 +956,11 @@ class Orchestrator:
         if isinstance(fa, FinalExplain):
             # 11a-3 A2: a hypothesis stands only on evidence from a data block of THIS question
             for h in fa.hypotheses:
-                ev = [e for e in h.evidence if e.block in own_blocks]
+                ev = [
+                    e
+                    for e in h.evidence
+                    if e.block in own_blocks and not postcheck.degenerate(e.fact)
+                ]
                 if ev:
                     kept.append(h.model_copy(update={"evidence": ev}))
                 else:
@@ -889,7 +992,7 @@ class Orchestrator:
         )
         if isinstance(fa, FinalExplain) and not checked.rejected:
             out.hypotheses = [h.model_dump() for h in kept]
-            out.missing_data = list(fa.missing_data)
+            out.missing_data = [x for x in fa.missing_data if not postcheck.degenerate(x)]
             if dropped:
                 out.missing_data.append(f"{NO_EVIDENCE} ({', '.join(dropped)})")
                 out.flags.append({"flag": "hypothesis_without_evidence", "causes": dropped})
@@ -935,7 +1038,47 @@ class Orchestrator:
                 out.flags.append({"flag": "unasked_filter_retry"})
         return out
 
-    def _late_final(self) -> Literal["answer", "explain"] | None:
+    def _ground(
+        self, tool: str, parsed: ToolArgs, known: list[str], *, inferred: bool
+    ) -> tuple[ToolArgs, str, str]:
+        """The call as wide as the question: (arguments, note for the audit, note for the model)."""
+        parsed, note = host_scope(
+            tool, parsed, known, self.question, first=not self.ctx.blocks, inferred=inferred
+        )
+        if (
+            not known
+            and getattr(parsed, "hostname", None) is not None
+            and grounding.every_server(tool, self.question)
+            and not ROLE_HOST.search(normalise(self.question))
+        ):
+            parsed, note = parsed.model_copy(update={"hostname": None}), "host_not_in_question"
+        today = self.ctx.now.astimezone(UTC).date()
+        wide, dropped = grounding.widen(tool, parsed, self.question, today)
+        said = ", ".join(f"{k}={v}" for k, v in dropped.items())
+        # Names only: the model repeated a dropped value ("critical", "resolved") in its answer.
+        names = ", ".join(dropped)
+        hint = f"\nEslatma: savolda yo'q filtr olib tashlandi ({names})." if dropped else ""
+        notes = [note, f"not_in_question: {said}" if dropped else ""]
+        hours = getattr(wide, "since_hours", None)
+        if hours is not None and hours != getattr(parsed, "since_hours", None):
+            notes.append(f"latest: since_hours={hours}")
+            hint += f"\nEslatma: eng oxirgisini topish uchun {hours // 24} kun o'qildi."
+        minutes = getattr(wide, "window_minutes", None)
+        if minutes != getattr(parsed, "window_minutes", None):
+            notes.append(f"now: window_minutes={minutes}")
+        return wide, "; ".join(filter(None, notes)), hint
+
+    def _server_missing(self, tool: str, known: list[str]) -> bool:
+        """The first read would be about one server although the question names none of several."""
+        first = not known and not self.ctx.blocks
+        several = len(self.ctx.enums.hosts) > 1
+        return first and several and grounding.server_missing(tool, self.question)
+
+    def _short_final(self, tool: str) -> ShortFinal:
+        listed = tool in grounding.DEFAULT_HOURS and grounding.asks_items(self.question)
+        return "items" if listed else "answer"
+
+    def _late_final(self) -> ShortFinal | None:
         """The final step to take now, None while there is time or nothing to answer from. A
         request for an action keeps its steps: a proposal is made by a tool call."""
         late = time.monotonic() - self.t0 >= FINISH_AT * self.s.assistant_timeout_seconds

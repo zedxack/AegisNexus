@@ -340,3 +340,45 @@ test bilan (`backend/tests/test_assistant_t2.py`).
 * **Server nomi:** suhbatda server bo'lmasa, u so'raladi. Ishora orqali topilgan server bo'yicha amal taklif qilinmaydi (o'zgarmadi).
 * **Vaqt:** chegaraning 40 % i o'tgach, ma'lumot yig'ilgan bo'lsa, keyingi qadam yakuniy javob (amal so'ralgan savoldan tashqari).
 * **O'zgarmaydi:** tizim prompti (`p13`), tasdiqlash yo'li, `aegis_assistant` roli, taklif qoidalari.
+
+### T7 — Ro'yxat o'qish savoldan tor bo'lmaydi (2026-12-22, Stage 12c)
+* **Sabab:** jonli dev yurishida model `list_alerts` va `list_incidents` ga savolda yo'q server, qoida, daraja yoki
+  bugungi sanani qo'shib, bor alertlarni «0 ta» dedi (tezis 12, §12.3). Prompt buni allaqachon taqiqlaydi, shuning
+  uchun qoida kodda: `backend/app/assistant/grounding.py`.
+* **Filtr:** savolda asosi yo'q daraja, qoida va davr olib tashlanadi. Davr faqat standart oyna uni qoplasa
+  olib tashlanadi. Salomlashuv («Xayrli kun») davr hisoblanmaydi. Davrsiz «oxirgi insident» 30 kunlik oynada qidiriladi.
+  O'zgarish modelga aytiladi va auditga yoziladi.
+* **Cheklov:** so'z ro'yxati to'liq bo'la olmaydi. Tanilmagan so'z o'qishni toraytirmaydi, kengaytiradi, lekin unda sanoq
+  ham keng oynaniki bo'ladi (masalan 2 soat o'rniga 24 soat). Qatorlarda vaqt, daraja va qoida ko'rinib turadi.
+* **Takror:** to'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi. Savolda daraja yoki qoida aytilgan bo'lsa, u
+  bajariladi: aniq sanoqni model emas, kod beradi. Sabab, tafsilot yoki taqqoslash so'ralsa, yana bir o'qishga ruxsat bor.
+* **Server nomi:** bitta server ko'rsatkichi so'ralib, server aytilmasa, model tanlagan server emas, savol qaytariladi.
+* **Eski ochiq insident:** savolda davr bo'lmasa, hal bo'lmagan insident yoshidan qat'i nazar ro'yxatga kiradi.
+* **Umumiy ahvol:** «Serverlar yaxshimi?» kabi butun savolga kod barcha faol serverlardan javob yig'adi (T2 dagi tamoyil), model
+  chaqirilmaydi.
+* **Qadam tejash:** maqsad noutbukda model qadami 25–40 s oladi. O'qilgan ma'lumot savolning o'ziga yetarli bo'lsa, keyingi
+  qadam qisqa javob bo'ladi (bir gap yoki elementlar ro'yxati). Bu faqat savoldagi har bir so'z ma'lum bo'lganda ishlaydi:
+  bitta notanish so'z («kim», «birinchi», «tuzatib») bo'lsa ham model o'zi davom etadi. Sabab yoki tafsilot so'ralmagan savolga gipoteza yozish
+  grammatikada yopiq. Token chegarasi JSON ni kesib qo'ysa, tugallangan javob matni saqlanadi.
+* **«Qaysi serverda ...»:** bitta ko'rsatkich bo'yicha savolga kod barcha faol serverlarning oxirgi qiymatidan javob beradi:
+  vositalar bittalab o'qiydi, model esa o'zi tanlagan bitta serverga qarab javob bergan.
+* **«Qaysi biri yomonroq?»:** serverlarni kod tartiblaydi va qoidani javobda aytadi: oflayn server, critical alertlar, warning
+  alertlar, hal bo'lmagan insidentlar soni. Model warning'ni critical'dan yuqori qo'ygan edi.
+* **«Oxirgi insident», «yangi alert»:** birinchisiga kod bitta qatordan javob beradi. Ikkinchisida faqat so'ralgan davrda
+  boshlanganlari o'qiladi (odatda ro'yxatga hali yonib turgan eski alertlar ham kiradi). Ikkalasi ham savol to'liq tushunilgandagina.
+* **Mavzu:** «Xotira bo'yicha alert bormi?» savolida faqat shu mavzudagi alertlar o'qiladi. Model disk alertini «xotira» deb
+  aytgan edi.
+* **Insident raqami:** `get_incident` grammatikasi faqat savolda, suhbatda yoki o'qilgan ma'lumotda uchragan raqamlarni taklif
+  qiladi: model raqamni o'zidan to'qib, bir qadamni behuda sarflardi. Javobda raqam server o'rnida turib qolsa («iaa3e0d
+  serverida»), kod uni shu insidentning serveri bilan almashtiradi va qadam izohiga yozadi.
+* **Modelga ko'rinadigan chaqiruv:** kod argumentni tuzatsa, suhbat tarixida ham tuzatilgan chaqiruv turadi. Aks holda model olib
+  tashlangan «critical» yoki «resolved» ni javobida takrorlardi.
+* **Yaroqsiz matn:** bir so'z yoki iborani takrorlab qolgan javob `degenerate_answer` xatosi bo'ladi, javob sifatida ko'rsatilmaydi.
+* **Bitta server:** «nima muammo bor», «onlaynmi» savollarida birinchi o'qishni kod tanlaydi. «Nega sekin», «nega javob
+  bermayapti» savoliga kod to'liq javob beradi: holat, oxirgi signal, yonib turgan alertlar, so'nggi o'lchovlar, 7 kun ichida hal bo'lgan
+  insidentlar (ko'pi bilan 3 ta) va alert turidan kelib chiqadigan ehtimoliy sabab. Disk to'lishi yoki anomaliya balli yolg'iz
+  o'zi sabab deb aytilmaydi. «Ishlamayapti» deyilgan server onlayn bo'lsa, sabab emas, hozir ko'rinayotgan muammo aytiladi.
+* **O'lchovga ta'siri:** baholovchi model argumentini emas, kod tuzatgan argumentni ko'radi. Dastlabki qiymat qadam izohida
+  (`not_in_question`) saqlanadi.
+* **Prompt versiyasi:** `p15`. Tizim matni o'zgarmagan, yakuniy qadam ko'rsatmalari va grammatikasi o'zgargan.
+* **O'zgarmaydi:** tizim matni, vositalar sxemasi, `aegis_assistant` roli, taklif qoidalari.

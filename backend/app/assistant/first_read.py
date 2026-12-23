@@ -3,6 +3,8 @@
 import re
 from typing import Any
 
+from app.assistant.grounding import NOW_MINUTES
+
 _APOSTROPHES = str.maketrans(dict.fromkeys("ʻʼ’‘´", "'"))
 
 _ONLINE = re.compile(
@@ -13,7 +15,19 @@ _ALERTS = re.compile(r"(?:alertlar|ogohlantirishlar) (?:sababi nima|ro'yxati)")
 _LATEST_CAUSE = re.compile(
     r"(?:oxirgi|so'nggi|eng so'nggi) insident(?:ning)? sababi (?:nima|qanday)"
 )
-_STATUS = re.compile(r"(?:serveri )?(?:holati|roli) (?:nima|qanday)")
+_STATUS = re.compile(
+    r"(?:serveri )?(?:hozir )?(?:(?:holati|ahvoli|roli) (?:nima|qanday|qalay)|qanday holatda"
+    r"|onlaynmi|online ?mi|oflaynmi|offline ?mi|ishlayaptimi|ishlab turibdimi"
+    r"|(?:nima|qanday|qanaqa|biror) muammo(?:lar)? (?:bor|bormi))"
+)
+_INCIDENT_CAUSE = re.compile(
+    r"(?:oxirgi |so'nggi )?insident(?:i|ining|ning|ini)? "
+    r"(?:sababi (?:nima|qanday)|sababini (?:tushuntir|ayt)\w*(?: ber\w*)?)"
+)
+_CURRENT = re.compile(
+    r"(?P<metric>cpu|protsessor|ram|xotira)(?:si|i|ning)?(?: yuklanishi| bandligi)? "
+    r"(?:hozir )?(?:necha foiz|qancha)(?: band)?"
+)
 _METRIC = re.compile(
     r"oxirgi (?P<minutes>[1-9][0-9]{0,3}) daqiqada (?:o'rtacha )?"
     r"(?P<metric>cpu|ram) (?:yuklanishi|bandligi) qancha"
@@ -37,11 +51,22 @@ def plan(question: str, hosts: list[str]) -> tuple[str, dict[str, Any]] | None:
     if len(hosts) != 1:
         return None
     host = hosts[0]
+    if last := re.fullmatch(rf"(.+?)[:,]? {re.escape(host)}", q):  # "Insident sababi nima: web-01"
+        q = f"{host} {last[1]}"
     if not q.startswith(host):
         return None
     request = re.sub(r"^(?:da|ning|serverida|serverining) ", "", q[len(host) :].strip())
     if _STATUS.fullmatch(request):
         return "get_server_status", {"hostname": host}
+    if _INCIDENT_CAUSE.fullmatch(request):
+        return "get_incident", {"latest_cause": True, "hostname": host}
+    if match := _CURRENT.fullmatch(request):
+        cpu = match["metric"] in ("cpu", "protsessor")
+        return "get_metric_summary", {
+            "hostname": host,
+            "metric": "cpu.percent" if cpu else "mem.percent",
+            "window_minutes": NOW_MINUTES,
+        }
     if match := _METRIC.fullmatch(request):
         metric = {"cpu": "cpu.percent", "ram": "mem.percent"}[match["metric"]]
         return "get_metric_summary", {
