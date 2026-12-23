@@ -12,7 +12,7 @@ kabi muhim.
 - learning-v3 savollari va bilim matnlarini qayta ishlatmang, so'zini almashtirib ham olmang.
 - Savollar, javoblar va bilim matnlarini Claude, Codex, chat yoki repoga bermang. Faqat uchta xesh
   va `--check` natijasi beriladi.
-- Fayllar faqat ZeD ning fleshkasida, `learning-v4/` papkasida saqlanadi.
+- Fayllar repodan tashqarida saqlanadi: ZeD noutbukidagi yopiq papkada yoki uning fleshkasida.
 
 ## Nima yoziladi
 

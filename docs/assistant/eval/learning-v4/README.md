@@ -24,6 +24,15 @@ Farqlar quyidagicha va ular birorta v4 savoli yozilishidan oldin belgilandi:
 Muallif uchun topshiriq: [AUTHOR.md](AUTHOR.md). Kod muallifi (Claude, Codex) savollarni yurishdan
 oldin ham, keyin ham o'qimaydi.
 
+### Saqlash bo'yicha tuzatish (2026-12-23, to'plam yozilishidan oldin)
+
+Muallif Gemini CLI bo'lib, uni ZeD ruxsati bilan noutbukdagi Claude sessiyasi ishga tushiradi. Gemini alohida papkada
+ishlaydi, unda faqat `AUTHOR.md` va SCHEMA nusxasi bor. Uning ekranga chiqargan matni saqlanmaydi, Claude faqat
+`--check` natijasini, fayl nomlarini va uchta xeshni ko'radi. To'plam repodan tashqarida, noutbukdagi yopiq papkada
+turadi, shuning uchun AUTHOR.md dagi «faqat fleshkada» qoidasi kengaytirildi.
+
+**Cheklov.** Papka noutbukdagi Claude sessiyasi uchun texnik jihatdan yopilmagan: uni o'qimaslik qoida bilan ta'minlanadi.
+
 ## Tartib
 
 1. Sardor tuzatishlari `main` ga qo'shiladi va dev o'lchovlari tugaydi.
