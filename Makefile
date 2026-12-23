@@ -96,6 +96,11 @@ SECONDS ?= 60
 fault:
 	./scripts/fault.sh $(NODE) $(KIND) $(SECONDS)
 
+# Defence demo (docs/demo.md): is everything ready? Reads only.
+.PHONY: demo-check
+demo-check:
+	@scripts/demo-check.sh
+
 # Experiments (Stage 7, docs/experiments.md). Runs in the BACKGROUND (nohup), log in experiments/logs/.
 #   make experiment PLAN=baseline REPEAT=5 MODE=detection
 #   make experiment-baseline          (detection, then full, one after the other)
