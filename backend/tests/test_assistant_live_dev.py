@@ -29,7 +29,8 @@ DEV = Path(__file__).resolve().parents[2] / "docs/assistant/eval/live-dev/items.
 
 def items(*groups: str) -> list[dict[str, Any]]:
     rows = [json.loads(line) for line in DEV.read_text(encoding="utf-8").splitlines()]
-    return [row for row in rows if row["group"] in groups]
+    only = os.environ.get("AEGIS_LIVE_DEV_ONLY", "").split(",")
+    return [r for r in rows if r["group"] in groups and (only == [""] or r["id"] in only)]
 
 
 def right(item: dict[str, Any], done: dict[str, Any]) -> bool:
@@ -65,6 +66,16 @@ async def live_seed(engine: AsyncEngine) -> None:
         )
 
 
+async def samples_until_now(engine: AsyncEngine) -> None:
+    """The run takes about an hour, and a real agent keeps sending."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE metric_samples SET ts = ts + (now() - (SELECT max(ts) FROM metric_samples))"
+            )
+        )
+
+
 @pytest.mark.usefixtures("enabled")
 async def test_status_questions_cover_every_server_without_the_model(
     api: httpx.AsyncClient, engine: AsyncEngine
@@ -97,12 +108,14 @@ async def test_live_dev_real_model(
     _, headers = await logged_in(engine, api, "viewer")
     results: dict[str, list[tuple[bool, float]]] = defaultdict(list)
     for item in items("status", "clarify", "live"):
+        await samples_until_now(engine)
         start = time.perf_counter()
         done = await ask(api, headers, question=item["question"])
         elapsed = (time.perf_counter() - start) * 1000
         ok = right(item, done)
         steps = [
             f"{s['tool']}{json.dumps(s.get('args') or {}, ensure_ascii=False)}:{s['outcome']}"
+            f" {s.get('note') or ''}".rstrip()
             for s in done["steps"]
         ]
         verdict = "PASS" if ok else "FAIL"

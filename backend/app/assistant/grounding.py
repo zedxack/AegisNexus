@@ -24,6 +24,7 @@ if TYPE_CHECKING:  # tools.py needs `names_period`
 
 DEFAULT_HOURS = {"list_alerts": 24, "list_incidents": 168, "list_actions": 168}
 LATEST_HOURS = 720
+NOW_MINUTES = 15  # "now" for a metric: one minute can be empty after a short agent pause
 
 # The question names a period. "sana" alone is the verb "count", "oyna" is a window, "marta" is
 # "times", "kechikish" is a delay, "kundalik" is "everyday", "tushgan" is "fallen".
@@ -57,6 +58,22 @@ _GREETING = re.compile(
     r"|\bhave a (?:good|nice|great) (?:day|evening|night|week\w*)\b"
     r"|\bдобр(?:ый|ое|ой|ого|ым) (?:день|дня|вечер\w*|утр\w*|ноч\w*)"
 )
+# "Hal bo'lmagan" is not "hal bo'lgan".
+_NOT_DONE = re.compile(r"\b(?:hal (?:bo'l|qilin|etil)|yopil|tuga|bartaraf \w+?)ma\w*|не ?реш\w*")
+_DONE = (
+    r"\b(?:resolved|closed|fixed|hal (?:bo'l|qilin|etil)|yopil|tugagan|bartaraf|реш|закры|устран)"
+)
+_STILL = (
+    r"\b(?:open|unresolved|active|firing|ochiq|yopilma|yon(?:ib|ayotgan)|faol|aktiv|hozir|hali"
+    r"|hal (?:bo'l|qilin|etil)ma|откры|актив|нереш|не реш|сейчас)"
+)
+_STATE = {
+    "resolved": re.compile(_DONE),
+    "closed": re.compile(_DONE),
+    "acknowledged": re.compile(r"\b(?:acknowledg|tasdiqlan|qabul qilin|принят|подтвержд)"),
+    "mitigating": re.compile(r"\b(?:mitigat|bartaraf|yumshat)"),
+}
+_ACTIVE = {"open": re.compile(_STILL), "firing": re.compile(_STILL)}
 _LATEST = re.compile(r"\b(?:oxirgi|so'nggi|songgi|last|latest|последн)")
 _SEVERITY = {
     "critical": re.compile(
@@ -122,13 +139,28 @@ def names_period(question: str) -> bool:
 def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolArgs, dict[str, Any]]:
     """`args` without the filters the question gives no reason for, and those dropped. Of the
     periods only "today" and one inside the default window are dropped: the default covers them.
-    Asking for the latest incident without a period looks 30 days back."""
+    Asking for the latest incident without a period looks 30 days back, in any state."""
+    q = normalise(question)
+    period = names_period(q)
+    if tool == "get_metric_summary" and not period:
+        minutes = getattr(args, "window_minutes", NOW_MINUTES)
+        return (
+            (args.model_copy(update={"window_minutes": NOW_MINUTES}), {})
+            if (minutes < NOW_MINUTES)
+            else (args, {})
+        )
     if tool not in DEFAULT_HOURS:
         return args, {}
-    q = normalise(question)
     given = {k: v for k, v in args.model_dump().items() if v is not None}
     drop: set[str] = set()
-    period = names_period(q)
+    latest = tool == "list_incidents" and not period and _LATEST.search(q) is not None
+    if name := {"list_alerts": "state", "list_incidents": "status"}.get(tool):
+        value = given.get(name)
+        asked = _STATE.get(str(value))
+        if asked and not asked.search(_NOT_DONE.sub(" ", q)):
+            drop.add(name)
+        if latest and value in _ACTIVE and not _ACTIVE[value].search(q):
+            drop.add(name)
     if not period:
         first = given.get("from_date") or given.get("to_date")
         if first == today:
@@ -143,12 +175,7 @@ def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolAr
             drop.add("rule_key")
     update: dict[str, Any] = dict.fromkeys(drop)
     kept = given.keys() - drop
-    if (
-        tool == "list_incidents"
-        and not period
-        and _LATEST.search(q)
-        and not kept & set(_PERIOD_FIELDS)
-    ):
+    if latest and not kept & set(_PERIOD_FIELDS):
         update["since_hours"] = LATEST_HOURS
     return (args.model_copy(update=update) if update else args), {k: given[k] for k in sorted(drop)}
 
@@ -174,6 +201,77 @@ def contained(tool: str, args: ToolArgs, reads: list[tuple[str, ToolArgs, Block]
 
 def needs_details(question: str) -> bool:
     return _DETAILS.search(normalise(question)) is not None
+
+
+_SUBJECT = {
+    "list_alerts": re.compile(r"alert|ogohlant|алерт|тревог|предупрежд"),
+    "list_incidents": re.compile(r"insident|hodisa|incident|инцидент"),
+    "list_actions": re.compile(r"\bamal(?:lar|i|ni|iy)?\b|playbook|\bactions?\b|действи|плейбук"),
+}
+_FAMILY = {
+    "cpu.": re.compile(r"\b(?:cpu|protsessor|processor|процессор|цп\b)"),
+    "mem.": re.compile(r"\b(?:ram|xotira|memory|памят|озу\b)"),
+    "disk.": re.compile(r"\b(?:disk|диск)"),
+    "swap.": re.compile(r"\bswap"),
+}
+_AMOUNT = re.compile(r"qancha|necha(?! ?ta)|foiz|%|how much|percent|сколько|процент")
+_CONDITION = re.compile(
+    r"holat|ahvol|vaziyat|onlayn|online|oflayn|offlayn|offline|ishlayap|muammo|status|статус"
+)
+# A second request, or one that needs more than what is listed.
+_MORE = re.compile(
+    r"\b(?:uning|ularning|ulardan|ularni|hamda|shuningdek|tavsiya|maslahat|taklif|nima qil"
+    r"|o'xshash|eng yaqin|similar|also|recommend|suggest|should|prognoz|trend|normal|также|похож)"
+    r"|\?.*\?|\b[0-9a-f]{8}-[0-9a-f]{4}|\bi[0-9a-f]{6}\b"
+)
+# The items are asked for, not their number, a yes or a no, or the server they are on.
+_ITEMS = re.compile(
+    r"\bsana(?:b|ng)?\b|ro'yxat|qaysilar|ko'rsat|\b(?:list|show)\b|покажи|перечисл|список|какие"
+    r"|\b(?:qaysi|qanday|qanaqa|which|what) "
+    r"(?:\w+ )?(?:alert|ogohlant|insident|hodisa|amal|playbook|incident|action)"
+)
+_ONE_FACT = re.compile(
+    r"nech(?:a|ta)|qancha|\bsoni\b|bormi|yo'qmi|bo'ldimi|bo'lganmi|qaysi|qayer|oxirgi|so'nggi|songgi"
+    r"|how many|\bany\b|which|where|there|\blast|latest|сколько|есть|какой|каком|последн"
+)
+
+
+_ANY_SERVER = re.compile(
+    r"\bqaysi (?:bir )?(?:server|xost|uzel|mashina)|\bqayer|\bkimda|\bwhich (?:server|host)"
+    r"|\bwhere\b|на как(?:ом|их) сервер|\bгде\b"
+)
+
+
+def answered_by(tool: str, args: ToolArgs, question: str, servers: int) -> bool:
+    """What `tool` just returned is all the question asks for, so the next step is the answer. A
+    model step costs 25-40 s on the target machine, and the model mostly repeated the same call.
+    `servers`: how many the question names. Unsure means False: the model decides."""
+    q = normalise(question)
+    if needs_details(q) or _MORE.search(q) or servers > 1:
+        return False
+    lists = {name for name, pattern in _SUBJECT.items() if pattern.search(q)}
+    metrics = [prefix for prefix, pattern in _FAMILY.items() if pattern.search(q)]
+    amount = _AMOUNT.search(q) is not None
+    if tool in DEFAULT_HOURS:
+        return lists == {tool} and not (metrics and amount)
+    if servers != 1 or lists:
+        return False
+    if tool == "get_metric_summary":
+        return (
+            amount and len(metrics) == 1 and str(getattr(args, "metric", "")).startswith(metrics[0])
+        )
+    return tool == "get_server_status" and not metrics and _CONDITION.search(q) is not None
+
+
+def every_server(tool: str, question: str) -> bool:
+    """A list for "which server ...?" is read for all of them, also after the model has looked at
+    one server of its own choice."""
+    return tool in DEFAULT_HOURS and _ANY_SERVER.search(normalise(question)) is not None
+
+
+def asks_items(question: str) -> bool:
+    q = normalise(question)
+    return _ITEMS.search(q) is not None or _ONE_FACT.search(q) is None
 
 
 def server_missing(tool: str, question: str) -> bool:

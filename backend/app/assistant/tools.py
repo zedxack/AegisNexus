@@ -149,6 +149,8 @@ class OnlineServers(ToolArgs):
 
 class LatestIncidentCause(ToolArgs):
     latest_cause: Literal[True]
+    hostname: str | None = None
+    _h = field_validator("hostname")(_host)
 
 
 class CurrentOpenIncidents(ToolArgs):
@@ -481,7 +483,7 @@ def validate_args(tool: str, args: Any, enums: Enums, *, code_selected: bool = F
         if tool == "get_server_status" and "online_only" in args:
             return OnlineServers.model_validate(args)
         if tool == "get_incident" and "latest_cause" in args:
-            return LatestIncidentCause.model_validate(args)
+            return LatestIncidentCause.model_validate(args, context={"enums": enums})
         if tool == "list_incidents" and "include_rows" in args:
             return CurrentOpenIncidents.model_validate(args)
     model = ARG_MODELS.get(tool)
@@ -1002,7 +1004,7 @@ async def list_actions(ctx: ToolContext, a: ListActions) -> ToolResult:
     )  # fmt: skip
 
 
-async def _latest_incident_cause(ctx: ToolContext) -> ToolResult:
+async def _latest_incident_cause(ctx: ToolContext, hostname: str | None) -> ToolResult:
     # The exact latest-cause question needs incident identity and alert evidence. Keep
     # action history and the audit timeline on the ordinary incident-details path.
     incident = (
@@ -1010,9 +1012,10 @@ async def _latest_incident_cause(ctx: ToolContext) -> ToolResult:
             text(
                 "SELECT i.id, s.hostname, i.status, i.root_cause FROM incidents i "
                 "JOIN servers s ON s.id = i.server_id WHERE i.detected_at <= :now "
+                "AND (CAST(:h AS text) IS NULL OR s.hostname = :h) "
                 "ORDER BY i.detected_at DESC, i.id DESC LIMIT 1"
             ),
-            {"now": ctx.now},
+            {"now": ctx.now, "h": hostname},
         )
     ).one_or_none()
     if incident is None:
@@ -1044,7 +1047,7 @@ async def _latest_incident_cause(ctx: ToolContext) -> ToolResult:
 
 async def get_incident(ctx: ToolContext, a: GetIncident | LatestIncidentCause) -> ToolResult:
     if isinstance(a, LatestIncidentCause):
-        return await _latest_incident_cause(ctx)
+        return await _latest_incident_cause(ctx, a.hostname)
     iid = await resolve_id(ctx.conn, "i", a.incident_id)
     inc = (
         await ctx.conn.execute(

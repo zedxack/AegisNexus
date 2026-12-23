@@ -38,6 +38,28 @@ from tests.assistant_helpers import NOW, ro_conn, seed, tool_ctx
                 {"hostname": "web-01", "metric": "disk.used_percent", "window_minutes": 60},
             ),
         ),
+        ("file-01 onlaynmi?", ["file-01"], ("get_server_status", {"hostname": "file-01"})),
+        ("db-01 da nima muammo bor?", ["db-01"], ("get_server_status", {"hostname": "db-01"})),
+        (
+            "web-01 nega sekin ishlayapti?",
+            ["web-01"],
+            ("get_server_status", {"hostname": "web-01"}),
+        ),
+        ("web-01 nega kecha sekin ishladi?", ["web-01"], None),
+        ("web-01 da nega alertlar ko'p?", ["web-01"], None),
+        (
+            "Insident sababini tushuntir: web-01",
+            ["web-01"],
+            ("get_incident", {"latest_cause": True, "hostname": "web-01"}),
+        ),
+        (
+            "web-01 protsessori hozir necha foiz band?",
+            ["web-01"],
+            (
+                "get_metric_summary",
+                {"hostname": "web-01", "metric": "cpu.percent", "window_minutes": 15},
+            ),
+        ),
         ("Qaysi serverlar onlayn, keyin ularni qayta ishga tushir?", [], None),
         ("web-01 va db-01 holati nima?", ["web-01", "db-01"], None),
         ("db-01 da oxirgi 45 daqiqada RAM bandligi qancha?", [], None),

@@ -73,6 +73,27 @@ def widened(tool: str, args: dict[str, object], question: str) -> tuple[dict[str
         ("list_incidents", {"since_hours": 24}, "Oxirgi 24 soatdagi insidentlar",
          {"since_hours": 24}, ""),
         ("get_server_status", {"hostname": "db-01"}, "Holat?", {"hostname": "db-01"}, ""),
+        # a state nobody asked for hides the newest incident (live-dev LD22)
+        ("list_incidents", {"status": "resolved", "since_hours": 720},
+         "Oxirgi insident qaysi serverda bo'lgan?", {"since_hours": 720}, "status"),
+        ("list_incidents", {"status": "open"}, "Oxirgi insident qaysi serverda bo'lgan?",
+         {"since_hours": 720}, "status"),
+        ("list_incidents", {"status": "resolved"}, "Hal bo'lmagan insidentlar bormi?", {},
+         "status"),
+        ("list_incidents", {"status": "resolved"}, "Hal bo'lgan insidentlar bormi?",
+         {"status": "resolved"}, ""),
+        ("list_incidents", {"status": "open"}, "Oxirgi ochiq insident qaysi?",
+         {"status": "open", "since_hours": 720}, ""),
+        ("list_alerts", {"state": "firing"}, "Alertlar bormi?", {"state": "firing"}, ""),
+        # "now" is the last quarter of an hour, not one minute
+        ("get_metric_summary",
+         {"hostname": "web-01", "metric": "cpu.percent", "window_minutes": 1},
+         "web-01 CPU necha foiz?",
+         {"hostname": "web-01", "metric": "cpu.percent", "window_minutes": 15}, ""),
+        ("get_metric_summary",
+         {"hostname": "web-01", "metric": "cpu.percent", "window_minutes": 5},
+         "web-01 da oxirgi 5 daqiqada CPU qancha?",
+         {"hostname": "web-01", "metric": "cpu.percent", "window_minutes": 5}, ""),
     ],
 )  # fmt: skip
 def test_only_filters_the_question_gives_a_reason_for_stay(
@@ -258,7 +279,7 @@ async def test_orchestrator_applies_the_question_to_a_model_call(engine: AsyncEn
         assert not orch._server_missing("get_metric_summary", [])
 
 
-FINALS = {"answer", "explain"}
+FINALS = {"answer"}
 SAID = {
     "tool": "answer",
     "args": {"answer": "2 ta alert bor.", "citations": ["d1"], "insufficient_data": False},
@@ -270,7 +291,7 @@ def call(tool: str, **args: object) -> dict[str, object]:
 
 
 async def answered(
-    engine: AsyncEngine, question: str, *steps: dict[str, object]
+    engine: AsyncEngine, question: str, *steps: dict[str, object] | str
 ) -> tuple[Outcome, StubModel]:
     await seed(engine)
     with StubModel(*steps) as model:
@@ -283,7 +304,7 @@ async def answered(
 async def test_a_call_inside_what_was_read_ends_the_reading(engine: AsyncEngine) -> None:
     out, model = await answered(
         engine,
-        "Unda hozir nechta alert bor?",
+        "Hozir nechta alert bor, nima qilish kerak?",
         call("list_alerts", hostname="db-01", severity="critical"),
         call("list_alerts", hostname="db-01", state="firing"),
         SAID,
@@ -296,6 +317,160 @@ async def test_a_call_inside_what_was_read_ends_the_reading(engine: AsyncEngine)
     assert out.steps[1].note == "contained_in d1" and "Endi javob bering." in model.told(2)
     assert "list_alerts" in model.tools(1) and model.tools(2) == FINALS
     assert out.status == "ok" and out.answer.startswith("2 ta alert bor.")
+
+
+@pytest.mark.parametrize(
+    ("question", "step", "longest"),
+    [
+        ("Unda hozir nechta alert bor?", call("list_alerts", state="firing"), 220),
+        ("Hal bo'lmagan insidentlarni sanab bering", call("list_incidents", status="open"), 420),
+        ("Alertlarni web-01 bo'yicha ko'rsat", call("list_alerts", hostname="web-01"), 420),
+    ],
+)
+async def test_the_answer_follows_the_list_that_was_asked_for(
+    engine: AsyncEngine, question: str, step: dict[str, object], longest: int
+) -> None:
+    out, model = await answered(engine, question, step, SAID)
+    assert [(s.tool, s.outcome) for s in out.steps] == [(step["tool"], "ok"), ("answer", "final")]
+    assert model.tools(1) == FINALS and "Sabab yoki taxmin qo'shmang" in model.told(1)
+    schema = model.requests[1]["response_format"]["json_schema"]["schema"]["anyOf"][0]
+    assert f"{{0,{longest}}}" in schema["properties"]["args"]["properties"]["answer"]["pattern"]
+
+
+async def test_a_cause_is_read_from_the_server_first(engine: AsyncEngine) -> None:
+    cause = {"cause_class": "cpu_saturation", "confidence": "high",
+             "evidence": [{"block": "d1", "fact": "cpu_high yonib turibdi"}]}  # fmt: skip
+    said = {"answer": "Protsessor band.", "citations": ["d1"], "insufficient_data": False}
+    out, model = await answered(
+        engine, "web-01 nega sekin ishlayapti?", call("explain", **said, hypotheses=[cause])
+    )
+    assert [(s.tool, s.note) for s in out.steps][0] == ("get_server_status", "code_first_read")
+    assert model.tools(0) == {"explain"} and out.status == "ok"
+
+    # nothing is firing: the status explains nothing, so the model may read on
+    async with engine.begin() as conn:
+        await conn.execute(text("TRUNCATE servers CASCADE"))
+        await add_server(conn, "web-01", "web")
+        await add_server(conn, "db-01", "db")
+    with StubModel({"tool": "answer", "args": {**said, "insufficient_data": True}}) as quiet:
+        async with ro_conn() as ro:
+            ctx = await tool_ctx(ro, budget=3000)
+            orch = Orchestrator(get_settings(), LlmClient(quiet.url), ctx, lambda _: None)
+            await orch.run("web-01 nega sekin ishlayapti?", NOW)
+    assert "get_metric_summary" in quiet.tools(0)
+
+
+@pytest.mark.parametrize(
+    ("cut", "status"),
+    [
+        ('{"tool": "answer", "args": {"answer": "2 ta alert bor.", "cita', "ok"),
+        ('{"tool": "answer", "args": {"answer": "2 ta alert b', "error"),  # nothing whole to keep
+    ],
+)
+async def test_a_final_cut_by_the_token_limit_keeps_a_whole_answer(
+    engine: AsyncEngine, cut: str, status: str
+) -> None:
+    out, _ = await answered(engine, "Nechta alert bor?", call("list_alerts"), cut)
+    assert out.status == status
+    if status == "ok":
+        assert out.answer == "2 ta alert bor." and out.citations == ["d1"]
+        assert {"flag": "cut_after_answer"} in out.flags
+
+
+@pytest.mark.parametrize(
+    ("tool", "args", "question", "servers", "enough"),
+    [
+        ("list_alerts", {}, "Alertlar qaysi serverlarda?", 0, True),
+        ("list_incidents", {}, "Are there any open incidents?", 0, True),
+        ("list_actions", {}, "Kecha qanday amallar bajarilgan?", 0, True),
+        ("list_alerts", {}, "Nega alertlar ko'paydi?", 0, False),  # a cause
+        ("list_alerts", {}, "Ochiq insidentlar nechta?", 0, False),  # another list
+        ("list_alerts", {}, "Alertlar va insidentlar nechta?", 0, False),
+        ("list_alerts", {}, "Eng ko'p alert bergan server qaysi va uning CPU si qancha?", 0, False),
+        ("list_alerts", {}, "Alertlar bormi? Nima qilay?", 0, False),
+        ("list_alerts", {}, "Qaysi serverda disk to'lib qolyapti?", 0, False),
+        ("list_alerts", {}, "01a2308b-2a61-7e4f-b9ef-3348a55a4a01 insidentida nechta alert bor?",
+         0, False),
+        ("list_alerts", {}, "web-01 va db-01 alertlari nechta?", 2, False),
+        ("get_metric_summary", {"metric": "mem.percent"}, "web-01 RAM bandligi qancha?", 1, True),
+        ("get_metric_summary", {"metric": "cpu.percent"}, "web-01 RAM bandligi qancha?", 1, False),
+        ("get_metric_summary", {"metric": "cpu.percent"}, "web-01 CPU va RAM qancha?", 1, False),
+        ("get_metric_summary", {"metric": "cpu.percent"}, "CPU necha foiz?", 0, False),
+        ("get_server_status", {}, "Ayt-chi, web-01 hozir onlaynmi", 1, True),
+        ("get_server_status", {}, "web-01 diski holati qanday?", 1, False),
+    ],
+)  # fmt: skip
+def test_when_one_read_is_the_whole_answer(
+    tool: str, args: dict[str, object], question: str, servers: int, enough: bool
+) -> None:
+    given: dict[str, object] = {}
+    if tool == "get_metric_summary":
+        given = {"hostname": "web-01", "window_minutes": 15, **args}
+    if tool == "get_server_status":
+        given = {"hostname": "web-01"}
+    parsed = T.validate_args(tool, given, ENUMS)
+    assert grounding.answered_by(tool, parsed, question, servers) is enough
+
+
+@pytest.mark.parametrize(
+    ("question", "metric"),
+    [
+        ("Qaysi serverda disk to'lib qolyapti?", "disk.used_percent"),
+        ("Qaysi serverda CPU eng yuqori?", "cpu.percent"),
+        ("Hozir qaysi serverning xotirasi eng ko'p band?", "mem.percent"),
+        ("Which server has the highest CPU usage?", "cpu.percent"),
+        ("На каком сервере самая высокая загрузка?", None),  # "загрузка" of what?
+        ("Kecha qaysi serverda CPU eng yuqori edi?", None),  # a period
+        ("Qaysi serverda CPU alertlari ko'p?", None),
+        ("Qaysi serverda CPU va RAM yuqori?", None),
+        ("Qaysi serverda disk almashtirilgan?", None),
+        ("web-01 da CPU qancha?", None),
+    ],
+)
+def test_one_metric_over_every_server_needs_the_whole_question(
+    question: str, metric: str | None
+) -> None:
+    spec = facts.detect(question, HOSTS, NOW)
+    assert (spec.metric if spec and spec.kind == "fleet" else None) == metric
+
+
+async def test_one_metric_over_every_server(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with engine.begin() as conn:
+        await add_server(conn, "app-01", "web")
+        file_01 = await add_server(conn, "file-01", "file", status="offline")
+        for host, mount, value in (
+            ("db-01", "/", 40),
+            ("db-01", "/var", 86.44),
+            ("app-01", "/", 7),
+        ):
+            await conn.execute(
+                text(
+                    "INSERT INTO metric_samples (server_id, ts, metric, label, value) SELECT id, "
+                    ":t, 'disk.used_percent', :l, :v FROM servers WHERE hostname = :h"
+                ),
+                {"t": NOW, "l": mount, "v": value, "h": host},
+            )
+        await conn.execute(  # too old to be "now"
+            text(
+                "INSERT INTO metric_samples (server_id, ts, metric, label, value) "
+                "VALUES (:s, :t, 'disk.used_percent', '/', 99)"
+            ),
+            {"s": file_01, "t": NOW - timedelta(minutes=30)},
+        )
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        orch = Orchestrator(get_settings(), LlmClient("http://127.0.0.1:9"), ctx, lambda _: None)
+        out = await orch.run("Qaysi serverda disk eng ko'p band?", NOW)
+        assert out.answer.splitlines() == [
+            "Disk bandligi hozir eng yuqori server: db-01 (86.4 %, /var).",
+            "- eng past: app-01 (7 %, /)",
+            "- o'lchov yo'q: file-01 (offline), web-01 (online)",
+            "- yonib turgan alertlar: db-01: disk_warn (warning, 86.4 %, /var)",
+        ]
+        assert out.citations == ["d1"] and out.steps[0].tool == "get_metric_summary"
+        ram = await orch.run("Qaysi serverda RAM eng yuqori?", NOW)
+        assert ram.answer == "RAM bandligi bo'yicha oxirgi 15 daqiqada o'lchov yo'q."
 
 
 async def test_a_question_about_two_servers_may_read_on_once(engine: AsyncEngine) -> None:

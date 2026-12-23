@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 from sqlalchemy import text
 
-from app.assistant.format import Block, render_block, utf8_bytes
+from app.assistant.format import Block, num, render_block, utf8_bytes
 from app.assistant.tools import (
     ToolContext,
     ToolRefused,
@@ -52,6 +52,25 @@ STATUS_NOW = re.compile(
     r"|вс[её] (?:ли )?(?:работает|в порядке)|все серверы (?:работают|онлайн)"
     r"|есть (?:ли )?(?:какие-то )?проблемы"
 )
+# "Which server has the highest CPU?" as the whole question. The tools read one server at a time, so
+# the model looked at one of them and answered from it.
+_WHICH = re.compile(
+    r"\b(?:qaysi (?:bir )?(?:server|xost|uzel|mashina)\w*|qayerda|kimda"
+    r"|which (?:server|host)s?|на как(?:ом|их) сервер\w*)"
+)
+FLEET = {
+    "cpu.percent": ("CPU yuklanishi", "cpu", r"cpu\w*|protsessor\w*|processor|yuklama\w*|yuklan\w*"
+                    r"|load|процессор\w*|нагрузк\w*"),
+    "mem.percent": ("RAM bandligi", "mem", r"ram\w*|xotira\w*|memory|памят\w*"),
+    "disk.used_percent": ("Disk bandligi", "disk", r"disk\w*|joy\w*|storage|диск\w*|мест\w*"),
+}  # fmt: skip
+_ABOUT = re.compile(
+    r"(?:hozir\w*|eng|juda|ko'p\w*|yuqori|baland|katta|past|kam|oz|band|bandligi|bo'sh|foiz\w*|to'la"
+    r"|to'l(?:gan|ib|yapti|moqda)|qol(?:yapti|gan|moqda|di)|tuga(?:yapti|b|moqda)|ishlat\w*|sarfla\w*"
+    r"|darajasi|ekan|ekanini|ayt\w*|has|is|the|highest|most|lowest|least|high|low|usage|used|full"
+    r"|free|space|almost|running|out|of|on|сам\w+|высок\w+|больш\w+|низк\w+|заполнен\w*|мало)"
+)
+FLEET_MINUTES = 15
 _CLOSING = re.compile(r",? (?:bilasanmi|bilasizmi|ko'ryapsanmi|ayt|ayting|aytchi)$")
 POSTMORTEM = re.compile(r"post-?mortem")
 DAY = re.compile(r"(?<!\d)(20\d\d-\d\d-\d\d)(?!\d)")
@@ -91,18 +110,27 @@ INSTRUCTION = {
 
 @dataclass(frozen=True)
 class Spec:
-    kind: Literal["brief", "postmortem", "status"]
+    kind: Literal["brief", "postmortem", "status", "fleet"]
     day: date | None = None
     host: str | None = None
     incident: str | None = None
+    metric: str = ""
 
     @property
     def tool(self) -> str:
-        return "get_server_status" if self.kind == "status" else f"{self.kind}_facts"
+        names = {"status": "get_server_status", "fleet": "get_metric_summary"}
+        return names.get(self.kind, f"{self.kind}_facts")
+
+    @property
+    def complete(self) -> bool:
+        """The computed text is the whole answer: nothing for the model to add."""
+        return self.kind in ("status", "fleet")
 
     def args(self) -> dict[str, Any]:
         if self.kind == "status":
             return {"overview": True}
+        if self.kind == "fleet":
+            return {"metric": self.metric, "all_servers": True, "window_minutes": FLEET_MINUTES}
         if self.kind == "postmortem":
             return {"incident_id": self.incident}
         out: dict[str, Any] = {"day": self.day.isoformat() if self.day else None}
@@ -116,6 +144,17 @@ def _lower(q: str) -> str:
     return q
 
 
+def _fleet_metric(q: str) -> str | None:
+    """The metric of a "which server ...?" question, None if a word is left over."""
+    rest, which = _WHICH.subn(" ", q)
+    words = rest.replace(",", " ").split()
+    found = [m for m, (_, _, w) in FLEET.items() if any(re.fullmatch(w, x) for x in words)]
+    if which != 1 or len(found) != 1:
+        return None
+    left = [x for x in words if not re.fullmatch(FLEET[found[0]][2], x)]
+    return found[0] if left and all(_ABOUT.fullmatch(x) for x in left) else None
+
+
 def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     """A postmortem needs an incident id in the question; a brief a day (a date, "kecha", or
     today) and optionally one named host; the current status neither."""
@@ -125,6 +164,8 @@ def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
         return Spec("postmortem", incident=ids[0]) if len(ids) == 1 else None
     if STATUS_NOW.fullmatch(_CLOSING.sub("", " ".join(q.strip(" ?!.").split()))):
         return Spec("status")
+    if metric := _fleet_metric(q.strip(" ?!.")):
+        return Spec("fleet", metric=metric)
     if not any(w in q for w in BRIEF_WORDS) and not TODAY_STATUS.fullmatch(q.strip(" ?!.")):
         return None
     days = list(dict.fromkeys(DAY.findall(q)))
@@ -375,11 +416,89 @@ async def _status(ctx: ToolContext) -> tuple[Block, str] | None:
     return (res.block, "\n".join(lines)) if res.block else None
 
 
+async def _fleet(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
+    """The newest value of one metric on every active server, highest first, and the firing alerts
+    about it. A server without a recent sample is named, never counted as 0."""
+    title, rule, _ = FLEET[spec.metric]
+    samples = (
+        await ctx.conn.execute(
+            text(
+                "SELECT s.hostname, s.status, m.label, m.value FROM servers s LEFT JOIN LATERAL ("
+                "SELECT DISTINCT ON (label) label, value FROM metric_samples "
+                "WHERE server_id = s.id AND metric = :m AND ts > :since AND ts <= :now "
+                "ORDER BY label, ts DESC"
+                ") m ON true WHERE s.is_active ORDER BY m.value DESC NULLS LAST, s.hostname"
+            ),
+            {
+                "m": spec.metric,
+                "since": ctx.now - timedelta(minutes=FLEET_MINUTES),
+                "now": ctx.now,
+            },
+        )
+    ).all()
+    alerts = (
+        await ctx.conn.execute(
+            text(
+                "SELECT s.hostname, a.rule_key, a.severity, a.label, a.observed_value "
+                "FROM alerts a JOIN servers s ON s.id = a.server_id "
+                "WHERE s.is_active AND a.state = 'firing' AND a.rule_key LIKE :r "
+                "ORDER BY a.observed_value DESC NULLS LAST, 1"
+            ),
+            {"r": f"{rule}\\_%"},
+        )
+    ).all()
+    if not samples:
+        return None
+    top: dict[str, Any] = {}  # the fullest mount point stands for the disks of a server
+    for s in samples:
+        top.setdefault(s.hostname, s)
+
+    def said(s: Any) -> str:
+        return f"{num(s.value)} %" + (f", {s.label}" if s.label else "")
+
+    known = [s for s in top.values() if s.value is not None]
+    silent = [f"{s.hostname} ({s.status})" for s in top.values() if s.value is None]
+    if known:
+        first, last = known[0], known[-1]
+        lines = [f"{title} hozir eng yuqori server: {first.hostname} ({said(first)})."]
+        if len(known) > 1:
+            rest = _listed([f"{s.hostname}: {said(s)}" for s in known[1:-1]])
+            lines += [f"- keyingilari: {rest}"] if rest else []
+            lines.append(f"- eng past: {last.hostname} ({said(last)})")
+    else:
+        lines = [f"{title} bo'yicha oxirgi {FLEET_MINUTES} daqiqada o'lchov yo'q."]
+    if silent and known:
+        lines.append(f"- o'lchov yo'q: {_listed(silent)}")
+    if alerts:
+        fired = [
+            f"{a.hostname}: {a.rule_key} ({a.severity}"
+            + (f", {num(a.observed_value)} %" if a.observed_value is not None else "")
+            + (f", {a.label}" if a.label else "")
+            + ")"
+            for a in alerts
+        ]
+        lines.append(f"- yonib turgan alertlar: {_listed(fired)}")
+    rows = [row("M", s.hostname, s.status, s.label, num(s.value)) for s in top.values()]
+    rows += [
+        row("A", a.hostname, a.rule_key, a.severity, a.label, num(a.observed_value)) for a in alerts
+    ]
+    header = {
+        "tool": spec.tool,
+        **spec.args(),
+        "ustunlar": "M|host|holat|obyekt|qiymat; A|host|qoida|daraja|obyekt|qiymat",
+    }
+    block = await render_block(f"d{ctx.next_block}", header, rows, STATUS_BLOCK_BYTES, utf8_bytes)
+    res = await _record_block(ctx, spec.tool, block)
+    return (res.block, "\n".join(lines)) if res.block else None
+
+
 async def skeleton(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
     """(facts data block, facts text) or None when there is nothing to compute."""
     try:
         if spec.kind == "status":
             return await _status(ctx)
+        if spec.kind == "fleet":
+            return await _fleet(ctx, spec)
         return await (_brief(ctx, spec) if spec.kind == "brief" else _postmortem(ctx, spec))
     finally:
         await ctx.conn.rollback()  # no read transaction stays open while the model generates

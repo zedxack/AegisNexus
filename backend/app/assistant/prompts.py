@@ -43,6 +43,13 @@ CAUSE_CLASSES = [
     "unknown",
 ]
 
+# The final step of a question whose data is already read: one sentence, the listed items, or one
+# cause. The grammar bounds the text so that the whole JSON fits SHORT_TOKENS (about 2.5
+# characters a token in Uzbek, 45 tokens of JSON; the target machine writes 2.5-3 tokens/s).
+ShortFinal = Literal["answer", "items", "explain"]
+SHORT_CHARS, ITEMS_CHARS = 220, 420
+SHORT_TOKENS: dict[ShortFinal, int] = {"answer": 160, "items": 240, "explain": 220}
+
 ANSWER_PATTERN = r'^[^"\\]*[.!?)»]$'
 
 _ANSWER_ARGS: dict[str, Any] = {
@@ -121,17 +128,22 @@ def _with_pattern(schema: Any, old: str, new: str) -> Any:
 
 
 def step_schema(
-    enums: Enums, *, allow_tools: bool, short_final: Literal["answer", "explain"] | None = None
+    enums: Enums, *, allow_tools: bool, short_final: ShortFinal | None = None, explain: bool = True
 ) -> dict[str, Any]:
     """One model step = one tool call OR the final answer. `answer` is the first property of
-    the final args, so its text can be streamed while it is generated."""
-    if short_final == "answer":
+    the final args, so its text can be streamed while it is generated. `explain`: the question
+    asks for a cause or details; without it the model may not write hypotheses."""
+    if short_final in ("answer", "items"):
+        longest = SHORT_CHARS if short_final == "answer" else ITEMS_CHARS
         finals = [
             _final(
                 "answer",
                 {
                     **_ANSWER_ARGS,
-                    "answer": {**_ANSWER_ARGS["answer"], "pattern": r'^[^"\\]{0,220}[.!?)»]$'},
+                    "answer": {
+                        **_ANSWER_ARGS["answer"],
+                        "pattern": rf'^[^"\\]{{0,{longest}}}[.!?)»]$',
+                    },
                 },
             )
         ]
@@ -145,7 +157,7 @@ def step_schema(
                 **evidence["items"],
                 "properties": {
                     **evidence["items"]["properties"],
-                    "fact": {"type": "string", "minLength": 1, "maxLength": 80},
+                    "fact": {"type": "string", "minLength": 1, "maxLength": 60},
                 },
             },
         }
@@ -157,19 +169,20 @@ def step_schema(
             _final(
                 "explain",
                 {
-                    **_EXPLAIN_ARGS,
-                    "answer": {**_EXPLAIN_ARGS["answer"], "pattern": r'^[^"\\0-9]{0,160}[.!?)»]$'},
+                    **{k: v for k, v in _EXPLAIN_ARGS.items() if k != "missing_data"},
+                    "answer": {**_EXPLAIN_ARGS["answer"], "pattern": r'^[^"\\0-9]{0,140}[.!?)»]$'},
                     "hypotheses": {
                         **_EXPLAIN_ARGS["hypotheses"],
                         "items": short_hypothesis,
                         "maxItems": 1,
                     },
-                    "missing_data": {**_EXPLAIN_ARGS["missing_data"], "maxItems": 1},
                 },
             )
         ]
     else:
-        finals = [_final("answer", _ANSWER_ARGS), _final("explain", _EXPLAIN_ARGS)]
+        finals = [_final("answer", _ANSWER_ARGS)]
+        if explain:
+            finals.append(_final("explain", _EXPLAIN_ARGS))
     if not enums.knowledge:  # feature off: exactly the p7 grammar (ids d1..d999 only)
         finals = _with_pattern(finals, "^[dk][0-9]{1,3}$", "^d[0-9]{1,3}$")
     return {

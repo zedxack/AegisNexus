@@ -40,10 +40,11 @@ async def ro_conn() -> AsyncIterator[AsyncConnection]:
 
 class StubModel:
     """A LOCAL HTTP server in place of llama-server (like StubTelegram): the real LlmClient talks to
-    it. It returns the given steps in order and keeps every request. For the orchestrator's own
+    it. It returns the given steps in order (a string: text cut by the token limit) and keeps every
+    request. For the orchestrator's own
     branches only: what the model really answers is measured with the real one."""
 
-    def __init__(self, *steps: dict[str, Any]) -> None:
+    def __init__(self, *steps: dict[str, Any] | str) -> None:
         self.requests: list[dict[str, Any]] = []
         left = list(steps)
         stub = self
@@ -56,7 +57,12 @@ class StubModel:
                 stub.requests.append(
                     json.loads(self.rfile.read(int(self.headers["content-length"])))
                 )
-                choice = {"delta": {"content": json.dumps(left.pop(0))}, "finish_reason": "stop"}
+                step = left.pop(0)
+                cut = isinstance(step, str)
+                choice = {
+                    "delta": {"content": step if cut else json.dumps(step)},
+                    "finish_reason": "length" if cut else "stop",
+                }
                 raw = f"data: {json.dumps({'choices': [choice]})}\n\ndata: [DONE]\n\n".encode()
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")

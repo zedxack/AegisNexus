@@ -8,6 +8,9 @@ jonli yurishida model savolda aytilmagan server, daraja yoki sanani filtrga qo's
 o'zini tekshiradi. Savollar va kutilgan qiymatlar model yurishidan oldin yozilgan. Muallif tuzatishni
 ham yozgan, shuning uchun natija umumiy aniqlikni isbotlamaydi.
 
+LD29–LD35 savollari birinchi jonli yurishdan keyin, tuzatilgan kod yurgizilishidan oldin qo'shilgan:
+tuzatishlar faqat LD01–LD28 ga moslashib qolmaganini ko'rsatadi.
+
 ## Sinov bazasi
 
 `backend/tests/test_assistant_live_dev.py` har yurishda bir xil holatni yaratadi:
@@ -18,7 +21,8 @@ ham yozgan, shuning uchun natija umumiy aniqlikni isbotlamaydi.
 | `db-01` | onlayn | `disk_warn` `/var`, warning, 86,4 %, 9 kundan beri yonib turibdi | ochiq, 9 kun oldin |
 | `file-01` | oflayn | `service_down`, 3 kun oldin hal bo'lgan | hal bo'lgan, 3 kun oldin |
 
-`web-01` da CPU ning oxirgi o'lchovi 95 %.
+`web-01` da CPU ning oxirgi o'lchovi 95 %. O'lchovlar vaqti har savol oldidan hozirgi vaqtga suriladi: yurish
+bir soatga yaqin davom etadi, birinchi yurishda LD21 uchun o'lchovlar shu sabab eskirib qolgan edi.
 
 ## Baholash
 
@@ -37,3 +41,5 @@ o'qib ham chiqiladi.
 AEGIS_LIVE_DEV_LLM_URL=http://127.0.0.1:PORT \
   uv run --directory backend pytest -q -s tests/test_assistant_live_dev.py
 ~~~
+
+`AEGIS_LIVE_DEV_ONLY=LD21,LD29` faqat ko'rsatilgan savollarni yurgizadi.

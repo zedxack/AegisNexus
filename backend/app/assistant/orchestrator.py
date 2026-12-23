@@ -33,6 +33,8 @@ from app.assistant.prompts import (
     KNOWLEDGE_ONLY,
     PROMPT_CANARY,
     PROMPT_VERSION,
+    SHORT_TOKENS,
+    ShortFinal,
     knowledge_schema,
     step_schema,
     system_prompt,
@@ -96,7 +98,7 @@ NO_EVIDENCE = "dalil yetarli emas"
 
 class FinalExplain(FinalAnswer):
     hypotheses: list[Hypothesis] = Field(max_length=3)
-    missing_data: list[str] = Field(max_length=3)
+    missing_data: list[str] = Field(default_factory=list, max_length=3)
 
 
 # After this share of the time limit a question that already has data gets its final step. On the
@@ -104,6 +106,14 @@ class FinalExplain(FinalAnswer):
 # answer already in hand (thesis 12 s.12.3).
 FINISH_AT = 0.4
 CAUSE_WORDS = ("sabab", "nega", "nima uchun", "postmortem", "why", "cause", "почему", "причин")
+
+# Said once the data for the whole answer is read.
+FINAL_HINT = {
+    "answer": "Bir gapda faqat so'ralgan natijani ayting. Sanashda jami 0 bo'lsa, 0 deb ayting. "
+    "Sabab yoki taxmin qo'shmang.",
+    "items": "Har bir elementni server nomi bilan qisqa sanang; ko'rsatilmaganlari bo'lsa, ayting. "
+    "Sabab yoki taxmin qo'shmang.",
+}
 
 CLARIFY_SERVER = "Qaysi serverni nazarda tutdingiz?"
 
@@ -547,7 +557,7 @@ class Orchestrator:
         spec = facts.detect(question, self.ctx.enums.hosts, now)
         if spec is None:  # "Salom, serverlar yaxshimi?"
             spec = facts.detect(self.intent.core(question, self.s.assistant_name), (), now)
-            spec = spec if spec and spec.kind == "status" else None
+            spec = spec if spec and spec.complete else None
         made = None
         if spec:
             try:
@@ -573,7 +583,7 @@ class Orchestrator:
             data = {"n": rec.n, "tool": rec.tool, "label": label, "args": rec.args,
                     "duplicate": False, "auto": True}  # fmt: skip
             self.emit(Event("step", data))
-            if spec.kind == "status":  # complete as it is: nothing for the model to add
+            if spec.complete:
                 return Outcome("ok", facts_text, [block.block_id])
             note = facts.INSTRUCTION[spec.kind].format(block=block.block_id)
             messages.append({"role": "user", "content": f"{block.text}\n{note}"})
@@ -589,12 +599,13 @@ class Orchestrator:
         tool_calls = 0
         allow_tools = True
         repeats = 0
-        short_final: Literal["answer", "explain"] | None = None
+        short_final: ShortFinal | None = None
+        details = grounding.needs_details(question) or self.skeleton is not None
         while True:
             n = len(self.steps) + 1
             if tool_calls >= self.s.assistant_max_steps:
                 allow_tools = False
-            if allow_tools and planned is None and (late := self._late_final()):
+            if short_final is None and planned is None and (late := self._late_final()):
                 allow_tools, short_final = False, late
                 self._mark("late_final_s")
                 messages.append(
@@ -610,7 +621,9 @@ class Orchestrator:
                 step_text = json.dumps({"tool": tool, "args": args}, ensure_ascii=False)
                 model_timing = {}
             else:
-                schema = step_schema(enums, allow_tools=allow_tools, short_final=short_final)
+                schema = step_schema(
+                    enums, allow_tools=allow_tools, short_final=short_final, explain=details
+                )
                 stream, guard = AnswerStream(), CanaryGuard()
                 end: StreamEnd | None = None
                 max_tokens = (
@@ -619,7 +632,7 @@ class Orchestrator:
                     else self.s.assistant_step_max_tokens
                 )
                 if short_final is not None:
-                    max_tokens = min(max_tokens, 180 if short_final == "explain" else 144)
+                    max_tokens = min(max_tokens, SHORT_TOKENS[short_final])
                 async for item in self.llm.chat_stream(
                     messages, schema=schema, max_tokens=max_tokens
                 ):
@@ -638,6 +651,16 @@ class Orchestrator:
                     obj = json.loads(step_text, strict=False)  # raw newlines in the answer are fine
                     tool, args = obj["tool"], obj["args"]
                 except (ValueError, KeyError, TypeError):
+                    if stream.closed and end.finish_reason == "length" and self.ctx.blocks:
+                        # The token limit cut the JSON after a complete answer text: keep the text
+                        # (post-check still applies) and cite what was read.
+                        self.steps.append(StepRecord(n, "answer", {}, "final", llm=model_timing,
+                                                     note="cut_after_answer"))  # fmt: skip
+                        cited = [b.block_id for b in self.ctx.blocks][-8:]
+                        out = self._final("answer", {"answer": guard.text, "citations": cited,
+                                                     "insufficient_data": False})  # fmt: skip
+                        out.flags.append({"flag": "cut_after_answer"})
+                        return out
                     self.steps.append(
                         StepRecord(n, "?", {}, "invalid", llm=model_timing, note=step_text[:200])
                     )
@@ -722,8 +745,10 @@ class Orchestrator:
                 repeats += 1
                 # A cause or a comparison is not in a list: after the first repeat the details may
                 # still be read.
-                more = grounding.needs_details(question) or len(known) > 1
+                more = details or len(known) > 1
                 allow_tools = bool(within) and repeats == 1 and more
+                if not allow_tools and not details:
+                    short_final = self._short_final(tool)
                 then = (
                     "Kerak bo'lsa boshqa vosita bilan tafsilotni o'qing, bo'lmasa javob bering."
                     if allow_tools
@@ -776,7 +801,9 @@ class Orchestrator:
             seen[canonical] = b.block_id
             self.reads.append((tool, parsed, b))
             messages.append({"role": "user", "content": b.text + hint})
-            if code_selected:
+            if code_selected and tool == "get_server_status" and details and b.rows_total < 2:
+                pass  # "web-01 nega sekin?" without a firing alert: the cause is not here, read on
+            elif code_selected:
                 # This exact read already satisfies the selected scope. Still use the normal
                 # constrained final schema, validation, postcheck, and citation handling.
                 allow_tools = False
@@ -791,7 +818,10 @@ class Orchestrator:
                     )
                 )
                 long_list = listing and sum(len(row) + 2 for row in b.text.splitlines()[2:-1]) > 160
-                if isinstance(parsed, LatestIncidentCause):
+                if tool == "get_server_status" and details:
+                    short_final = "explain"
+                    hint = "Sababni shu alertlardan ayting. Qiymat yoki vaqt yozmang."
+                elif isinstance(parsed, LatestIncidentCause):
                     short_final = "explain"
                     hint = (
                         "Insident sababini o'tgan zamonda ayting. Qayd etilgan sabab bo'lsa "
@@ -802,10 +832,7 @@ class Orchestrator:
                     hint = "Ko'rsatilgan barcha elementlarni sanang; qolganlari bo'lsa, ayting."
                 else:
                     short_final = "answer"
-                    hint = (
-                        "Bir gapda faqat so'ralgan natijani ayting. "
-                        "Sanashda jami 0 bo'lsa, 0 deb ayting."
-                    )
+                    hint = FINAL_HINT["answer"]
                 messages.append({"role": "user", "content": hint})
 
             filt = unasked_filter(tool, parsed, question)
@@ -814,6 +841,14 @@ class Orchestrator:
                 if retry is not None:
                     tool_calls += 1
                     messages.append({"role": "user", "content": retry})
+            if (
+                not code_selected
+                and (b.rows_total > 0 or tool in grounding.DEFAULT_HOURS)
+                and not self._is_action()
+                and grounding.answered_by(tool, parsed, question, len(known))
+            ):
+                allow_tools, short_final = False, self._short_final(tool)
+                messages.append({"role": "user", "content": FINAL_HINT[short_final]})
 
     async def _retry_without(
         self,
@@ -970,6 +1005,13 @@ class Orchestrator:
         parsed, note = host_scope(
             tool, parsed, known, self.question, first=not self.ctx.blocks, inferred=inferred
         )
+        if (
+            not known
+            and getattr(parsed, "hostname", None) is not None
+            and grounding.every_server(tool, self.question)
+            and not ROLE_HOST.search(normalise(self.question))
+        ):
+            parsed, note = parsed.model_copy(update={"hostname": None}), "host_not_in_question"
         today = self.ctx.now.astimezone(UTC).date()
         wide, dropped = grounding.widen(tool, parsed, self.question, today)
         said = ", ".join(f"{k}={v}" for k, v in dropped.items())
@@ -979,6 +1021,9 @@ class Orchestrator:
         if hours is not None and hours != getattr(parsed, "since_hours", None):
             notes.append(f"latest: since_hours={hours}")
             hint += f"\nEslatma: eng oxirgisini topish uchun {hours // 24} kun o'qildi."
+        minutes = getattr(wide, "window_minutes", None)
+        if minutes != getattr(parsed, "window_minutes", None):
+            notes.append(f"now: window_minutes={minutes}")
         return wide, "; ".join(filter(None, notes)), hint
 
     def _server_missing(self, tool: str, known: list[str]) -> bool:
@@ -987,7 +1032,11 @@ class Orchestrator:
         several = len(self.ctx.enums.hosts) > 1
         return first and several and grounding.server_missing(tool, self.question)
 
-    def _late_final(self) -> Literal["answer", "explain"] | None:
+    def _short_final(self, tool: str) -> ShortFinal:
+        listed = tool in grounding.DEFAULT_HOURS and grounding.asks_items(self.question)
+        return "items" if listed else "answer"
+
+    def _late_final(self) -> ShortFinal | None:
         """The final step to take now, None while there is time or nothing to answer from. A
         request for an action keeps its steps: a proposal is made by a tool call."""
         late = time.monotonic() - self.t0 >= FINISH_AT * self.s.assistant_timeout_seconds

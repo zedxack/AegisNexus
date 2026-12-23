@@ -356,6 +356,13 @@ test bilan (`backend/tests/test_assistant_t2.py`).
 * **Eski ochiq insident:** savolda davr bo'lmasa, hal bo'lmagan insident yoshidan qat'i nazar ro'yxatga kiradi.
 * **Umumiy ahvol:** «Serverlar yaxshimi?» kabi butun savolga kod barcha faol serverlardan javob yig'adi (T2 dagi tamoyil), model
   chaqirilmaydi.
+* **Qadam tejash:** maqsad noutbukda model qadami 25–40 s oladi. O'qilgan ma'lumot savolning o'ziga yetarli bo'lsa, keyingi
+  qadam qisqa javob bo'ladi (bir gap yoki elementlar ro'yxati). Sabab yoki tafsilot so'ralmagan savolga gipoteza yozish
+  grammatikada yopiq. Token chegarasi JSON ni kesib qo'ysa, tugallangan javob matni saqlanadi.
+* **«Qaysi serverda ...»:** bitta ko'rsatkich bo'yicha savolga kod barcha faol serverlarning oxirgi qiymatidan javob beradi:
+  vositalar bittalab o'qiydi, model esa o'zi tanlagan bitta serverga qarab javob bergan.
+* **Bitta server:** «nega sekin», «nima muammo bor», «onlaynmi» savollarida birinchi o'qishni kod tanlaydi (server holati va
+  yonib turgan alertlar). Alert bo'lmasa, model sababni izlashda davom etadi.
 * **O'lchovga ta'siri:** baholovchi model argumentini emas, kod tuzatgan argumentni ko'radi. Dastlabki qiymat qadam izohida
   (`not_in_question`) saqlanadi.
 * **O'zgarmaydi:** tizim prompti (`p13`), vositalar sxemasi, `aegis_assistant` roli, taklif qoidalari.

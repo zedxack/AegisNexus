@@ -26,3 +26,10 @@
 {"id": "LD26", "group": "live", "question": "web-01 va db-01 dan qaysi birida ahvol yomonroq?", "must": [["web-01"]], "must_not": []}
 {"id": "LD27", "group": "live", "question": "Are there any open incidents?", "must": [["web-01|db-01|\\b(?:2|ikki(?:ta)?)\\b"]], "must_not": ["\\b(?:yo'q|topilmadi|mavjud emas)\\b"]}
 {"id": "LD28", "group": "live", "question": "Insident sababini tushuntir: web-01", "must": [["cpu", "protsessor"]], "must_not": []}
+{"id": "LD29", "group": "live", "question": "Qaysi serverda CPU eng yuqori?", "must": [["web-01"], ["\\b95\\b"]], "must_not": []}
+{"id": "LD30", "group": "live", "question": "Kritik alertlar ro'yxatini ber", "must": [["web-01"]], "must_not": ["db-01"]}
+{"id": "LD31", "group": "live", "question": "db-01 diskida muammo bormi?", "must": [["86[.,]4", "disk_warn", "\\bha\\b"]], "must_not": ["muammo yo'q"]}
+{"id": "LD32", "group": "live", "question": "Qaysi insidentlar hal bo'lgan?", "must": [["file-01"]], "must_not": ["db-01"]}
+{"id": "LD33", "group": "live", "question": "Oxirgi bir soatda yangi alert chiqdimi?", "must": [["\\b(?:yo'q|topilmadi|mavjud emas|bo'lmagan)\\b", "\\b0\\b"]], "must_not": []}
+{"id": "LD34", "group": "live", "question": "Which servers have firing alerts?", "must": [["web-01"], ["db-01"]], "must_not": ["file-01"]}
+{"id": "LD35", "group": "live", "question": "Warning darajasidagi alertlar bormi?", "must": [["db-01"]], "must_not": ["web-01"]}
