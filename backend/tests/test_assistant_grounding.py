@@ -1,6 +1,7 @@
 """Stage 12c: list calls stay as wide as the question (app/assistant/grounding.py)."""
 
 import json
+import re
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -361,6 +362,7 @@ async def from_code(question: str, now: datetime = NOW) -> tuple[list[str], str]
         llm = LlmClient("http://127.0.0.1:9")
         out = await Orchestrator(get_settings(), llm, ctx, lambda _: None).run(question, now)
     assert out.status == "ok" and out.citations == ["d1"] and out.metrics["model_steps"] == 0
+    assert all(i in out.blocks[0].text for i in re.findall(r"\bi[0-9a-f]{6}\b", out.answer))
     return out.answer.splitlines(), out.steps[0].tool
 
 
@@ -384,7 +386,7 @@ async def test_why_one_server_is_in_trouble(engine: AsyncEngine) -> None:
     assert disk[3].endswith("yo'q") and disk[5].startswith("Aniq sabab tasdiqlanmadi")
     away, _ = await from_code("file-01 nega ishlamayapti?", now)
     assert away[1] == "- holat: offline" and "signal kelmayapti" in away[-1]
-    assert "service_down" in away[5] and "davomiyligi 7m00s" in away[5]
+    assert re.search(r"insident \(i[0-9a-f]{6}\): service_down, .* 7m00s", away[5])
     fine, _ = await from_code("Nega app-01 sekin?", now)
     assert fine[5] == "Aniq sabab ko'rinmayapti: bu serverda yonib turgan alert yo'q."
 

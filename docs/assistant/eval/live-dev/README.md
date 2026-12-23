@@ -14,7 +14,8 @@ ikkinchi tuzatish bilan birga, u yurgizilishidan oldin yozilgan.
 
 Shu paytda baho ham qattiqlashdi: bir so'zni to'rt marta ketma-ket takrorlagan javob o'tmaydi, LD11 va LD26 ga `must_not`
 qo'shildi. Sababi: `fe4f10c` da LD19 («CPU yuklanishi» va oltmishta bir xil belgi) va LD26 (yomonroq server noto'g'ri
-aytilgan) o'tgan deb sanalgan edi.
+aytilgan) o'tgan deb sanalgan edi. Keyinroq LD33 ham shunday qattiqlashdi: `4f240a1` da noto'g'ri javob o'tib ketgan
+edi. Saqlangan barcha javoblar yangi qoida bilan qayta baholandi.
 
 ## Sinov bazasi
 

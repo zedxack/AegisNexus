@@ -645,11 +645,14 @@ async def _cause(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
         *(row("A", a.rule_key, a.severity, a.label) for a in alerts),
         *(row("M", m.metric, m.label, num(m.value)) for m in samples),
     ]
+    if solved:
+        ended = solved.resolved_at.astimezone(UTC).strftime(WHEN)
+        rows.append(row("I", ref("i", solved.id), solved.rules or "", ended))
     header = {
         "tool": spec.tool,
         **spec.args(),
         "ustunlar": "S|host|holat|hal_bolmagan_insidentlar; A|qoida|daraja|obyekt; "
-        "M|metrika|obyekt|qiymat",
+        "M|metrika|obyekt|qiymat; I|insident|qoidalar|hal_bolgan_vaqt",
     }
     block = await render_block(f"d{ctx.next_block}", header, rows, STATUS_BLOCK_BYTES, utf8_bytes)
     res = await _record_block(ctx, spec.tool, block)
