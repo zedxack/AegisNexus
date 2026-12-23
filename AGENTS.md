@@ -59,6 +59,7 @@ Do not create modules/ (security) or other future-stage folders before their sta
 - Frontend (Node only in containers; host has none): `make frontend-install|frontend-dev|frontend-lint|frontend-typecheck|frontend-test|frontend-build|frontend-audit`; `make frontend-e2e` = scripts/e2e-frontend.sh (real stack + testbed: real mem/cpu faults on web-01, throwaway users, Telegram OFF via deploy/docker-compose.e2e.yml, screenshots to docs/thesis/10-dashboard/; kill_* playbooks allow 2 runs/h; v2 screenshots in 10-dashboard/v2/). UI never shows numbers that are not from the API; the "Avtomatik xulosa" is a deterministic template (src/lib/explain.ts), not AI.
 - `make lint` / `make fmt` — ruff; `make typecheck` — mypy strict (backend + agent); `make hooks` — install pre-commit; `make fault NODE=web-01 KIND=cpu SECONDS=60`
 - Codex skill `source-command-verify` runs lint, type checks, and tests. Subagent `reviewer` reviews diffs read-only. Workflow: docs/workflow.md
+- `make demo-check` — is the running stack ready for the defence demo (`docs/demo.md`)? Reads only.
 - `make migrate` — alembic upgrade head (in container); `make up` also runs it via the one-shot `migrate` service
 - Host-side: `cd backend && uv run <cmd>`; host reads repo-root `.env` (POSTGRES_HOST=localhost)
 
