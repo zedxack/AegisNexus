@@ -14,6 +14,7 @@
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from typing import Any
@@ -30,6 +31,28 @@ def numbers(text: str) -> list[str]:
 
 def _value(n: str) -> float:
     return float(n.replace(",", "."))
+
+
+def degenerate(text: str) -> bool:
+    """The small model fell into a loop: one word or phrase over and over, or letters of a script
+    no answer uses (live-dev LD19: "CPU yuklanishi" and 60 Arabic marks)."""
+    words = text.lower().split()
+    if any(
+        len(set(words[n : n + 4])) == 1 and words[n] not in ("|", "-")
+        for n in range(len(words) - 3)
+    ):
+        return True
+    if re.search(r"([^\W\d_][^\n]{1,60}?)(?:(?:\s*\1){3}|(?:[\s,;]*\1){5})", text):
+        return True
+    foreign = [
+        ch
+        for ch in text
+        if unicodedata.category(ch)[0] in "LM"
+        and not unicodedata.name(ch, "").startswith(
+            ("LATIN", "CYRILLIC", "GREEK", "MICRO", "MODIFIER LETTER", "COMBINING")
+        )
+    ]
+    return len(foreign) > 2
 
 
 # Dates and times are compared as WHOLE units: splitting "06:08:05" into 6, 8 and 5 would make

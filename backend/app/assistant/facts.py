@@ -72,6 +72,18 @@ _ABOUT = re.compile(
 )
 FLEET_MINUTES = 15
 FLEET_ROWS = 10
+# "Which server is worse off?" over all servers or the ones it names. The model compared two status
+# blocks and put a warning above a critical alert.
+_WHICH_ONE = re.compile(r"\bqaysi (?:bir)?(?:i|ida|isi|isida|ining|isining)\b|\bwhich\b")
+_BAD = re.compile(
+    r"\b(?:yomon|og'ir|jiddiy|xavfli|muammo|wors[et]|problem|issue|trouble|хуже|худш|проблем)"
+)
+_WORSE = re.compile(
+    r"(?:ahvol\w*|holat\w*|vaziyat\w*|muammo\w*|yomon\w*|og'ir\w*|jiddiy\w*|xavfli\w*|ko'p\w*|eng"
+    r"|juda|hozir\w*|bor|ishlayapti\w*|va|yoki|bilan|ham|dan|da|ning|ichida|orasida|ekan\w*|ayt\w*"
+    r"|state|shape|condition|problems?|issues?|trouble|worse|worst|most|more|has|have|is|in|the|or|and"
+    r"|of|server|хуже|худш\w*|сам\w+|больше|всего|состояни\w*|проблем\w*|у|в|и|или)"
+)
 _CLOSING = re.compile(r",? (?:bilasanmi|bilasizmi|ko'ryapsanmi|ayt|ayting|aytchi)$")
 POSTMORTEM = re.compile(r"post-?mortem")
 DAY = re.compile(r"(?<!\d)(20\d\d-\d\d-\d\d)(?!\d)")
@@ -111,25 +123,32 @@ INSTRUCTION = {
 
 @dataclass(frozen=True)
 class Spec:
-    kind: Literal["brief", "postmortem", "status", "fleet"]
+    kind: Literal["brief", "postmortem", "status", "fleet", "worst"]
     day: date | None = None
     host: str | None = None
     incident: str | None = None
     metric: str = ""
+    hosts: tuple[str, ...] = ()
 
     @property
     def tool(self) -> str:
-        names = {"status": "get_server_status", "fleet": "get_metric_summary"}
+        names = {
+            "status": "get_server_status",
+            "worst": "get_server_status",
+            "fleet": "get_metric_summary",
+        }
         return names.get(self.kind, f"{self.kind}_facts")
 
     @property
     def complete(self) -> bool:
         """The computed text is the whole answer: nothing for the model to add."""
-        return self.kind in ("status", "fleet")
+        return self.kind in ("status", "fleet", "worst")
 
     def args(self) -> dict[str, Any]:
         if self.kind == "status":
             return {"overview": True}
+        if self.kind == "worst":
+            return {"ranked": True} | ({"hosts": list(self.hosts)} if self.hosts else {})
         if self.kind == "fleet":
             return {"metric": self.metric, "all_servers": True, "window_minutes": FLEET_MINUTES}
         if self.kind == "postmortem":
@@ -156,6 +175,22 @@ def _fleet_metric(q: str) -> str | None:
     return found[0] if left and all(_ABOUT.fullmatch(x) for x in left) else None
 
 
+def _compared(q: str, hosts: tuple[str, ...]) -> tuple[str, ...] | None:
+    """The servers a "which one is worse off?" question compares (empty: all of them), None if it
+    asks something else or a word is left over."""
+    named = []
+    for host in hosts:
+        q, n = re.subn(rf"(?<![\w-]){re.escape(host)}(?:dan|da|ning|mi)?(?![\w-])", " ", q)
+        named += [host] if n else []
+    rest, which = _WHICH.subn(" ", q)
+    if not which and named:  # "qaysi birida" says nothing without the servers
+        rest, which = _WHICH_ONE.subn(" ", q)
+    words = [w for w in re.split(r"[\s,:]+", rest) if w]
+    if which != 1 or len(named) == 1 or not _BAD.search(rest):
+        return None
+    return tuple(named) if all(_WORSE.fullmatch(w) for w in words) else None
+
+
 def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
     """A postmortem needs an incident id in the question; a brief a day (a date, "kecha", or
     today) and optionally one named host; the current status neither."""
@@ -167,6 +202,8 @@ def detect(question: str, hosts: tuple[str, ...], now: datetime) -> Spec | None:
         return Spec("status")
     if metric := _fleet_metric(q.strip(" ?!.")):
         return Spec("fleet", metric=metric)
+    if (compared := _compared(q.strip(" ?!."), hosts)) is not None:
+        return Spec("worst", hosts=compared)
     if not any(w in q for w in BRIEF_WORDS) and not TODAY_STATUS.fullmatch(q.strip(" ?!.")):
         return None
     days = list(dict.fromkeys(DAY.findall(q)))
@@ -350,9 +387,8 @@ def _listed(items: list[str], limit: int = 10) -> str:
     return ", ".join(items[:limit]) + (f" va yana {rest} ta" if rest > 0 else "")
 
 
-async def _status(ctx: ToolContext) -> tuple[Block, str] | None:
-    """Every active server at once. The model has only a per-server status tool and answered
-    this from one server (thesis 12 s.12.4)."""
+async def _servers_now(ctx: ToolContext) -> tuple[list[Any], list[Any]]:
+    """Every active server with its unresolved incidents, and the firing alerts per server."""
     servers = (
         await ctx.conn.execute(
             text(
@@ -372,6 +408,85 @@ async def _status(ctx: ToolContext) -> tuple[Block, str] | None:
             )
         )
     ).all()
+    return list(servers), list(alerts)
+
+
+async def _overview_block(ctx: ToolContext, args: dict[str, Any], rows: list[str]) -> Block | None:
+    # The model never reads this block, so its size does not depend on the model's tokenizer.
+    block = await render_block(
+        f"d{ctx.next_block}",
+        {
+            "tool": "get_server_status",
+            **args,
+            "ustunlar": "S|host|holat|yonib_turgan_alertlar|hal_bolmagan_insidentlar",
+        },
+        rows,
+        STATUS_BLOCK_BYTES,
+        utf8_bytes,
+    )
+    return (await _record_block(ctx, "get_server_status", block)).block
+
+
+async def _worst(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
+    """Servers in trouble, the worst first. The rule is printed with the answer: an offline server,
+    then the number of critical alerts, of warning alerts, of unresolved incidents."""
+    servers, alerts = await _servers_now(ctx)
+    servers = [s for s in servers if not spec.hosts or s.hostname in spec.hosts]
+    if not servers:
+        return None
+    firing: dict[str, list[Any]] = {}
+    for a in alerts:
+        firing.setdefault(a.hostname, []).append(a)
+
+    def rank(s: Any) -> tuple[int, ...]:
+        n = {
+            level: sum(a.n for a in firing.get(s.hostname, []) if a.severity == level)
+            for level in ("critical", "warning")
+        }
+        return (s.status == "offline", n["critical"], n["warning"], s.incidents,
+                s.status != "online")  # fmt: skip
+
+    servers.sort(key=rank, reverse=True)
+    lines, rows, fine = [], [], []
+    place, last = 0, None
+    for n, s in enumerate(servers, 1):
+        rules = [
+            f"{a.rule_key} ({a.severity})" + (f" x{a.n}" if a.n > 1 else "")
+            for a in firing.get(s.hostname, [])
+        ]
+        rows.append(row("S", s.hostname, s.status, " ".join(rules) or None, s.incidents))
+        if not any(rank(s)):
+            fine.append(s.hostname)
+            continue
+        if rank(s) != last:
+            place, last = n, rank(s)
+        said = [s.status, *rules]
+        if s.incidents:
+            said.append(f"hal bo'lmagan insidentlar: {s.incidents} ta")
+        lines.append(f"{place}. {s.hostname}: {', '.join(said)}")
+    if not lines:
+        text_ = f"Muammo topilmadi: {_listed(fine)} onlayn, yonib turgan alert va hal bo'lmagan "
+        text_ += "insident yo'q."
+    else:
+        rest = len(lines) - FLEET_ROWS
+        text_ = "\n".join(
+            [
+                "Serverlar ahvoli, eng og'iridan boshlab:",
+                *lines[:FLEET_ROWS],
+                *([f"... yana {rest} ta server"] if rest > 0 else []),
+                *([f"Muammosiz: {_listed(fine)}"] if fine else []),
+                "(Tartib: oflayn server, critical alertlar, warning alertlar, hal bo'lmagan "
+                "insidentlar soni.)",
+            ]
+        )
+    block = await _overview_block(ctx, spec.args(), rows)
+    return (block, text_) if block else None
+
+
+async def _status(ctx: ToolContext) -> tuple[Block, str] | None:
+    """Every active server at once. The model has only a per-server status tool and answered
+    this from one server (thesis 12 s.12.4)."""
+    servers, alerts = await _servers_now(ctx)
     if not servers:
         return None
     firing: dict[str, list[str]] = {}
@@ -401,20 +516,8 @@ async def _status(ctx: ToolContext) -> tuple[Block, str] | None:
         row("S", s.hostname, s.status, " ".join(firing.get(s.hostname, [])) or None, s.incidents)
         for s in servers
     ]
-    # The model never reads this block, so its size does not depend on the model's tokenizer.
-    block = await render_block(
-        f"d{ctx.next_block}",
-        {
-            "tool": "get_server_status",
-            "overview": True,
-            "ustunlar": "S|host|holat|yonib_turgan_alertlar|hal_bolmagan_insidentlar",
-        },
-        rows,
-        STATUS_BLOCK_BYTES,
-        utf8_bytes,
-    )
-    res = await _record_block(ctx, "get_server_status", block)
-    return (res.block, "\n".join(lines)) if res.block else None
+    block = await _overview_block(ctx, {"overview": True}, rows)
+    return (block, "\n".join(lines)) if block else None
 
 
 async def _fleet(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
@@ -500,6 +603,8 @@ async def skeleton(ctx: ToolContext, spec: Spec) -> tuple[Block, str] | None:
             return await _status(ctx)
         if spec.kind == "fleet":
             return await _fleet(ctx, spec)
+        if spec.kind == "worst":
+            return await _worst(ctx, spec)
         return await (_brief(ctx, spec) if spec.kind == "brief" else _postmortem(ctx, spec))
     finally:
         await ctx.conn.rollback()  # no read transaction stays open while the model generates

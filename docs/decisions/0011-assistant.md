@@ -362,9 +362,16 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   grammatikada yopiq. Token chegarasi JSON ni kesib qo'ysa, tugallangan javob matni saqlanadi.
 * **«Qaysi serverda ...»:** bitta ko'rsatkich bo'yicha savolga kod barcha faol serverlarning oxirgi qiymatidan javob beradi:
   vositalar bittalab o'qiydi, model esa o'zi tanlagan bitta serverga qarab javob bergan.
+* **«Qaysi biri yomonroq?»:** serverlarni kod tartiblaydi va qoidani javobda aytadi: oflayn server, critical alertlar, warning
+  alertlar, hal bo'lmagan insidentlar soni. Model warning'ni critical'dan yuqori qo'ygan edi.
+* **«Oxirgi insident», «yangi alert»:** birinchisida faqat eng oxirgi qator qaytadi, ikkinchisida faqat so'ralgan davrda boshlanganlari
+  (odatda ro'yxatga hali yonib turgan eski alertlar ham kiradi).
+* **Modelga ko'rinadigan chaqiruv:** kod argumentni tuzatsa, suhbat tarixida ham tuzatilgan chaqiruv turadi. Aks holda model olib
+  tashlangan «critical» yoki «resolved» ni javobida takrorlardi.
+* **Yaroqsiz matn:** bir so'z yoki iborani takrorlab qolgan javob `degenerate_answer` xatosi bo'ladi, javob sifatida ko'rsatilmaydi.
 * **Bitta server:** «nega sekin», «nima muammo bor», «onlaynmi» savollarida birinchi o'qishni kod tanlaydi (server holati va
   yonib turgan alertlar). Sekinlikni tushuntiradigan alert bo'lmasa, model sababni izlashda davom etadi.
 * **O'lchovga ta'siri:** baholovchi model argumentini emas, kod tuzatgan argumentni ko'radi. Dastlabki qiymat qadam izohida
   (`not_in_question`) saqlanadi.
-* **Prompt versiyasi:** `p14`. Tizim matni o'zgarmagan, yakuniy qadam ko'rsatmalari va grammatikasi o'zgargan.
+* **Prompt versiyasi:** `p15`. Tizim matni o'zgarmagan, yakuniy qadam ko'rsatmalari va grammatikasi o'zgargan.
 * **O'zgarmaydi:** tizim matni, vositalar sxemasi, `aegis_assistant` roli, taklif qoidalari.

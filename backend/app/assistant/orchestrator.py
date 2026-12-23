@@ -112,7 +112,8 @@ CAUSE_WORDS = (
 
 # Said once the data for the whole answer is read.
 FINAL_HINT = {
-    "answer": "Bir gapda faqat so'ralgan natijani ayting. Sanashda jami 0 bo'lsa, 0 deb ayting. "
+    "answer": "Bir gapda faqat so'ralgan natijani ayting. Topilgan bo'lsa, qaysi serverda ekanini "
+    "ham ayting. Sanashda jami 0 bo'lsa, 0 deb ayting. "
     "Sabab yoki taxmin qo'shmang.",
     "items": "Har bir elementni server nomi bilan qisqa sanang; ko'rsatilmaganlari bo'lsa, ayting. "
     "Sabab yoki taxmin qo'shmang.",
@@ -736,6 +737,9 @@ class Orchestrator:
             if scoped:
                 rec.note = scoped
             rec.args = parsed.model_dump(mode="json", exclude_none=True)
+            if scoped and not code_selected:  # the model sees the call that ran, not its own one
+                ran = {"tool": tool, "args": rec.args}
+                messages[-1]["content"] = json.dumps(ran, ensure_ascii=False)
             if isinstance(parsed, CannotDo):
                 rec.outcome = "final"
                 return self._remark() or self._refusal(parsed.reason)
@@ -842,7 +846,7 @@ class Orchestrator:
                 long_list = listing and sum(len(row) + 2 for row in b.text.splitlines()[2:-1]) > 160
                 if tool == "get_server_status" and details:
                     short_final = "explain"
-                    hint = "Sababni shu alertlardan ayting. Qiymat yoki vaqt yozmang."
+                    hint = "Sababni shu alertlardan bir gapda ayting."
                 elif isinstance(parsed, LatestIncidentCause):
                     short_final = "explain"
                     hint = (
@@ -935,6 +939,12 @@ class Orchestrator:
                 "Javob bera olmadim: model javobi sxemaga mos emas.",
                 flags=[{"flag": "invalid_final"}],
             )
+        if postcheck.degenerate(fa.answer):
+            return Outcome(
+                "error",
+                "Javob bera olmadim: model yaroqsiz matn yozdi.",
+                flags=[{"flag": "degenerate_answer"}],
+            )
         texts = [b.text for b in self.ctx.blocks]
         checked_text = fa.answer
         extra = ""
@@ -943,7 +953,11 @@ class Orchestrator:
         if isinstance(fa, FinalExplain):
             # 11a-3 A2: a hypothesis stands only on evidence from a data block of THIS question
             for h in fa.hypotheses:
-                ev = [e for e in h.evidence if e.block in own_blocks]
+                ev = [
+                    e
+                    for e in h.evidence
+                    if e.block in own_blocks and not postcheck.degenerate(e.fact)
+                ]
                 if ev:
                     kept.append(h.model_copy(update={"evidence": ev}))
                 else:
@@ -1038,7 +1052,9 @@ class Orchestrator:
         today = self.ctx.now.astimezone(UTC).date()
         wide, dropped = grounding.widen(tool, parsed, self.question, today)
         said = ", ".join(f"{k}={v}" for k, v in dropped.items())
-        hint = f"\nEslatma: savolda yo'q filtr olib tashlandi ({said})." if dropped else ""
+        # Names only: the model repeated a dropped value ("critical", "resolved") in its answer.
+        names = ", ".join(dropped)
+        hint = f"\nEslatma: savolda yo'q filtr olib tashlandi ({names})." if dropped else ""
         notes = [note, f"not_in_question: {said}" if dropped else ""]
         hours = getattr(wide, "since_hours", None)
         if hours is not None and hours != getattr(parsed, "since_hours", None):

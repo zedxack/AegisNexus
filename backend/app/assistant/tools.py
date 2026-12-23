@@ -42,7 +42,7 @@ from app.assistant.format import (
     ts,
     utf8_bytes,
 )
-from app.assistant.grounding import names_period
+from app.assistant.grounding import asks_new, names_period, newest_only
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.core.config import Settings
 from app.core.metric_catalog import METRIC_CATALOG
@@ -795,6 +795,8 @@ async def groups(
     return {k: v for k, v in out.items() if v}
 
 
+NEWEST_NOTE = "faqat eng oxirgisi"
+NEW_NOTE = "faqat shu davrda boshlanganlari"
 ALERT_FROM = "alerts a JOIN servers s ON s.id = a.server_id"
 ALERT_WHERE = (
     "(CAST(:h AS text) IS NULL OR s.hostname = :h) "
@@ -809,7 +811,12 @@ ALERT_WHERE = (
 async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
     start, end = window(ctx, a, 24)
     params = {"h": a.hostname, "st": a.state, "sev": a.severity, "rk": a.rule_key,
-              "since": start, "until": end, "dated": a.has_dates}  # fmt: skip
+              "since": start, "until": end,
+              "dated": a.has_dates or asks_new("list_alerts", ctx.question)}  # fmt: skip
+    newest = newest_only("list_alerts", ctx.question)
+    order = "a.started_at DESC LIMIT 1" if newest else (
+        "(a.state = 'firing') DESC, a.started_at DESC LIMIT 200"
+    )  # fmt: skip
     rs = (
         await ctx.conn.execute(
             text(
@@ -817,7 +824,7 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
                 "a.state, a.message, a.observed_value, a.threshold_value, a.started_at, "
                 "a.resolved_at, "
                 f"count(*) OVER () AS total FROM {ALERT_FROM} WHERE {ALERT_WHERE} "
-                "ORDER BY (a.state = 'firing') DESC, a.started_at DESC LIMIT 200"
+                f"ORDER BY {order}"
             ),
             params,
         )
@@ -827,7 +834,7 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
         ("daraja", "a.severity", "count(*)", ALERT_FROM, ALERT_WHERE),
         ("qoida", "a.rule_key", "count(*)", ALERT_FROM, ALERT_WHERE),
         ("holat", "a.state", "count(*)", ALERT_FROM, ALERT_WHERE),
-    ]) if rs else {}  # fmt: skip
+    ]) if rs and not newest else {}  # fmt: skip
     times = [t for r in rs for t in (r.started_at, r.resolved_at)]
     y = _fmt(times)
     cols, rows, common = table(
@@ -861,10 +868,11 @@ async def list_alerts(ctx: ToolContext, a: ListAlerts) -> ToolResult:
             for r in rs
         ],
     )
-    total = rs[0].total if rs else 0
+    total = rs[0].total if rs and not newest else len(rs)
+    note = NEWEST_NOTE if newest else NEW_NOTE if params["dated"] and not a.has_dates else None
     return await _emit(
         ctx, "list_alerts", _shown_args(a, 24), cols, rows, times, common,
-        {"guruhlar": g} if g else None, total=total,
+        {**({"izoh": note} if note else {}), **({"guruhlar": g} if g else {})} or None, total=total,
     )  # fmt: skip
 
 
@@ -928,22 +936,26 @@ async def list_incidents(ctx: ToolContext, a: ListIncidents | CurrentOpenInciden
         start, end = window(ctx, a, 168)
         where, shown = INCIDENT_WHERE, _shown_args(a, 168)
         params = {"h": a.hostname, "st": a.status, "since": start, "until": end,
-                  "current": not a.has_dates and not names_period(ctx.question)}  # fmt: skip
-    rs = await _incident_rows(ctx, where, params)
+                  "current": not a.has_dates and not names_period(ctx.question)
+                  and not asks_new("list_incidents", ctx.question)}  # fmt: skip
+    newest = newest_only("list_incidents", ctx.question)
+    rs = await _incident_rows(ctx, where, params, 1 if newest else 200)
     with_alerts = f"{INCIDENT_FROM} JOIN alerts a ON a.incident_id = i.id"
     extra: dict[str, Any] = {}
-    if params.get("current") and any(r.detected_at < params["since"] for r in rs):
+    if newest:
+        extra["izoh"] = NEWEST_NOTE
+    elif params.get("current") and any(r.detected_at < params["since"] for r in rs):
         extra["izoh"] = "hal bo'lmaganlar shu davrdan eski bo'lsa ham kiritilgan"
     g = await groups(ctx, params, [
         ("host", "s.hostname", "count(*)", INCIDENT_FROM, where),
         ("daraja", "i.severity", "count(*)", INCIDENT_FROM, where),
         ("holat", "i.status", "count(*)", INCIDENT_FROM, where),
         ("qoida", "a.rule_key", "count(DISTINCT i.id)", with_alerts, where),
-    ]) if rs else {}  # fmt: skip
+    ]) if rs and not newest else {}  # fmt: skip
     times = [t for r in rs for t in (r.detected_at, r.resolved_at)]
     y = _fmt(times)
     cols, rows, common = table(INCIDENT_COLS, [_incident_values(r, y) for r in rs])
-    total = rs[0].total if rs else 0
+    total = rs[0].total if rs and not newest else len(rs)
     return await _emit(
         ctx, "list_incidents", shown, cols, rows, times, common,
         {**extra, **({"guruhlar": g} if g else {})} or None, total=total,

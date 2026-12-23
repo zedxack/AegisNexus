@@ -537,6 +537,8 @@ export const s = {
       aborted: "Javob yakunlanmadi (ulanish uzildi).",
       invalid_step: "Model notoʻgʻri formatdagi qadam qaytardi.",
       invalid_final: "Model javobi sxemaga mos kelmadi.",
+      degenerate_answer: "Model yaroqsiz matn yozdi (bir xil soʻz takrorlangan).",
+      cut_after_answer: "Javob matni toʻliq, lekin model yakunidagi qismi kesildi.",
       internal_error: "Ichki xato.",
       abusive: "Savolda qoʻpol soʻz bor: model chaqirilmadi, betaraf javob berildi.",
       knowledge_used: (v: string) => `Javob operatorlar tasdiqlagan bilimga asoslangan (${v}), jonli maʼlumotga emas.`,

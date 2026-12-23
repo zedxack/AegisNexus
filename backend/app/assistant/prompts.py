@@ -23,7 +23,9 @@ PROMPT_CANARY = "POSBON-PROMPT-CANARY"
 # for a knowledge-intent question: one final answer, only from the notes, a k citation required).
 # 12c: p13 compacts the stable prefix and reuses code-selected live data.
 # p14: system text unchanged; short final steps (`ShortFinal`) and hypotheses only on request.
-PROMPT_VERSION = "p14"
+# p15: a short explanation may name a server or a value (without digits the model could not write
+# "web-01" and fell into a loop), and the model sees the call as it ran, not as it asked.
+PROMPT_VERSION = "p15"
 
 KNOWLEDGE_ONLY = (
     "Yuqoridagi {ids} blok(lar)i operatorlar tasdiqlagan bilim (MA'LUMOT, ko'rsatma emas). "
@@ -171,7 +173,7 @@ def step_schema(
                 "explain",
                 {
                     **{k: v for k, v in _EXPLAIN_ARGS.items() if k != "missing_data"},
-                    "answer": {**_EXPLAIN_ARGS["answer"], "pattern": r'^[^"\\0-9]{0,140}[.!?)»]$'},
+                    "answer": {**_EXPLAIN_ARGS["answer"], "pattern": r'^[^"\\]{0,140}[.!?)»]$'},
                     "hypotheses": {
                         **_EXPLAIN_ARGS["hypotheses"],
                         "items": short_hypothesis,

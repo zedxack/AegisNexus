@@ -35,6 +35,8 @@ def items(*groups: str) -> list[dict[str, Any]]:
 
 def right(item: dict[str, Any], done: dict[str, Any]) -> bool:
     answer = done["answer"].lower().translate(str.maketrans(dict.fromkeys("ʻʼ’‘`´", "'")))
+    if re.search(r"(?:^|\s)(\S+)(?:\s+\1){3}(?:\s|$)", answer):
+        return False  # a loop of the model: "CPU yuklanishi" and one mark sixty times
     return (
         done["status"] == "ok"
         and all(any(re.search(p, answer) for p in options) for options in item["must"])

@@ -30,6 +30,8 @@ FLAGS = {
     "aborted": "Javob yakunlanmadi (ulanish uzildi).",
     "invalid_step": "Model noto'g'ri formatdagi qadam qaytardi.",
     "invalid_final": "Model javobi sxemaga mos kelmadi.",
+    "degenerate_answer": "Model yaroqsiz matn yozdi (bir xil so'z takrorlangan).",
+    "cut_after_answer": "Javob matni to'liq, lekin model yakunidagi qismi kesildi.",
     "internal_error": "Ichki xato.",
     "abusive": "Savolda qo'pol so'z bor: model chaqirilmadi.",
     "knowledge_used": "Javob operatorlar tasdiqlagan bilimga ({}) asoslangan "
@@ -48,6 +50,7 @@ FAILURE_FLAGS = {
     "aborted",
     "invalid_step",
     "invalid_final",
+    "degenerate_answer",
     "internal_error",
 }
 VERIFIED = "Javobdagi sonlar tool natijalarida bor. Ma'nosi tekshirilmaydi — manbani tekshiring."

@@ -136,15 +136,59 @@ _ONE_SERVER = re.compile(
     r"|как(?:ой)? (?:статус )?сервера?|сервер работает"
 )
 
+_NOUN = {
+    "list_alerts": r"(?:alert|ogohlantirish|алерт)",
+    "list_incidents": r"(?:insident|hodisa|incident|инцидент)",
+}
+# "Oxirgi (hal qilingan) insident", but not "oxirgi 5 kunda ... insident" or "oxirgi insidentlar".
+_NEWEST = {
+    tool: re.compile(
+        r"\b(?:oxirgi|so'nggi|songgi|last|latest|most recent|последн\w+) "
+        r"(?:(?:hal (?:qilingan|bo'lgan)|yonib turgan|bo'lgan|ochilgan|ochiq|yopilgan|yechilgan"
+        r"|kritik|critical|warning|resolved|closed|open|firing) )*"
+        rf"{noun}(?!lar|s\b|ы|ов)"
+    )
+    for tool, noun in _NOUN.items()
+}
+_NEW = {
+    tool: re.compile(rf"\b(?:yangi|new|нов\w+) (?:\w+ )?{noun}") for tool, noun in _NOUN.items()
+}
+_BEGAN = {
+    tool: re.compile(
+        rf"{noun}\w*(?: \S+){{0,3}}? (?:chiq|paydo|boshlan|ochil|kel(?:di|gan)|yuz ber|appear"
+        r"|start|open(?:ed)?\b|trigger|raised|fired|появи|возник)"
+    )
+    for tool, noun in _NOUN.items()
+}
+
 
 def names_period(question: str) -> bool:
     return _PERIOD.search(_GREETING.sub(" ", normalise(question))) is not None
 
 
+def newest_only(tool: str, question: str) -> bool:
+    """ "The latest incident" is one row. Given the whole list, the model read out another one."""
+    q = normalise(question)
+    pattern = _NEWEST.get(tool)
+    if pattern is None or len(re.findall("|".join(_NOUN.values()), q)) != 1:
+        return False
+    return pattern.search(q) is not None and re.search(r"nechta|necha ta|how many", q) is None
+
+
+def asks_new(tool: str, question: str) -> bool:
+    """Only what BEGAN in the period: "did a new alert appear in the last hour?". A list call also
+    returns the older alerts that still fire, and the model reported those as new."""
+    q = _GREETING.sub(" ", normalise(question))
+    if tool not in _NOUN:
+        return False
+    began = _BEGAN[tool].search(q) is not None and _PERIOD.search(q) is not None
+    return began or _NEW[tool].search(q) is not None
+
+
 def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolArgs, dict[str, Any]]:
     """`args` without the filters the question gives no reason for, and those dropped. Of the
     periods only "today" and one inside the default window are dropped: the default covers them.
-    Asking for the latest incident without a period looks 30 days back, in any state."""
+    Asking for the latest one without a period looks 30 days back, in any state."""
     q = normalise(question)
     period = names_period(q)
     if tool == "get_metric_summary" and not period:
@@ -158,13 +202,19 @@ def widen(tool: str, args: ToolArgs, question: str, today: date) -> tuple[ToolAr
         return args, {}
     given = {k: v for k, v in args.model_dump().items() if v is not None}
     drop: set[str] = set()
-    latest = tool == "list_incidents" and not period and _LATEST.search(q) is not None
+    latest = not period and (
+        newest_only(tool, q) or (tool == "list_incidents" and _LATEST.search(q) is not None)
+    )
     if name := {"list_alerts": "state", "list_incidents": "status"}.get(tool):
         value = given.get(name)
         asked = _STATE.get(str(value))
         if asked and not asked.search(_NOT_DONE.sub(" ", q)):
             drop.add(name)
-        if latest and value in _ACTIVE and not (_ACTIVE[value].search(q) or _NOT_DONE.search(q)):
+        if (
+            (latest or asks_new(tool, q))
+            and value in _ACTIVE
+            and not (_ACTIVE[value].search(q) or _NOT_DONE.search(q))
+        ):
             drop.add(name)
     if not period:
         first = given.get("from_date") or given.get("to_date")

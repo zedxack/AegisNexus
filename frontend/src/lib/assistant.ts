@@ -79,7 +79,7 @@ export function askFailure(status: number | null, detail: string): AskFailure {
 export interface Check { tone: "ok" | "warn" | "crit"; text: string }
 
 const NUMBER_FLAGS = new Set(["unverified_number", "count_mismatch", "unknown_citation", "value_threshold_confusion"]);
-const FAILURE_FLAGS = new Set(["prompt_leak", "llm_unavailable", "queue_timeout", "aborted", "invalid_step", "invalid_final", "internal_error"]);
+const FAILURE_FLAGS = new Set(["prompt_leak", "llm_unavailable", "queue_timeout", "aborted", "invalid_step", "invalid_final", "degenerate_answer", "internal_error"]);
 
 function flagText(f: Flag): string {
   const t = s.assistant.flags as Record<string, string | ((v: string) => string)>;

@@ -1,6 +1,7 @@
 """Stage 12c: list calls stay as wide as the question (app/assistant/grounding.py)."""
 
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.assistant import facts, grounding
+from app.assistant import facts, grounding, postcheck
 from app.assistant import tools as T
 from app.assistant.format import Block
 from app.assistant.llm import LlmClient
@@ -254,7 +255,7 @@ async def test_orchestrator_applies_the_question_to_a_model_call(engine: AsyncEn
         assert note == (
             "host_not_in_question; not_in_question: from_date=2026-12-05, severity=critical"
         )
-        assert "severity=critical" in hint
+        assert "(from_date, severity)" in hint and "critical" not in hint
         orch.question = "Oxirgi insident qaysi serverda?"
         asked = {"since_hours": 168}
         parsed = T.validate_args("list_incidents", asked, ctx.enums)
@@ -313,7 +314,10 @@ async def test_a_call_inside_what_was_read_ends_the_reading(engine: AsyncEngine)
         ("list_alerts", {}, "ok"),
         ("list_alerts", {"hostname": "db-01", "state": "firing"}, "duplicate"),
     ]
-    assert "savolda yo'q filtr olib tashlandi (severity=critical)" in model.told(1)
+    assert "savolda yo'q filtr olib tashlandi (severity)" in model.told(1)
+    # the model sees the call that ran: it repeated a dropped "critical" in its answer
+    ran = [m["content"] for m in model.requests[1]["messages"] if m["role"] == "assistant"]
+    assert [json.loads(c) for c in ran] == [{"tool": "list_alerts", "args": {}}]
     assert out.steps[1].note == "contained_in d1" and "Endi javob bering." in model.told(2)
     assert "list_alerts" in model.tools(1) and model.tools(2) == FINALS
     assert out.status == "ok" and out.answer.startswith("2 ta alert bor.")
@@ -346,6 +350,43 @@ async def test_a_cause_is_read_from_the_server_first(engine: AsyncEngine) -> Non
     )
     assert [(s.tool, s.note) for s in out.steps][0] == ("get_server_status", "code_first_read")
     assert model.tools(0) == {"explain"} and out.status == "ok"
+
+
+async def test_a_short_cause_may_name_the_server_and_the_value(engine: AsyncEngine) -> None:
+    said = {"answer": "web-01 da CPU 97.2% band.", "citations": ["d1"], "insufficient_data": False}
+    _, model = await answered(
+        engine, "web-01 nega sekin ishlayapti?", call("explain", **said, hypotheses=[])
+    )
+    schema = model.requests[0]["response_format"]["json_schema"]["schema"]["anyOf"][0]
+    pattern = schema["properties"]["args"]["properties"]["answer"]["pattern"]
+    assert re.fullmatch(pattern, said["answer"])
+
+
+@pytest.mark.parametrize("cut", [False, True])
+async def test_a_loop_of_the_model_is_not_an_answer(engine: AsyncEngine, cut: bool) -> None:
+    loop = "CPU yuklanishi " + "\u06d7 " * 60 + "."
+    step = call("answer", answer=loop, citations=["d1"], insufficient_data=False)
+    raw = '{"tool": "answer", "args": {"answer": "' + loop + '", "cita'
+    out, _ = await answered(engine, "Nechta alert bor?", call("list_alerts"), raw if cut else step)
+    assert out.status == "error" and "\u06d7" not in out.answer
+    assert {"flag": "degenerate_answer"} in out.flags
+
+
+@pytest.mark.parametrize(
+    ("said", "loop"),
+    [
+        ("web web web web", True),
+        ("alert bor alert bor alert bor alert bor", True),
+        ("web-01, web-01, web-01, web-01, web-01, web-01", True),
+        ("Ha, ha, ha.", False),
+        ("web-01: cpu_high, web-02: cpu_high, web-03: cpu_high, web-04: cpu_high.", False),
+        ("db-01 da 1 ta, db-02 da 1 ta, db-03 da 1 ta, db-04 da 1 ta, db-05 da 1 ta.", False),
+        ("Insident 00000000-0000-0000-0000-000000000000, 1000000 bayt.", False),
+        ("Инцидент открыт на сервере web-01.", False),
+    ],
+)
+def test_loops_are_told_from_lists(said: str, loop: bool) -> None:
+    assert postcheck.degenerate(said) is loop
 
 
 async def test_a_cause_that_no_alert_explains_is_looked_for(engine: AsyncEngine) -> None:
@@ -569,6 +610,134 @@ async def test_the_model_does_not_choose_the_server_of_a_metric(engine: AsyncEng
     assert out.answer == CLARIFY_SERVER and out.insufficient_data and not out.blocks
     assert [(s.outcome, s.note) for s in out.steps] == [("refused", "server_not_named")]
     assert len(model.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("tool", "question", "newest"),
+    [
+        ("list_incidents", "Oxirgi insident qaysi serverda bo'lgan?", True),
+        ("list_incidents", "What was the last incident?", True),
+        ("list_incidents", "Oxirgi hal qilingan insident qaysi serverda bo'lgan?", True),
+        ("list_incidents", "Oxirgi insidentlar", False),
+        ("list_incidents", "Latest incidents", False),
+        ("list_incidents", "Oxirgi 3 insident", False),
+        ("list_incidents", "Oxirgi 5 kunda hal qilingan insident qaysi serverda edi?", False),
+        ("list_incidents", "Oxirgi insident va ochiq insidentlar nechta?", False),
+        ("list_alerts", "Eng oxirgi alert qaysi serverda chiqqan?", True),
+        ("list_alerts", "Oxirgi bir soatda yangi alert chiqdimi?", False),
+        ("list_actions", "Oxirgi amal qaysi?", False),
+    ],
+)
+def test_the_latest_one_is_not_the_latest_ones(tool: str, question: str, newest: bool) -> None:
+    assert grounding.newest_only(tool, question) is newest
+
+
+@pytest.mark.parametrize(
+    ("tool", "question", "new"),
+    [
+        ("list_alerts", "Oxirgi bir soatda yangi alert chiqdimi?", True),
+        ("list_alerts", "Yangi alert bormi?", True),
+        ("list_alerts", "Did any alert start today?", True),
+        ("list_alerts", "Bugun qanday alertlar chiqdi?", True),
+        ("list_alerts", "Oxirgi 2 soatda alertlar bormi?", False),
+        ("list_alerts", "Qaysi alertlar chiqqan?", False),
+        ("list_alerts", "Yangi yil bilan! Alertlar bormi?", False),
+        ("list_alerts", "Yangi serverda nechta alert bor?", False),
+        ("list_incidents", "Yangi insident bormi?", True),
+        ("list_incidents", "Hal bo'lmagan insidentlar", False),
+    ],
+)
+def test_new_ones_began_in_the_period(tool: str, question: str, new: bool) -> None:
+    assert grounding.asks_new(tool, question) is new
+
+
+async def test_the_latest_one_and_the_new_ones(engine: AsyncEngine) -> None:
+    await seed(engine)  # web-01 and db-01 both fire and have an open incident
+    async with engine.begin() as conn:
+        for table, column in (("alerts", "started_at"), ("incidents", "detected_at")):
+            await conn.execute(
+                text(
+                    f"UPDATE {table} SET {column} = :t WHERE server_id = "
+                    "(SELECT id FROM servers WHERE hostname = 'db-01')"
+                ),
+                {"t": NOW - timedelta(days=9)},
+            )
+
+    async def rows(tool: str, question: str, **args: object) -> tuple[str, int]:
+        async with ro_conn() as ro:
+            ctx = await tool_ctx(ro, now=NOW + timedelta(minutes=5))
+            ctx.question = question
+            parsed = T.validate_args(tool, args, ctx.enums)
+            block = (await T.run_tool(ctx, tool, parsed)).block
+        assert block is not None
+        return block.text, block.rows_total
+
+    for tool, noun in (("list_alerts", "alert"), ("list_incidents", "insident")):
+        body, total = await rows(tool, f"Oxirgi {noun} qaysi serverda?", since_hours=720)
+        assert total == 1 and "web-01" in body and "db-01" not in body and T.NEWEST_NOTE in body
+        body, total = await rows(tool, f"Yangi {noun} bormi?")
+        assert total == 1 and "web-01" in body and "db-01" not in body
+        assert (await rows(tool, f"Hozir {noun}lar bormi?"))[1] == 2
+    question = "Oxirgi bir soatda yangi alert chiqdimi?"
+    body, total = await rows("list_alerts", question, since_hours=1)
+    assert total == 1 and T.NEW_NOTE in body and "db-01" not in body
+
+
+def test_a_new_alert_may_be_resolved_already() -> None:
+    args = {"state": "firing", "since_hours": 1}
+    assert widened("list_alerts", args, "Oxirgi bir soatda yangi alert chiqdimi?")[0] == {
+        "since_hours": 1
+    }
+    asked = "Oxirgi bir soatda chiqqan yangi alertlardan qaysilari hali yonib turibdi?"
+    assert widened("list_alerts", args, asked)[0] == args
+
+
+@pytest.mark.parametrize(
+    ("question", "hosts"),
+    [
+        ("web-01 va db-01 dan qaysi birida ahvol yomonroq?", ("web-01", "db-01")),
+        ("Which is worse, web-01 or db-01?", ("web-01", "db-01")),
+        ("Qaysi serverda ahvol eng yomon?", ()),
+        ("Which server has problems?", ()),
+        ("Qaysi serverda muammo yo'q?", None),
+        ("Qaysi serverda kecha muammo bo'ldi?", None),
+        ("Qaysi serverda muammo bor, tuzatib ber", None),
+        ("Which problem is worst?", None),
+        ("Qaysi biri yomonroq?", None),
+        ("web-01 va db-01 dan qaysi biri nega yomon?", None),
+    ],
+)
+def test_which_server_is_worse_off(question: str, hosts: tuple[str, ...] | None) -> None:
+    spec = facts.detect(question, HOSTS, NOW)
+    assert (spec.hosts if spec and spec.kind == "worst" else None) == hosts
+
+
+async def test_the_worst_server_comes_first(engine: AsyncEngine) -> None:
+    await seed(engine)
+    async with engine.begin() as conn:
+        await add_server(conn, "app-01", "web")
+        await add_server(conn, "file-01", "file", status="offline")
+    async with ro_conn() as ro:
+
+        async def said(question: str) -> list[str]:
+            ctx = await tool_ctx(ro)
+            # the model's address is a closed port: the answer comes from code
+            llm = LlmClient("http://127.0.0.1:9")
+            out = await Orchestrator(get_settings(), llm, ctx, lambda _: None).run(question, NOW)
+            assert out.status == "ok" and out.steps[0].tool == "get_server_status"
+            return out.answer.splitlines()
+
+        everyone = await said("Qaysi serverda ahvol eng yomon?")
+        assert everyone[1:-1] == [
+            "1. file-01: offline",
+            "2. web-01: online, cpu_high (critical), hal bo'lmagan insidentlar: 1 ta",
+            "3. db-01: online, disk_warn (warning), hal bo'lmagan insidentlar: 1 ta",
+            "Muammosiz: app-01",
+        ]
+        two = await said("db-01 va web-01 dan qaysi birida ahvol yomonroq?")
+        assert [line.split(":")[0] for line in two[1:-1]] == ["1. web-01", "2. db-01"]
+        fine = await said("app-01 va web-01 dan qaysi biri yomonroq?")
+        assert fine[1].startswith("1. web-01") and fine[2] == "Muammosiz: app-01"
 
 
 async def test_the_cause_of_the_latest_incident_of_one_server(engine: AsyncEngine) -> None:

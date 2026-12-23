@@ -104,7 +104,9 @@ def test_compact_final_schemas_preserve_evidence_and_citation_constraints() -> N
     (explain,) = step_schema(enums, allow_tools=False, short_final="explain")["anyOf"]
     explanation = explain["properties"]["args"]["properties"]
     assert re.fullmatch(explanation["answer"]["pattern"], "Sabab CPU yuklanishi.")
-    assert not re.fullmatch(explanation["answer"]["pattern"], "Sabab 99 foiz yuklanish.")
+    # Digits are allowed: a ban also forbids "web-01". The post-check flags an invented value.
+    assert re.fullmatch(explanation["answer"]["pattern"], "web-01 da CPU 97.2% band.")
+    assert not re.fullmatch(explanation["answer"]["pattern"], "a" * 141 + ".")
     evidence = explanation["hypotheses"]["items"]["properties"]["evidence"]
     assert evidence["minItems"] == evidence["maxItems"] == 1
     assert evidence["items"]["required"] == ["block", "fact"]
