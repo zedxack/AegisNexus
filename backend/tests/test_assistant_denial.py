@@ -47,6 +47,20 @@ async def blocks(engine: AsyncEngine, *tools: str) -> list[str]:
             f"{ALERTS}{CPU}, {DISK}. Bu haqda ma'lumot yo'q.",
         ),
         (
+            "Baxtiyor akada pochta ochilmayapti",
+            f"Hozirgi vaqt ({TODAY}) uchun yonib turgan (firing) xavfsizlik xabarlari topilmadi, "
+            "chunki so'rovdagi sanalar (2026-12-01) va soatlar (13:35) mos kelmayapti.",
+            f"{ALERTS}{CPU}, {DISK}.",
+        ),
+        (
+            "Omad filialidagi printer o'ldi",
+            f"Hozirgi vaqt ({TODAY} 13:38:43 UTC) uchun yonib turgan (firing) xavotirlar "
+            "topilmadi, chunki so'rovdagi «omad filialidagi printer» nomli server haqida "
+            "ma'lumotlar mavjud emas.",
+            f"{ALERTS}{CPU}, {DISK}. So'rovdagi «omad filialidagi printer» nomli server haqida "
+            "ma'lumotlar mavjud emas.",
+        ),
+        (
             "Nechta insident hali ochiq?",
             f"{TODAY} kuni «db-01» serveri uchun ochiq insidentlar yoʻq.",
             f"{INCIDENTS}{DISK}.",
@@ -119,6 +133,11 @@ async def test_a_false_denial_is_replaced_by_the_rows(
         ("Alert bormi?", "Yonib turgan alertlar 2 ta, hal qilingan alert yo'q."),
         ("Insident bormi?", "Ochiq insidentlar 1 ta, yopilgan insidentlar 0 ta."),
         ("Alert bormi?", "Yonib turgan alert yo'q emas."),
+        (
+            "Omad filialidagi printer o'ldi",
+            f"Hozirgi vaqt ({TODAY}) ichida Omad filialidagi printer uchun yonib turgan (firing) "
+            "xavotir topilmadi.",
+        ),
         ("web-01 va file-01 da alert bormi?", "file-01 uchun yonib turgan alertlar yo'q."),
     ],
 )

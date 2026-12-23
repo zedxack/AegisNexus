@@ -42,7 +42,8 @@ _GOING_ROWS = {
 }
 _OTHER_SCOPE = re.compile(r"\bboshqa|\btashqari|\bother\b|\bexcept\b|\belse\b|\bкроме\b|\bдруг")
 _ABOUT = re.compile(r"\b(?:bo'yicha|haqida|about|for|насчет|про)\b")
-_CLAUSE = re.compile(r",?\s+(?:lekin|ammo|biroq)\s+", re.IGNORECASE)
+_CLAUSE = re.compile(r",?\s+(lekin|ammo|biroq|chunki|sababi)\s+", re.IGNORECASE)
+_NO_DATA = re.compile(r"ma'lumot\w*\b.*\b(?:yo'q|mavjud emas|topilma(?:di|gan))\b")
 SHOWN = 5
 
 
@@ -128,6 +129,12 @@ def corrected(
         fact, ids = _false(clause, "".join(parts[:n]), question, today, hosts, block_texts)
         if fact:
             used |= ids
+            if (
+                join
+                and join[1].lower() in ("chunki", "sababi")
+                and not _NO_DATA.search(normalise(rest))
+            ):
+                rest = ""  # it explains what is not so; "no data about the printer" stays
             lead = re.match(r"\s*(?:[-–•]\s+)?", clause)
             if rest and not grounding.named_hosts(rest.split()[0].lower(), hosts):
                 rest = rest[0].upper() + rest[1:]
