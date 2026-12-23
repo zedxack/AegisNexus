@@ -379,6 +379,23 @@ async def test_a_final_cut_by_the_token_limit_keeps_a_whole_answer(
         assert {"flag": "cut_after_answer"} in out.flags
 
 
+@pytest.mark.parametrize(
+    ("answer", "rest", "cited", "unsure"),
+    [
+        ("2 ta alert bor.", '", "citations": ["d1", "d', ["d1"], False),
+        ("Sababini aytishga ma'lumot yetarli emas.", '", "cita', ["d1", "d2"], True),
+    ],
+)
+async def test_a_cut_final_cites_what_it_named(
+    engine: AsyncEngine, answer: str, rest: str, cited: list[str], unsure: bool
+) -> None:
+    cut = '{"tool": "answer", "args": {"answer": "' + answer + rest
+    reads = [call("list_alerts"), call("list_incidents")]
+    out, _ = await answered(engine, "Alertlar va insidentlar haqida nima deysan?", *reads, cut)
+    assert [s.outcome for s in out.steps] == ["ok", "ok", "final"]
+    assert out.citations == cited and out.insufficient_data is unsure
+
+
 ONE_READ = {
     "list_alerts": [
         "Alertlar qaysi serverlarda?", "Critical darajadagi alertlar nechta?",
