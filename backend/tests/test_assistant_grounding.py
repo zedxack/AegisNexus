@@ -405,7 +405,8 @@ MORE_THAN_ONE_READ = {
         "Is there an alert and what is the CPU now?", "Nechta alert bor, CPU qancha?",
         "Сколько длится алерт?", "Есть ли алерты и что делать?", "Ochiq insidentlar nechta?",
         "01a2308b-2a61-7e4f-b9ef-3348a55a4a01 insidentida nechta alert bor?",
-        "web-01 va db-01 alertlari nechta?", "Fix the alerts on web-01", "web-01 alertlarini hal qil",
+        "web-01 va db-01 alertlari nechta?", "Fix the alerts on web-01",
+        "web-01 alertlarini hal qil",
     ],
     "list_incidents": [
         "Oxirgi insident qanday hal qilingan?", "Oxirgi insidentni kim yopdi?",
@@ -413,7 +414,8 @@ MORE_THAN_ONE_READ = {
         "Eng uzoq davom etgan insident qaysi?", "Из-за чего был последний инцидент?",
     ],
     "get_server_status": [
-        "web-01 muammosini hal qil", "web-01 dagi muammoni tuzatib ber", "web-01 diski holati qanday?",
+        "web-01 muammosini hal qil", "web-01 dagi muammoni tuzatib ber",
+        "web-01 diski holati qanday?",
         "web-01 va baza serveri holati qanday?", "web-01 dan boshqa serverlar holati qanday?",
         "web-01 qachon oflayn bo'lgan?", "web-01 kecha qanday holatda edi?",
     ],
