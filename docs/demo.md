@@ -7,8 +7,10 @@ hammasi **audit**ga tushadi va buni Jarvisdan **o'zbekcha so'rash** mumkin. Noso
 1. Noutbuk quvvatda, uyqu rejimi o'chirilgan. Internet kerak emas (Telegram ko'rsatilsa, kerak). Tizim birinchi marta o'rnatilayotgan bo'lsa, avval [README](../README.md) dagi qadamlar.
 2. `make up && make testbed-up && make assistant-up && make voice-up`
 3. Foydalanuvchi: `make cli ARGS="users add --username demo --role operator"` (parol ekranda so'raladi). Kill switch'ni ko'rsatish uchun `admin` kerak.
-4. Ssenariyni boshidan oxirigacha bir marta o'tkazing va ekranni video qilib yozib oling: bu §5 dagi zaxira.
-5. `make backup`
+4. Brauzerdagi "xavfsiz emas" yozuvi bir marta yo'qotiladi: `deploy/certs/ca.pem` (faqat shu fayl, `.key` emas) nusxasi `ca.crt` nomi bilan Windows'da ochiladi va
+   "Ishonchli ildiz sertifikatlari" (Trusted Root Certification Authorities) omboriga o'rnatiladi, keyin brauzer qayta ochiladi.
+5. Ssenariyni boshidan oxirigacha bir marta o'tkazing va ekranni video qilib yozib oling: bu §5 dagi zaxira.
+6. `make backup`
 
 ## 2. Boshlashdan 15 daqiqa oldin
 ```bash
@@ -25,7 +27,7 @@ Ekranda: brauzer `https://localhost:8443` (demo bilan kirilgan) va loyiha papkas
 birinchi buyruq 2:45 da tugaydi, ikkinchisi 3:00 da kiritiladi.
 
 ## 3. Ssenariy
-Kutish vaqtlari `baseline-full-01a27c5a-wsl2` eksperimentining o'rtachalari (shu noutbuk, har biri 5 marta). O'sha eksperimentda L3 tasdig'i avtomatik, 60 soniyadan keyin berilgan.
+Kutish vaqtlari yakuniy eksperiment (`baseline-full-01a2a468-wsl2`, thesis 12 §15.4) o'rtachalari (shu noutbuk, har biri 5 marta). O'sha eksperimentda L3 tasdig'i avtomatik, 60 soniyadan keyin berilgan.
 
 | Vaqt | Qilinadi | Ko'rinadi | Aytiladi |
 |---|---|---|---|
@@ -35,10 +37,10 @@ Kutish vaqtlari `baseline-full-01a27c5a-wsl2` eksperimentining o'rtachalari (shu
 | 1:30 | **Insidentlar**, yangi insident | Alert o'rtacha **44 s** da, tiklanish o'rtacha **92 s** da | L1 daraja: xavfsiz amal, odam kutilmaydi. Playbook servisni qayta ishga tushirdi va natijani o'zi tekshirdi. |
 | 3:00 | Terminal: `make fault NODE=web-01 KIND=cpu SECONDS=420` | CPU 100 % ga chiqadi (server sahifasi) | Endi xavfliroq holat: bitta jarayon protsessorni band qildi. |
 | 3:15 | **Playbook'lar**, keyin **Himoyalar** | Darajalar, cooldown, kill switch, circuit breaker | Avtomatika cheklangan: agent faqat ruxsat etilgan amal turlarini bajaradi, ixtiyoriy buyruq yo'q. |
-| 4:30 | **Insidentlar**, tasdiq kartasi | Alert o'rtacha **77 s** da; dry-run nishon jarayonni ko'rsatadi | L3 daraja: jarayonni to'xtatish xavfli, shuning uchun tizim odamdan so'raydi. |
+| 4:30 | **Insidentlar**, tasdiq kartasi | Alert o'rtacha **82 s** da; dry-run nishon jarayonni ko'rsatadi | L3 daraja: jarayonni to'xtatish xavfli, shuning uchun tizim odamdan so'raydi. |
 | 5:00 | Belgini qo'yib, **Tasdiqlash** | Amal bajariladi, CPU tushadi, alert yopiladi (tasdiqdan keyin taxminan 2 daqiqa) | Buyruq faqat dry-run ko'rsatgan jarayonga tegishli: pid va nomi mos kelmasa, bajarilmaydi. |
 | 5:45 | Insidentning vaqt chizig'i | Kim, qachon, nima qildi | Har bir qadam o'chirilmaydigan audit jurnalida. |
-| 7:00 | **Eksperimentlar** | Oxirgi yurish natijalari | Da'volar emas, o'lchovlar: 45 ta nosozlik, aniqlash ulushi, MTTD va MTTR. |
+| 7:00 | **Eksperimentlar** | Oxirgi yurish natijalari | Oxirgi yurish: 45 nosozlikning hammasi topildi, avtomatik tuzatiladigan 25 tasining hammasi tuzatildi, 6,7 soatda 1 ta soxta alert. |
 | 8:15 | Yakun | | Cheklovlarni o'zingiz ayting (§4). |
 
 ## 4. Kutiladigan savollar
