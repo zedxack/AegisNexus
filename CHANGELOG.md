@@ -6,18 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [Unreleased]
 
-**Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`.
+## [0.12.0] - 2026-12-24
 
-### Fixed
-- The approval card names what would happen (process, pid, CPU, RAM from the dry-run), as the Telegram request already did; without a pending approval it shows the repair instead of a skipped diagnostics snapshot. Found in the demo rehearsal.
-- `make up` recreates the proxy when `deploy/caddy/Caddyfile` changed: a running proxy kept the old file, so the page's microphone permission did not arrive with an update.
-- `ASSISTANT_RATE_LIMIT_COUNT` from `.env` reaches the backend container.
-- Stage 12c assistant live answers: list calls keep only the filters the question gives a reason for. The model used to add a server, severity, rule or date by itself and then report "0". A later call that can only repeat a complete result is not run, a metric of an unnamed server is asked back, an unresolved incident is listed whatever its age, and "is everything fine?" is answered by code from every active server. "CPU-chi?" after a question about one server means that server. A question answered by one read gets a short final answer at once, hypotheses are written only when a cause is asked, "which server has the highest CPU?" and "which one is worse off?" are answered by code from all servers, "the latest incident" and "why is web-01 slow?" are answered by code too, "alerts about memory" reads only those, an incident id is not offered before it was seen, an id given as the server ("iaa3e0d serverida") is replaced by that incident's server, "new alerts" only those that began in the period, a final answer cut by the token limit keeps its finished text, and a repeated-word loop of the model is an error, not an answer. A plain "nothing is firing" next to a firing alert or an open incident that was just read is replaced by those rows; a sentence that may be true is left alone. See thesis 12 §12.4.
-- Stage 12c assistant chat: a remark that needs no data is no longer answered with "not enough data". A question about "this server" in a conversation without one asks which server instead of letting the model pick. A question that has read data gets its final answer before the time limit (after 40 % of it) instead of a timeout.
-- Stage 12c B1 backup: SIGTERM or SIGINT that arrived while `scripts/backup.sh` was creating its temporary directory left an empty `.tmp-aegis-<id>/` behind (never a set, but `backup-status` cannot tell whose it is and the next run does not remove it). The cleanup is now armed before the directory is created.
-- Stage 12c learning-v3: accept a whole cited note for `long_knowledge`. Notes within the 800-character limit normally fit the 600-token tool budget (358-455 tokens measured on 5 samples), so requiring an excerpt could fail a correct answer. Amended in SCHEMA 4.1 before any closed result.
-- Stage 12c learning-v3: validate seeds against migrated database constraints, trial INSERT with rollback, and probe chat/embedding inference before claiming a closed run. Invalid inputs or unavailable endpoints leave no new marker or results. Document the first run as VOID and amend the seed length specification.
-- Stage 12c assistant chat: glossary misses fall through to ordinary question routing. Questions that select servers keep their own scope, and history only asks for clarification when it is ambiguous.
+**Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`. The dashboard is now at `https://localhost:8443` with a certificate of a local CA (`make up` creates it on the first start).
 
 ### Added
 - Final `full` baseline run of Stage 12, preregistered (thesis 12 §15): 45 / 45 faults detected, 25 / 25 obvious faults repaired automatically, all five criteria met, 1 false alert in 6.72 h (0 in the older run).
@@ -78,6 +69,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 - `.env` is mode 600. Default `DASHBOARD_URL` is `https://localhost:8443`.
 
 ### Fixed
+- The approval card names what would happen (process, pid, CPU, RAM from the dry-run), as the Telegram request already did; without a pending approval it shows the repair instead of a skipped diagnostics snapshot. Found in the demo rehearsal.
+- `make up` recreates the proxy when `deploy/caddy/Caddyfile` changed: a running proxy kept the old file, so the page's microphone permission did not arrive with an update.
+- `ASSISTANT_RATE_LIMIT_COUNT` from `.env` reaches the backend container.
+- Stage 12c assistant live answers: list calls keep only the filters the question gives a reason for. The model used to add a server, severity, rule or date by itself and then report "0". A later call that can only repeat a complete result is not run, a metric of an unnamed server is asked back, an unresolved incident is listed whatever its age, and "is everything fine?" is answered by code from every active server. "CPU-chi?" after a question about one server means that server. A question answered by one read gets a short final answer at once, hypotheses are written only when a cause is asked, "which server has the highest CPU?" and "which one is worse off?" are answered by code from all servers, "the latest incident" and "why is web-01 slow?" are answered by code too, "alerts about memory" reads only those, an incident id is not offered before it was seen, an id given as the server ("iaa3e0d serverida") is replaced by that incident's server, "new alerts" only those that began in the period, a final answer cut by the token limit keeps its finished text, and a repeated-word loop of the model is an error, not an answer. A plain "nothing is firing" next to a firing alert or an open incident that was just read is replaced by those rows; a sentence that may be true is left alone. See thesis 12 §12.4.
+- Stage 12c assistant chat: a remark that needs no data is no longer answered with "not enough data". A question about "this server" in a conversation without one asks which server instead of letting the model pick. A question that has read data gets its final answer before the time limit (after 40 % of it) instead of a timeout.
+- Stage 12c B1 backup: SIGTERM or SIGINT that arrived while `scripts/backup.sh` was creating its temporary directory left an empty `.tmp-aegis-<id>/` behind (never a set, but `backup-status` cannot tell whose it is and the next run does not remove it). The cleanup is now armed before the directory is created.
+- Stage 12c learning-v3: accept a whole cited note for `long_knowledge`. Notes within the 800-character limit normally fit the 600-token tool budget (358-455 tokens measured on 5 samples), so requiring an excerpt could fail a correct answer. Amended in SCHEMA 4.1 before any closed result.
+- Stage 12c learning-v3: validate seeds against migrated database constraints, trial INSERT with rollback, and probe chat/embedding inference before claiming a closed run. Invalid inputs or unavailable endpoints leave no new marker or results. Document the first run as VOID and amend the seed length specification.
+- Stage 12c assistant chat: glossary misses fall through to ordinary question routing. Questions that select servers keep their own scope, and history only asks for clarification when it is ambiguous.
 - Stage 12c B1.1: backup retention verifies database identity and preserves sets on ambiguous metadata or read failures.
   Isolated restores check catalog completeness, exercise all audit write guards, and clean up resources owned by the run.
 - Restore (12c B1): the 12a restore-test and the documented manual restore used `pg_restore -d <existing db>`, which drops the
@@ -85,7 +85,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
   The documented commands expanded `$POSTGRES_USER` in the host shell (empty); they now run inside the container.
 - Security (review of 12b): the SECURITY DEFINER partition functions could run a caller's temporary type as the owner (migration 0015); `make test-roles` could silently run as the owner; an empty knowledge block no longer blocks proposals.
 - Dashboard KPIs are pinned to the Stage 7 static baseline runs instead of "the newest baseline" (the WSL2 re-run, adaptive on, had replaced `recall_subtle_static`).
-
 
 ## [0.11.0] - 2026-12-10
 
