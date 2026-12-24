@@ -1,7 +1,7 @@
 # 12 — Mustahkamlash (Stage 12a): HTTPS, root'siz konteynerlar, zaxira
 
-> Holat: **12a bajarildi.** Boshqa 12-bosqich qismlari (yakuniy eksperimentlar, himoya demosi) bu hujjatga kirmaydi.
-> Barcha raqamlar shu mashinada (i5-6200U, 14 GB, GPU yo'q) 2026-12-10/11 da olingan; xom natijalar `experiments/results/hardening-smoke-full-*`,
+> Holat: **12a bajarildi** (§1–§5), keyingi qismlar §6 dan boshlanadi. Yakuniy eksperiment §15 da, himoya demosi ssenariysi `docs/demo.md` da.
+> §1–§5 dagi barcha raqamlar shu mashinada (i5-6200U, 14 GB, GPU yo'q) 2026-12-10/11 da olingan; xom natijalar `experiments/results/hardening-smoke-full-*`,
 > buyruqlar `docs/security.md` §6 da.
 
 ## 1. Maqsad va usul
@@ -990,7 +990,7 @@ Qwen xotirada va bo'sh, bitta 15 soniyalik matn).
 namunalarda ism har safar tanildi, ba'zan "Jarviz" yoki "Heyjarvis" shaklida: kod bu shakllarni ham qabul qiladi. Bitta ibora 0,15–0,44 s da tanildi.
 Qwen javob yozayotgan paytda tanish medianasi 1,34 s dan 2,66–3,01 s ga chiqdi, shuning uchun sahifa o'sha paytda eshitmaydi.
 
-**Konteynerdagi o'lchov** (`8b826a5`, Qwen xotirada va bo'sh, §14.2 dagi 100 yozuv va 12 javob).
+**Konteynerdagi o'lchov** (`8b826a5`, Qwen xotirada va bo'sh, §14.2 dagi 100 yozuv va 12 javob; `experiments/results/voice-idle-20261223T192509Z`).
 
 | | Natija |
 |---|---:|
@@ -1012,6 +1012,7 @@ aytilganda suhbatni to'xtatdi, undan kech aytilganda esa ismsiz gap sifatida tas
 | Gap tugashi → savol ekranda (0,8 s gap tugaganini bildiruvchi jimlik bilan) | 1,5 / 1,3 s |
 | Savol yuborilishi → birinchi tovush | 0,73 / 0,74 s |
 | Gap tugashi → birinchi tovush (bekor qilish uchun 1,5 s kutish bilan) | 3,8 / 3,6 s |
+| Tugma bosilishi → salomlashish (1-yurish: backend qayta ishga tushgandan keyingi birinchi marta) | 4,1 / 0,3 s |
 
 Bu savolga kod javob beradi. Til modeli kerak bo'lgan savolda javob §12 dagidek sekin: ovoz uni tezlashtirmaydi.
 
@@ -1048,3 +1049,56 @@ avvalgidek ishlaydimi?
 
 Nozik nosozliklar (20 ta) uchun mezon qo'yilmaydi: ular natijada alohida ko'rsatiladi. n = 5 kichik, shuning uchun M4 va M5 faqat katta yomonlashishni
 ko'rsata oladi; ular bajarilsa ham "farq yo'q" degan xulosa chiqmaydi.
+
+### 15.4 Natija
+Yurish `01a2a468` 2026-12-23 19:37:11 dan 2026-12-24 02:20:10 gacha (UTC, 6,72 soat) davom etdi, kod `d5586537c5`. 55 qadamning hammasi tugadi, uzilish va `resume`
+bo'lmadi. Xom natijalar: `experiments/results/baseline-full-01a2a468-wsl2`.
+
+| | Natija | Xulosa |
+|---|---|---|
+| M1 | 25 / 25 | bajarildi |
+| M2 | 25 / 25 | bajarildi |
+| M3 | 0 soxta alert, 10 nazorat oynasida (0,84 soat) | bajarildi |
+| M4 | hech bir stsenariyda yangi oraliq avvalgisidan to'liq yuqorida emas | bajarildi |
+| M5 | xuddi shunday | bajarildi |
+
+| Stsenariy (n = 5) | MTTD avval, s | MTTD yangi, s | MTTR avval, s | MTTR yangi, s |
+|---|---:|---:|---:|---:|
+| `web_stop_service` | 43,9 [41,6; 46,9] | 43,7 [41,3; 46,1] | 92,2 [87,5; 97,7] | 92,1 [86,7; 99,5] |
+| `web_cpu_100` | 77,3 [72,7; 84,0] | 82,3 [75,4; 88,6] | 240,3 [238,3; 242,1] | 239,4 [237,2; 241,7] |
+| `web_mem_high` | 43,8 [41,6; 46,0] | 46,6 [42,2; 53,6] | 279,2 [268,4; 291,4] | 276,3 [269,6; 283,2] |
+| `web_disk_full` | 45,5 [45,0; 46,0] | 45,9 [42,5; 51,3] | 123,9 [120,4; 130,5] | 124,4 [118,1; 135,9] |
+| `db_stop_service` | 46,6 [43,0; 52,4] | 48,1 [42,4; 53,7] | 94,9 [88,3; 106,7] | 99,5 [87,8; 111,1] |
+
+(o'rtacha, qavsda 95 % bootstrap oralig'i.) MTTR ga L3 stsenariylarida (`web_cpu_100`, `web_mem_high`) simulyatsiya qilingan operatorning 60 soniyalik kechikishi ham kiradi.
+Nozik nosozliklarning 20 / 20 tasi topildi (avval ham 20 / 20). Ular uchun avtomatik tuzatuvchi playbook yo'q. 30 ta amalning 30 tasi muvaffaqiyatli tugadi.
+
+**Avvalgidan yomonroq chiqqani.** Butun yurishda bitta soxta alert bor (avval 0): precision 84 / 85 = 99 %, soatiga 0,15. Adaptiv `mem_drift` qoidasi `db-01` da 01:06:35 dan 01:09:06 gacha
+yondi. Bu shu serverdagi oxirgi `db_mem_leak` tozalanganidan 8 daqiqa keyin, nazorat oynalaridan tashqarida. Yangi
+xotira muammosi yo'q edi: xotira o'sha paytda 29,8–30,1 % da turgan. Ehtimoliy sabab detektorning o'zida. Uning yig'ma bali (CUSUM) sizishdan keyin sekin pasayadi, qoidaning quyi
+chegarasi esa 30 %, ya'ni serverning odatiy darajasining (taxminan 29,9 %) aynan yonida. Ketma-ket besh o'lchov 30,00–30,07 % chiqqanda eski bal bilan shart bajarilgan. Bal har o'lchovda
+saqlanmaydi, shuning uchun bu isbotlanmagan. Shu yurish bo'yicha chegara **o'zgartirilmadi**: `baseline.yml` natijasi bilan sozlash taqiqlangan. `db-01` ning odatiy xotira darajasi yurish boshida 13–17 % edi,
+20:45 dan keyin 29,5–30 % bo'ldi, buning sababi o'rganilmagan.
+
+**Yurish sharoiti.** Operator 00:26:33 da dashboardga kirgan, boshqa amal qilmagan. O'sha paytdagi `web_cpu_100` takrori (MTTD 75,6 s, MTTR 242,1 s) qolganlari oralig'ida
+(71,5–91,8 va 236,5–243,0 s). Yuklama o'rtachasi tekshirilgan paytlarda 0,4–0,7 edi, u uzluksiz yozilmagan.
+
+**Xulosa.** 12-bosqichdagi o'zgarishlardan keyin aniq nosozliklarni topish va tuzatish avvalgidek ishlaydi, sezilarli sekinlashish ko'rinmadi. Bu "farq yo'q" degani emas: n = 5
+da oraliqlar keng. Natija shu testbed, shu nosozlik turlari va simulyatsiya qilingan operator uchun. Disk prognozi va ML bu yurishda o'chiq edi.
+
+## 16. Himoya demosining mashqi
+
+Ssenariy (`docs/demo.md`) 2026-12-24 da noutbukda haqiqiy stek va modellar bilan ikki marta o'tkazildi (kod `d5586537c5`, Chromium, mikrofon o'rnida yozuv). Birinchi urinish tasdiq bosqichida
+to'xtadi: boshqaruvchi skript ro'yxatdagi eski insidentni ochgan, tasdiq so'rovi esa muddati o'tib yopilgan. Ikkinchisi oxirigacha o'tdi.
+
+| Voqea (2-urinish) | Vaqt |
+|---|---:|
+| nginx to'xtatildi → alert | 43 s |
+| nginx to'xtatildi → alert yopildi (odamsiz) | 103 s |
+| CPU yuklamasi → alert | 90 s |
+| CPU yuklamasi → tasdiq so'rovi (dry-run tugadi) | 98 s |
+| Tasdiqlash → jarayon to'xtadi | 6 s |
+| Tasdiqlash → `cpu_high` alerti yopildi | 89 s |
+
+Mashq interfeysda ikki kamchilikni ko'rsatdi, ikkalasi tuzatildi. Tasdiq kartasi "dry-run natijasini tekshirdim" degan belgini so'rar, lekin to'xtatiladigan jarayonni ko'rsatmas edi (u faqat Telegram
+xabarida va xronologiyada bor edi). Tasdiq kutilmayotganda karta tuzatuvchi amal o'rniga o'tkazib yuborilgan diagnostikani ko'rsatishi mumkin edi. Ssenariyda ham o'zgarish bo'ldi: Jarvisga savol nosozlikdan oldin beriladi.

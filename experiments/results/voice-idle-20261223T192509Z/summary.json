@@ -1,0 +1,41 @@
+{
+  "commit": "8b826a5",
+  "condition": "container, Qwen loaded and idle",
+  "data": "FLEURS uz_uz test (CC BY 4.0)",
+  "seed": 20261223,
+  "utc": "2026-12-23T19:25:09Z",
+  "audio_s": 1133.6,
+  "genders": {
+    "FEMALE": 100
+  },
+  "all": {
+    "clips": 100,
+    "wer": 0.1608,
+    "cer": 0.054,
+    "exact": 24
+  },
+  "no_digits": {
+    "clips": 81,
+    "wer": 0.1076,
+    "cer": 0.0229,
+    "exact": 24
+  },
+  "digits": {
+    "clips": 19,
+    "wer": 0.3376,
+    "cer": 0.1598,
+    "exact": 0
+  },
+  "stt_s_per_audio_s": 0.1151,
+  "stt_s": {
+    "median": 1.099,
+    "max": 4.405
+  },
+  "tts_s": {
+    "first_median": 0.101,
+    "first_max": 0.195,
+    "median": 3.388,
+    "max": 6.773,
+    "per_audio_s": 0.4212
+  }
+}
