@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -20,6 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.assistant.guard import normalise
+from app.assistant.intent import definition, within
 from app.assistant.llm import LlmClient, LlmUnavailable
 from app.assistant.retrieval import DOC_PREFIX, EMBED_MODEL
 from app.auth.audit import audit_event
@@ -339,15 +341,59 @@ class Definition:
     id: UUID
     title: str
     body: str
+    exact: bool
+
+
+def _names(whole: str) -> set[str]:
+    names = {whole, definition(whole) or whole}
+    return {re.sub(r" (?:ta'rifi|atamasi|tushunchasi)$", "", name) for name in names} | names
+
+
+def title_keys(title: str) -> tuple[set[str], set[str]]:
+    """Names a title answers to: its own ("MTTD nima?", "MTTD ta'rifi" -> "mttd") and those of an
+    abbreviation with its long form: "SLA (xizmat darajasi)", "Service Level Agreement (SLA)".
+    Any other text in parentheses only qualifies the title: "Zaxira jadvali (PostgreSQL)"."""
+    clean = " ".join(title.strip(" !?.,:;").split())
+    own = _names(normalise(clean))
+    match = re.fullmatch(r"(.+?) ?\(([^()]+)\)", clean)
+    if not match:
+        return own, set()
+    outer, inner = match[1].strip(), match[2].strip()
+    short = r"[A-ZА-Я0-9]{2,8}"
+    initials = "".join(word[0] for word in outer.split()).upper()
+    if re.fullmatch(short, outer) or (re.fullmatch(short, inner) and inner == initials):
+        return own, {normalise(outer), normalise(inner)}
+    return own, set()
 
 
 async def glossary(conn: AsyncConnection, term: str) -> Definition | None:
-    """Use the approved title as the glossary key. Unindexed notes are eligible."""
-    rows = await conn.execute(
-        text("SELECT id, title, body FROM assistant_knowledge_approved ORDER BY id DESC")
-    )
-    keys = {term, f"{term} ta'rifi", f"{term} atamasi"}
-    for row in rows:
-        if " ".join(normalise(row.title).split()) in keys:
-            return Definition(row.id, row.title, row.body)
-    return None
+    """Use the approved title as the glossary key. Unindexed notes are eligible.
+
+    A title wins over an abbreviation. Otherwise one title within a small typo distance answers;
+    two candidates, or a different number in the name, answer nothing. The answer always names
+    its source title."""
+    rows = (
+        await conn.execute(
+            text("SELECT id, title, body FROM assistant_knowledge_approved ORDER BY id DESC")
+        )
+    ).all()
+    keys = [(row, *title_keys(row.title)) for row in rows]
+    for part in (1, 2):
+        for entry in keys:
+            if term in entry[part]:
+                row = entry[0]
+                return Definition(row.id, row.title, row.body, exact=True)
+    limit = 0 if len(term) < 5 else 1 if len(term) < 9 else 2
+    digits = re.findall(r"\d+", term)
+    near = [
+        row
+        for row, own, short in keys
+        if limit
+        and any(
+            len(key) >= 5 and re.findall(r"\d+", key) == digits and within(term, key, limit)
+            for key in own | short
+        )
+    ]
+    if len({" ".join(normalise(row.title).split()) for row in near}) != 1:
+        return None
+    return Definition(near[0].id, near[0].title, near[0].body, exact=False)

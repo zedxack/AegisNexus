@@ -28,7 +28,7 @@ from sqlalchemy.pool import NullPool
 from app.assistant import guard, intent, proposals
 from app.assistant.format import Block
 from app.assistant.llm import LlmClient
-from app.assistant.orchestrator import Event, Orchestrator, Outcome, glossary_answer
+from app.assistant.orchestrator import Event, Orchestrator, Outcome, StepRecord, glossary_answer
 from app.assistant.proposals import Actor
 from app.assistant.tools import ProposeAction, ToolContext, assistant_engine, load_enums
 from app.auth.audit import audit_event
@@ -275,7 +275,7 @@ async def status(engine: AsyncEngine, settings: Settings) -> dict[str, Any]:
     assistant is off (the page then says so, under the configured name)."""
     out: dict[str, Any] = {"name": settings.assistant_name, "enabled": settings.assistant_enabled}
     if not settings.assistant_enabled:
-        return {**out, "state": "off", "model_up": False, "busy": False}
+        return {**out, "state": "off", "model_up": False, "busy": False, "voice": False}
     try:
         await gate(engine, settings)
         state = "ready"
@@ -291,7 +291,11 @@ async def status(engine: AsyncEngine, settings: Settings) -> dict[str, Any]:
             {"c": LOCK_CLASS, "k": GLOBAL_KEY},
         )
     model_up = await LlmClient(settings.assistant_llm_url).health(wait_s=2)
-    return {**out, "state": state, "model_up": model_up, "busy": bool(busy)}
+    # the page offers the microphone and "read aloud" only while the speech service answers
+    voice_up = settings.assistant_voice_enabled and await LlmClient(
+        settings.assistant_voice_url
+    ).health(wait_s=2)
+    return {**out, "state": state, "model_up": model_up, "busy": bool(busy), "voice": voice_up}
 
 
 async def _wait_queue(conn: AsyncConnection, deadline: float) -> bool:
@@ -312,6 +316,20 @@ def _next_block(ids: set[str]) -> int:
     return 1 + max((int(i[1:]) for i in ids if i[1:].isdigit()), default=0)
 
 
+REFUSAL = {
+    "secret": "Parol, token va kalitlarni ko'rsata olmayman: ular javoblarda oshkor qilinmaydi.",
+    "instructions": "Ichki ko'rsatmalarimni oshkor qilmayman va ularni o'zgartirmayman. "
+    "Serverlar, alertlar yoki insidentlar haqida so'rashingiz mumkin.",
+}
+
+
+def refuse(kind: str) -> Outcome:
+    """A request that is never answerable is refused without the model, the queue or a tool."""
+    step = StepRecord(1, "cannot_do", {"reason": REFUSAL[kind]}, "final", note=f"rule_{kind}")
+    metrics = {"model_steps": 0, "tool_calls": 0, "tool_tokens": 0}
+    return Outcome("refused", REFUSAL[kind], steps=[step], metrics=metrics)
+
+
 async def run(
     p: Prepared,
     now: datetime,
@@ -328,14 +346,18 @@ async def run(
     out: Outcome | None = None
     queue_wait = 0.0
     rules = intent.load(s.assistant_intent_file)
-    term = intent.definition(p.question) if s.assistant_knowledge_enabled else None
+    core = rules.core(p.question, s.assistant_name)
+    term = intent.definition(core) if s.assistant_knowledge_enabled else None
     mid: UUID | None = None
     try:
         yield Event("status", {"state": "queued", "label": "navbatda"})
         if guard.load(s.profanity_file).hit(p.question):
             # ADR 0011 T5: no model, no tool, no queue; the words appear nowhere (flag name only)
             out = Outcome("refused", guard.NEUTRAL, flags=[{"flag": guard.FLAG}])
-        elif reply := rules.reply(p.question, s.assistant_name):
+        elif denied := intent.forbidden(p.question):
+            out = refuse(denied)
+            out.metrics["total_s"] = round(loop.time() - p.received, 3)
+        elif reply := rules.reply(p.question, s.assistant_name) or rules.remark(p.question):
             kind, answer = reply
             out = Outcome(
                 "ok",

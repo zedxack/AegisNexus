@@ -108,7 +108,7 @@ class Settings(BaseSettings):
 
     # Assistant (ADR 0011). OFF by default; the name is configuration, never hard-coded.
     assistant_enabled: bool = False
-    assistant_name: str = "Sardor"
+    assistant_name: str = "Jarvis"
     assistant_llm_url: str = "http://assistant-llm:8080"
     assistant_embed_url: str = "http://assistant-embed:8080"
     # Read-only Postgres role for the tools (migration 0010); password from the env only.
@@ -136,6 +136,13 @@ class Settings(BaseSettings):
     assistant_step_max_tokens: int = 200
     # 11a-3 A3: the backend re-warms the prompt cache after every model (re)start
     assistant_warm_watch: bool = True
+
+    # Speech (ADR 0012): the optional offline `assistant-voice` service. Off = the endpoints are 404
+    # and the page shows no microphone. Limits are per user and count the audit entries.
+    assistant_voice_enabled: bool = False
+    assistant_voice_url: str = "http://assistant-voice:8080"
+    assistant_voice_timeout_seconds: float = 60
+    assistant_voice_rate_limit_count: int = 30  # per direction, per rate-limit window
 
     # Assistant over Telegram (ADR 0011 T4). The key signs the feedback buttons only (never the
     # approval buttons, which use RESPONDER_HMAC_KEY); unset => answers carry no buttons.

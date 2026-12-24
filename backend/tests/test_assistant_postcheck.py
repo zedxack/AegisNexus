@@ -5,6 +5,7 @@ import json
 from app.assistant.orchestrator import AnswerStream, CanaryGuard
 from app.assistant.postcheck import check, numbers
 from app.assistant.prompts import PROMPT_CANARY
+from tests.assistant_helpers import NOW
 
 BLOCK = (
     '<data id="d1">\n{"tool":"list_alerts","since_hours":24,"sana":"2026-12-05"}\n'
@@ -115,7 +116,7 @@ def test_truncated_cited_block_gets_the_note_appended() -> None:
     async def count(t: str) -> int:
         return len(t)
 
-    ctx = ToolContext(None, get_settings(), None, count, Enums((), (), ()), 600, 3)  # type: ignore[arg-type]
+    ctx = ToolContext(None, get_settings(), NOW, count, Enums((), (), ()), 600, 3)  # type: ignore[arg-type]
     ctx.blocks = [Block("d1", BLOCK, 100, 19, 11), Block("d2", BLOCK, 50, 2, 2)]
     orch = Orchestrator(get_settings(), LlmClient("http://127.0.0.1:9"), ctx, lambda _: None)
     args = {"answer": "11 ta alert bor.", "citations": ["d1", "d2"], "insufficient_data": False}
@@ -151,7 +152,7 @@ def test_only_blocks_of_this_question_can_be_cited() -> None:
     async def count(t: str) -> int:
         return len(t)
 
-    ctx = ToolContext(None, get_settings(), None, count, Enums((), (), ()), 600, 5)  # type: ignore[arg-type]
+    ctx = ToolContext(None, get_settings(), NOW, count, Enums((), (), ()), 600, 5)  # type: ignore[arg-type]
     ctx.blocks = [Block("d5", BLOCK, 100, 1, 1)]  # d1..d4 belonged to earlier questions
     orch = Orchestrator(get_settings(), LlmClient("http://127.0.0.1:9"), ctx, lambda _: None)
     out = orch._final(

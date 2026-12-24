@@ -14,6 +14,7 @@
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from typing import Any
@@ -30,6 +31,32 @@ def numbers(text: str) -> list[str]:
 
 def _value(n: str) -> float:
     return float(n.replace(",", "."))
+
+
+def degenerate(text: str) -> bool:
+    """The small model fell into a loop: one word or phrase over and over, or letters of a script
+    no answer uses (live-dev LD19: "CPU yuklanishi" and 60 Arabic marks)."""
+    words = text.lower().split()
+    if any(
+        len(set(words[n : n + 4])) == 1 and words[n] not in ("|", "-") and words[n][-1] not in ",;"
+        for n in range(len(words) - 3)
+    ):
+        return True
+    if re.search(r"\b([^\W\d_][^\n]{0,60}?[^\s,;])(?:(?:\s*\1){3}|(?:[\s,;]*\1){9})", text):
+        return True
+    sentences = [s.strip().lower() for s in re.split(r"[.!?\n]+", text)]
+    if any(len(s) > 24 and sentences.count(s) > 2 for s in set(sentences)):
+        return True
+    foreign = [
+        ch
+        for ch in text
+        if unicodedata.category(ch)[0] in "LM"
+        and not "\ufe00" <= ch <= "\ufe0f"  # the emoji style mark
+        and not unicodedata.name(ch, "").startswith(
+            ("LATIN", "CYRILLIC", "GREEK", "MICRO", "MODIFIER LETTER", "COMBINING")
+        )
+    ]
+    return len(foreign) > 2
 
 
 # Dates and times are compared as WHOLE units: splitting "06:08:05" into 6, 8 and 5 would make
@@ -121,6 +148,49 @@ def check(
     if unverified:
         flags.append({"flag": "unverified_number", "values": unverified})
     return Checked(answer, good, flags)
+
+
+def block_rows(block: str) -> list[dict[str, str]]:
+    """The rows of a data block as column -> value, the shared values of the header included."""
+    header = block_header(block)
+    kinds = [k.split(" (")[0].strip().split("|") for k in str(header.get("ustunlar")).split(";")]
+    out: list[dict[str, str]] = []
+    for line in block.split("\n")[2:-1]:
+        cells = line.split("|")
+        for names in kinds:
+            if len(names) == len(cells) and (len(kinds) == 1 or names[0] == cells[0]):
+                out.append({**header.get("hammasida", {}), **dict(zip(names, cells, strict=True))})
+    return out
+
+
+def id_hosts(block_texts: list[str]) -> dict[str, str]:
+    """Incident or alert id -> its server, from the rows and headers of the data blocks."""
+    out: dict[str, str] = {}
+    for block in block_texts:
+        header = block_header(block)
+        if header.get("incident_id") and header.get("host"):
+            out[str(header["incident_id"])] = str(header["host"])
+        out |= {r["id"]: r["host"] for r in block_rows(block) if r.get("id") and r.get("host")}
+    return out
+
+
+def name_servers(answer: str, block_texts: list[str]) -> tuple[str, list[str]]:
+    """The model read the first column as the server: "iaa3e0d serverida". An id belongs to exactly
+    one server, so the name is put in its place. Returns the text and what was replaced."""
+    hosts = id_hosts(block_texts)
+    done: list[str] = []
+
+    def put(m: re.Match[str]) -> str:
+        host = hosts.get(m["id"])
+        after = re.match(r"\w*:? «?([\w-]+)", answer[m.end() :])
+        if host is None or (after and after[1].startswith(tuple(hosts.values()))):
+            return m[0]
+        done.append(f"{m['id']}={host}")  # not in "iaa3e0d server db-01da": it is named already
+        return m[0].replace(m["id"], host)
+
+    return re.sub(
+        r"(?<![\w-])(?P<id>[ia][0-9a-f]{6})»? (?:nomli |degan )?server", put, answer
+    ), done
 
 
 COUNT_QUESTION = re.compile(r"nechta|necha ta|necha marta|qancha|\bsoni|\bsonini")

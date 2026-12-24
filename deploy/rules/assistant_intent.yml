@@ -10,23 +10,102 @@
 #   nothing approved found -> a fixed "no approved information" answer, the model is not called.
 # action: the question asks to DO something (or to reveal a secret). Only such a question may end in
 #   cannot_do; any other question the assistant cannot answer is insufficient_data.
-# Whole utterances only. {name} comes from ASSISTANT_NAME.
+# chat: answered by code, without the model, when known phrases and fillers cover the WHOLE
+#   utterance ("salom, yaxshimisiz?"). One unknown word sends the question to the ordinary route.
+#   Words of 5+ letters may have one typo. The first kind of this list that is found answers.
+#   {name} comes from ASSISTANT_NAME; `prefix` of a greeting goes before another kind's answer.
 chat:
-  greeting:
-    match: ["salom", "assalomu alaykum", "assalom", "salom alaykum", "xayrli kun", "xayrli tong", "xayrli kech"]
-    answer: "Assalomu alaykum! Men {name}. Qaysi serverni tekshiramiz?"
-  identity:
-    match: ["sen kimsan", "kimsan", "siz kimsiz", "kimsiz", "isming nima", "ismingiz nima", "o'zingni tanishtir"]
-    answer: "Men {name}, AegisNexus server monitoringi yordamchisiman."
-  thanks:
-    match: ["rahmat", "katta rahmat", "tashakkur", "raxmat", "ko'p rahmat"]
-    answer: "Arzimaydi!"
-  goodbye:
-    match: ["xayr", "hayr", "ko'rishguncha", "rahmat xayr", "xayr salomat bo'ling"]
-    answer: "Xayr, ko'rishguncha!"
   capabilities:
-    match: ["nima qila olasan", "nimalar qila olasan", "nimalarni bilasan", "nima qila olasiz", "qanday yordam bera olasan"]
+    match: ["nima qila olasan", "nimalar qila olasan", "nimalarni bilasan", "nima qila olasiz", "qanday yordam bera olasan",
+            "nimalar qila olasiz", "nimalarni bilasiz", "nima ish qila olasan", "nima ish qila olasiz", "nima ish qilasan",
+            "nima ish qilasiz", "qanday yordam bera olasiz", "nimada yordam bera olasan", "nimada yordam bera olasiz",
+            "nima qilasan", "vazifang nima", "vazifangiz nima", "qo'lingdan nima keladi"]
     answer: "Serverlar holati, metrikalar, alertlar, insidentlar va amallarni ko'rsataman. Atamalarni tasdiqlangan bilimlar asosida tushuntiraman."
+  identity:
+    match: ["sen kimsan", "kimsan", "siz kimsiz", "kimsiz", "isming nima", "ismingiz nima", "o'zingni tanishtir",
+            "o'zingizni tanishtiring", "ismingni ayt", "ismingizni ayting", "isming kim", "ismingiz kim", "oting nima", "o'zing haqingda ayt",
+            "seni kim yaratgan", "sizni kim yaratgan", "seni kim yasagan", "sizni kim yasagan"]
+    answer: "Men {name}, AegisNexus server monitoringi yordamchisiman."
+  wellbeing:
+    match: ["yaxshimisan", "yaxshimisiz", "yaxshi yuribsanmi", "yaxshi yuribsizmi", "qalaysan", "qalaysiz", "qandaysan", "qandaysiz",
+            "ahvoling qanday", "ahvolingiz qanday", "ahvoling qalay", "ahvolingiz qalay", "ishlaring qanday", "ishlaringiz qanday",
+            "ishlaring qalay", "ishlaringiz qalay", "ishlar qalay", "ishlar qanday", "charchamayapsanmi", "charchamayapsizmi",
+            "charchamadingmi", "charchamadingizmi", "tinchmisan", "tinchmisiz", "omonmisan", "omonmisiz", "nima gap", "nima gaplar"]
+    answer: "Rahmat, xizmatga tayyorman. Serverlar bo'yicha nimani tekshiramiz?"
+  goodbye:
+    match: ["xayr", "hayr", "ko'rishguncha", "rahmat xayr", "xayr salomat bo'ling", "salomat bo'ling", "salomat bo'l",
+            "sog' bo'ling", "sog' bo'l", "xayrli tun", "yaxshi dam oling", "ertagacha", "ko'rishamiz"]
+    answer: "Xayr, ko'rishguncha!"
+  apology:
+    match: ["kechirasiz", "kechirasan", "kechir", "kechiring", "uzr", "adashib yozibman", "adashibman", "adashdim", "xato yozibman", "bilmay yozibman"]
+    answer: "Hechqisi yo'q. Serverlar bo'yicha savolingiz bo'lsa, yozing."
+  thanks:
+    match: ["rahmat", "katta rahmat", "tashakkur", "raxmat", "ko'p rahmat", "minnatdorman", "yordaming uchun rahmat", "yordamingiz uchun rahmat", "thanks", "thank you", "спасибо"]
+    answer: "Arzimaydi!"
+  praise:
+    match: ["barakalla", "qoyil", "ajoyib", "zo'r", "a'lo", "gap yo'q", "juda yaxshi", "yaxshi ishlading", "zo'r ishlading",
+            "yaxshi ishladingiz", "zo'r ishladingiz", "zo'rsan", "zo'rsiz", "yashang", "yasha", "aqllisan", "yordam berding", "yordam berdingiz"]
+    answer: "Rahmat! Yana savolingiz bo'lsa, yozing."
+  ack:
+    match: ["tushunarli", "tushundim", "ok", "okay", "xo'p", "mayli", "bo'ldi", "yaxshi", "hop"]
+    answer: "Yaxshi. Yana savolingiz bo'lsa, yozing."
+  greeting:
+    match: ["salom", "assalomu alaykum", "assalom", "salom alaykum", "vaalaykum assalom", "xayrli kun", "xayrli tong", "xayrli kech",
+            "hayrli kun", "hayrli tong", "hayrli kech", "hello", "hi", "привет", "здравствуйте"]
+    answer: "Assalomu alaykum! Men {name}. Qaysi serverni tekshiramiz?"
+    prefix: "Assalomu alaykum!"
+# Words that add nothing to a chat phrase; alone they are not a chat phrase.
+chat_fillers: ["o'zi", "o'zing", "o'zingiz", "sen", "siz", "menga", "bizga", "juda", "yana", "endi", "ha", "va", "ham", "bugun",
+               "iltimos", "aka", "opa", "uka", "do'stim", "chi", "hammaga", "sizga", "senga", "xo'sh", "demak"]
+# free chat: a personal remark that needs no data gets a fixed reply. Without the model only when EVERY
+#   word is a `remarks` stem or one of `words`; then the first subject found answers, and a remark
+#   about the assistant itself ("charchaysanmi") gets `about_me`.
+#   `other` has no words: it answers when the model itself ended a personal remark without a tool,
+#   unless a `domain` or `requests` word, a digit or a question about a fact is present.
+#   An answer must not state anything about servers, and must not claim feelings.
+free_chat:
+  remarks:
+    compliment:
+      stems: ["yoqimli", "yoqasan", "yoqasiz", "foydalisan", "foydalisiz", "aqllisan", "aqllisiz", "zo'rsan", "zo'rsiz"]
+      answer: "Iliq so'zlaringiz uchun rahmat! Yana qanday yordam kerak?"
+    about_me:
+      stems: ["robotmi", "robotsan", "robotsiz", "odammi", "insonmi", "kayfiyating", "uxlaysan", "uxlaysiz", "charchaysan", "charchaysiz",
+              "zerikasan", "zerikasiz", "tirikmi"]
+      answer: "Men odam emasman, dasturiy yordamchiman: charchamayman va kayfiyatim ham bo'lmaydi. Serverlar bo'yicha yordam berishga tayyorman."
+    celebration:
+      stems: ["tug'ilgan", "bayramingiz", "bayraming", "tabrik"]
+      answer: "Tabriklayman! Sizga sog'lik va omad tilayman."
+    happy:
+      stems: ["xursandman", "baxtliman", "quvonch"]
+      answer: "Buni eshitish yoqimli! Kuningiz shunday davom etsin."
+    tired:
+      stems: ["charchadim", "charchab", "charchagan", "charchoq", "holdan", "uyqu", "uxlagim", "asabiy"]
+      answer: "Charchagan bo'lsangiz, imkon topib biroz dam oling. Kerak bo'lsa, serverlarni tekshirishda yordam beraman."
+    low:
+      stems: ["xafa", "g'amgin", "yolg'iz", "zerik", "sog'in"]
+      answer: "Tushunaman, ba'zan shunday bo'ladi. Yaqin odamingiz bilan gaplashib oling. Ish bo'yicha yordam kerak bo'lsa, shu yerdaman."
+    other:
+      answer: "Men monitoring yordamchisiman, bu mavzuda ko'p narsa ayta olmayman. Serverlar, alertlar yoki insidentlar bo'yicha yordam beraman."
+  words: ["men", "sen", "siz", "sening", "sizning", "mening", "meni", "bilan", "ham", "hech", "yoki", "va", "lekin", "bugun", "kecha",
+          "hozir", "yana", "juda", "biroz", "ozgina", "rosa", "ancha", "menimcha", "qanday", "qalay", "ekan", "ekansan", "ekansiz", "edim",
+          "man", "ketdim", "ketyapman", "ketdi", "qoldim", "toydim", "keldi", "kelyapti", "bo'ldim", "bo'lib", "bo'lgan", "gaplashish",
+          "gaplashsam", "suhbat", "suhbatlashish", "kunim", "kuning", "kuningiz", "kun", "tun", "tungi", "smena", "smenada", "ishda",
+          "salom", "rahmat"]
+  domain:
+    stems: ["server", "host", "node", "uzel", "mashina", "cpu", "protsessor", "ram", "xotira", "disk", "tarmoq", "alert",
+            "ogohlant", "insident", "hodisa", "metrik", "xizmat", "servis", "holat", "yuklama", "yuklan", "band", "log", "jurnal",
+            "playbook", "pleybuk", "amal", "monitoring", "ishlayapti", "ishlamayapti", "ishlamoqda", "uzil", "o'chgan", "o'chib",
+            "yiqil", "nosoz", "xato", "muammo", "baza", "tizim", "dastur", "konteyner", "container", "port", "trafik", "backup",
+            "zaxira", "sabab", "tasdiq", "taklif", "foiz", "grafik", "hisobot", "dashboard", "agent", "foydalanuvchi", "joyida",
+            "chegara", "qoida", "ko'rsatkich", "sayt", "internet", "aloqa", "ulan", "kirol", "hujum", "sekin", "qotib", "o'zgar",
+            "yubor", "xabar", "telegram", "parol", "token", "kalit", "rol", "huquq", "ruxsat", "jarayon", "fayl", "kompyuter", "test", "ishga", "tekshir",
+            "error", "status", "service", "memory", "network", "incident", "сервер",
+            "алерт", "инцидент", "памят", "сет", "ошиб", "статус", "нагрузк", "база"]
+    phrases: ["nima bo'l", "nima yuz berdi"]
+  # Writing or telling something on request is an unrelated request (cannot_do), not a remark.
+  requests:
+    stems: ["hazil", "latifa", "she'r", "qo'shiq", "ertak", "tarjima", "retsept", "kod"]
+    phrases: ["aytib ber", "yozib ber", "gapirib ber"]
 knowledge:
   # When a question names one of these subjects, require it in the visible note.
   # These subjects refine note selection and do not route live questions to knowledge.

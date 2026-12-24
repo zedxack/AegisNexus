@@ -69,7 +69,7 @@ server baribir 403/409 bilan tekshiradi. Dev: `make frontend-dev` (Vite `/api` n
 ## Yordamchi (Stage 11a-2, ADR 0011): `/api/v1/assistant`
 Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa olmaydi) → barcha endpoint'lar **404**.
 `experiment_runs` da `running` yozuv bo'lsa → **503** (runner model konteynerlarini to'xtatadi). Yordamchi nomi
-`ASSISTANT_NAME` dan (standart "Sardor"). Model konteynerlari: `make assistant-up` / `make assistant-down`.
+`ASSISTANT_NAME` dan (standart "Jarvis"). Model konteynerlari: `make assistant-up` / `make assistant-down`.
 
 | Metod va yo'l | Rol | Tavsif |
 |---|---|---|
@@ -77,7 +77,7 @@ Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa 
 | `GET /assistant/sessions` | viewer+ | O'z sessiyalaringiz (admin ham faqat o'zinikini ko'radi), yangisi birinchi, 30 tagacha: `title` = birinchi savol, `questions` soni. |
 | `GET /assistant/sessions/{id}` | egasi yoki admin | Xabarlar (qadamlar va data blok matni `text`, iqtiboslar, belgilar, o'lchovlar, o'z bahoingiz `feedback`) va takliflar. |
 | `DELETE /assistant/sessions/{id}` | faqat egasi (CSRF) | `204`. Suhbatning xabarlari, takliflari va baholari o'chadi (`ON DELETE CASCADE`); boshqa birovniki (admin ham) `404`; egasining savoli yugurib turgan bo'lsa `409`. Yordamchi o'chiq bo'lsa ham ishlaydi. Audit: `assistant.session_deleted` + sessiya id, matnsiz. Bajarilgan amallar (`actions`) va Telegram bog'lanishi (akkaunt darajasida) qoladi. |
-| `GET /assistant-status` | viewer+ | `{name, enabled, state: off\|ready\|paused\|not_ready, model_up, busy}`. `/assistant/*` dan tashqarida: yordamchi o'chiq bo'lsa ham javob beradi (dashboard nomni va holatni shundan oladi). |
+| `GET /assistant-status` | viewer+ | `{name, enabled, state: off\|ready\|paused\|not_ready, model_up, busy, voice}` (`voice` — ovoz xizmati yoqilgan va javob beryapti). `/assistant/*` dan tashqarida: yordamchi o'chiq bo'lsa ham javob beradi (dashboard nomni va holatni shundan oladi). |
 | `POST /assistant/feedback` `{message_id, rating: up\|down, correction? ≤2000}` | viewer+ (CSRF) | Faqat o'z javobingizga; qayta yuborish yangilaydi. `down` + `correction` (3–800 belgi) bilim **qoralamasi** yaratadi (har bir (foydalanuvchi, javob) uchun bitta; qayta yuborish uni yangilaydi). Javobda `knowledge`: `created\|updated\|too_long\|limit\|skipped\|null`. |
 | `POST /assistant/proposals/{id}/accept` | operator+ (CSRF) | Responder'ning o'sha yo'li: mos yonib turgan alert + `_skip_reason` + `_create_action`; L3 → `pending_approval`, tasdiq faqat `/actions/{id}/approve` (ya'ni `decide()`). Javob: `outcome` (`created` / `already_exists` / skip sababi), `action_id`, `action_status`, `risk_level` (amal bo'lsa — amalning o'z darajasi; `already_exists` da responder oldinroq yaratgan **mavjud** amal), `note` (`pending_approval` bo'lsa: tasdiq faqat `decide()` yo'li — Telegram, `/actions/{id}/approve` yoki CLI; taklifni qabul qilish tasdiq emas). |
 | `POST /assistant/proposals/{id}/reject` | operator+ (CSRF) | |
@@ -85,6 +85,15 @@ Standart holatda **o'chiq**: `ASSISTANT_ENABLED=false` (faqat env; veb uni yoqa 
 | `POST /assistant/knowledge` `{title ≤120, body 3–800, from_message_id?}` | operator+ (CSRF) | **Qoralama** yaratadi (`201`). `from_message_id` = o'z postmortem javobingiz (manba `postmortem`), aks holda `manual`. Ko'rib chiqilmagan 20 tadan ortiq qoralama → `429`. |
 | `POST /assistant/knowledge/{id}/approve` · `/retire` | **faqat admin** (CSRF) | `draft→approved`; `draft\|approved→retired`; boshqa o'tish `409`. Tasdiqlashda embedding hisoblanadi: `indexed:false` bo'lsa (embedding xizmati o'chiq) `python -m app.assistant index` yakunlaydi. Tasdiqlangan matn tahrirlanmaydi. |
 | `DELETE /assistant/knowledge/{id}` | muallif yoki admin (CSRF) | Faqat **qoralama** (`204`); boshqasi `404`. |
+| `POST /assistant/transcribe` (tana: `audio/wav`, 16 kHz mono 16-bit, 0,3–30 s) | viewer+ (CSRF) | Nutqni matnga aylantiradi: `{text, audio_s, took_s}`. Bu hali savol emas: matn savol maydoniga tushadi, foydalanuvchi tekshirib o'zi yuboradi. Boshqa tur `415`, noto'g'ri yozuv `422`, xizmat band yoki to'xtagan `503`. |
+| `POST /assistant/messages/{id}/speech` | faqat egasi (CSRF) | Saqlangan javobni o'qib beradi: `audio/pcm;rate=24000` (16-bit mono, sarlavhasiz), tayyor bo'lgan sari oqadi; ulanish uzilsa, model ham to'xtaydi. Brauzer matn yubormaydi; 1500 belgidan uzun javob gap chegarasida kesiladi va "Davomi ekranda." qo'shiladi. |
+| `POST /assistant/listen?named=true\|false` (tana: yuqoridagidek WAV) | viewer+ (CSRF) | Suhbat rejimining bitta bo'lagi: `{event, text}`. `nothing` — gap yordamchiga aytilmagan (matn qaytarilmaydi, log va auditga ham tushmaydi), `called` — faqat ismi, `stop` — "to'xta", "rahmat", `question` — savol matni. `named=true` da ism shart, `false` (javobdan keyingi 8 s) da shart emas. Bir foydalanuvchiga daqiqasiga 60 bo'lak. |
+| `POST /assistant/phrases/{key}/speech` | viewer+ (CSRF) | Suhbatning tayyor iborasi (`hello, listening, checking, unclear, failed, bye`), `audio/pcm;rate=24000`. |
+
+**Ovoz (ADR 0012)**: standart holatda o'chiq (`ASSISTANT_VOICE_ENABLED=false` → to'rttala endpoint `404`, sahifada tugmalar yo'q).
+Yoqish: `make voice-models` (bir marta, internet), `make voice-up`, `.env` da `ASSISTANT_VOICE_ENABLED=true`, `make up`. Har
+yo'nalishda foydalanuvchiga 10 daqiqada 30 ta so'rov. Audio saqlanmaydi. Audit: `assistant.voice_heard`
+(`audio_s, took_s, chars`) va `assistant.voice_spoken` (javob id, `chars`), matnsiz.
 
 **SSE hodisalari** (`text/event-stream`): `status` (`{state: queued|started, label}`), `step` (`{n, tool, label, args,
 duplicate, auto?}` — masalan `label: "alertlar o'qilyapti"`; `auto: true` — orkestrator o'zi qo'shgan qadam, pastga
@@ -121,7 +130,7 @@ band bo'lsa `queued` hodisasi, 120 s dan keyin `queue_timeout`). Butun savolga 1
 `answer_sha256` xeshini saqlaydi. Taklif 30 daqiqadan keyin `expired` bo'ladi (har savol va sessiyani o'qishdan oldin
 tekshiriladi); taklif o'zi tayangan bloklarni `citations` da saqlaydi.
 
-**Bilim (ADR 0011 T5):** Sardor modeli o'qitilmaydi; operatorlar yozgan va admin tasdiqlagan matnlar `search_knowledge` tool'i
+**Bilim (ADR 0011 T5):** Jarvis modeli o'qitilmaydi; operatorlar yozgan va admin tasdiqlagan matnlar `search_knowledge` tool'i
 orqali o'qiladi (`ASSISTANT_KNOWLEDGE_ENABLED=false` bo'lsa tool yo'q). `aegis_assistant` roli `assistant_knowledge`
 jadvaliga **kirmaydi**, faqat `assistant_knowledge_approved` view'iga (faqat `approved`). Natija `kN` data bloki (600 token
 umumiy byudjetda); bilim bloki ko'ringan savolda `propose_action` rad etiladi; javob oxiriga "operatorlar tasdiqlagan
@@ -137,7 +146,7 @@ hech qachon — migratsiya ham shunday; parol berilmasa mavjud rol o'zgartirilma
 SPLIT=dev|test [OUT=…]` (`python -m app.assistant eval run|score|human`, docs/assistant/eval). `--as`siz CLI host operatori
 (`cli`, admin) sifatida ishlaydi.
 
-**Sozlamalar (env)**: `ASSISTANT_ENABLED` (false), `ASSISTANT_NAME` (Sardor), `ASSISTANT_DB_PASSWORD` (majburiy; o'qish
+**Sozlamalar (env)**: `ASSISTANT_ENABLED` (false), `ASSISTANT_NAME` (Jarvis), `ASSISTANT_DB_PASSWORD` (majburiy; o'qish
 uchun `aegis_assistant` roli), `ASSISTANT_LLM_URL` / `ASSISTANT_EMBED_URL` (compose ichidagi nomlar),
 `ASSISTANT_TIMEOUT_SECONDS` (180), `ASSISTANT_QUEUE_WAIT_SECONDS` (120), `ASSISTANT_RATE_LIMIT_COUNT` (10) /
 `_WINDOW_SECONDS` (600), `ASSISTANT_PROPOSAL_TTL_SECONDS` (1800), `ASSISTANT_TOOL_TOKEN_BUDGET` (600),
@@ -154,7 +163,7 @@ Har kim faqat **o'z** akkauntini boshqaradi. Yordamchi o'chiq bo'lsa ham ishlayd
 | `DELETE /telegram-link` | viewer+ (CSRF) | Bog'lanish va ochiq kodni o'chiradi: `{linked: false, revoked}`. |
 
 Bot buyruqlari (faqat `TELEGRAM_CHAT_ID` chatida; `responder` jarayoni; `/buyruq@boshqabot` bajarilmaydi, nomsiz yoki o'z botimiz nomi bilan ishlaydi): `/link KOD`, `/unlink`, `/help`,
-`/sardor savol`; shaxsiy chatda oddiy matn ham savol. Baholash tugmalari `ASSISTANT_TELEGRAM_KEY` bilan imzolanadi.
+`/jarvis savol`; shaxsiy chatda oddiy matn ham savol. Baholash tugmalari `ASSISTANT_TELEGRAM_KEY` bilan imzolanadi.
 Takliflarni Telegram'dan qabul qilib bo'lmaydi; L3 tasdiq o'zgarmagan.
 
 Sozlamalar (`responder`): `ASSISTANT_ENABLED`, `ASSISTANT_NAME`, `ASSISTANT_DB_PASSWORD`, `ASSISTANT_TELEGRAM_KEY`,

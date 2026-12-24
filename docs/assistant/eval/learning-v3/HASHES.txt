@@ -1,7 +1,8 @@
 # Oldindan ro‘yxatga olingan sana: 2026-12-20.
 # To‘plamni kod muallifidan alohida mustaqil muallif yozgan.
 # Fayllar repoda yo‘q. Yopiq sinov kuni SHA-256 xeshlari tekshiriladi.
-# 2026-12-22: 1-yurish VOID bo‘lgach, muallif seeds.jsonl dagi 3 ta matnni 800 belgi chegarasiga qisqartirdi.
+# 2026-12-22: 1-yurish VOID (runs/void-1.md). Muallif seeds.jsonl dagi kl01, kl02, kl03 matnini
+# 800 belgilik chegaraga qisqartirdi. README.md va items.jsonl xeshlari o‘zgarmadi.
 03b1770c6eb9cb79921a38bf55f7faca1e1f57c1e35219aa8b2eb84a8d705489  README.md
 8b8b381c09f1e1544a216e6aaa87e8d526da16b5e6ba99d8332858fa2d5b89dd  items.jsonl
 41e5092135d839eec6409368c16a88fc9ae3a49a4bfca153f1b6d314dd6971a1  seeds.jsonl

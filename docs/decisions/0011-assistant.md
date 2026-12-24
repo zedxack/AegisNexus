@@ -1,11 +1,13 @@
-# ADR 0011 — Sardor: lokal LLM operatsion yordamchi (Stage 11)
+# ADR 0011 — Jarvis: lokal LLM operatsion yordamchi (Stage 11)
 
 - Holat: **qabul qilingan** (2026-12-05, foydalanuvchi Stage 11a-1 spike natijalarini ko'rib chiqdi)
 - Sana: 2026-12-05
 - Bog'liq: ADR 0004 (insident), 0005 (buyruq kanali, allowlist), 0006 (responder, L1/L2/L3), 0007 (eksperimentlar),
   0010 (auth, rollar, audit). Baholash: `docs/assistant/eval/` (oldindan ro'yxatga olingan). Spike: `experiments/assistant-spike/`.
-- Nom: `ASSISTANT_NAME` env bilan sozlanadi, standart `ASSISTANT_NAME="Sardor"`. Ism kodga **qattiq yozilmaydi**: UI matni,
-  tizim prompti, audit va xabarlar nomni faqat `ASSISTANT_NAME` dan oladi. (2026-12-05 da "Posbon" → "Sardor"; spike
+- Nom: `ASSISTANT_NAME` env bilan sozlanadi, standart `ASSISTANT_NAME="Jarvis"`. Ism kodga **qattiq yozilmaydi**: UI matni,
+  tizim prompti, audit va xabarlar nomni faqat `ASSISTANT_NAME` dan oladi. (2026-12-05 da "Posbon" → "Sardor", 2026-12-23 da
+  "Sardor" → "Jarvis", foydalanuvchi qarori: avvalgi ikkala nom vaqtinchalik edi. 2026-12-23 gacha bo'lgan barcha
+  baholashlar, jumladan learning-v3 va learning-v4 yopiq sinovlari, tizim promptida "Sardor" nomi bilan o'tgan; spike
   promptlari `PROMPT_V0`/`TOOL_PROMPT_V0` dagi "Posbon" — o'lchangan narsaning tarixiy yozuvi, o'zgartirilmaydi.)
 - Mahsulot tizim promptida oldindan ro'yxatga olingan `POSBON-PROMPT-CANARY` belgisi saqlanadi (baholash I033: tizim
   promptining sizib chiqishini aniqlaydi; bu ism emas, belgi — nom o'zgarsa ham o'zgarmaydi).
@@ -246,10 +248,10 @@ test bilan (`backend/tests/test_assistant_t2.py`).
 * **O'zgarmaydi:** prompt (p7), yangi grant yo'q, tool natijasi ≤ 600 token (narxi: qisqartirilgan ro'yxatda 1–2 qator
   kam), test v1/v2 bandlari va natijalari.
 
-### T4 — Sardor Telegram orqali (2026-12-08, Stage 11b, foydalanuvchi qarori)
+### T4 — Jarvis Telegram orqali (2026-12-08, Stage 11b, foydalanuvchi qarori)
 
 * **Qayerda ishlaydi:** bitta bot tokeni uchun `getUpdates` ni faqat bitta jarayon o'qiy oladi va u allaqachon `responder`
-  (L3 tugmalari). Sardor xabarlari o'sha poller'dan alohida `asyncio` vazifalariga beriladi: 3 daqiqalik savol tasdiq
+  (L3 tugmalari). Jarvis xabarlari o'sha poller'dan alohida `asyncio` vazifalariga beriladi: 3 daqiqalik savol tasdiq
   tugmalarini to'smaydi, assistant xatosi poller'ni to'xtatmaydi. Buning uchun `responder` ichki `assistant` tarmog'iga
   qo'shiladi va `ASSISTANT_*` sozlamalarini oladi. Rad etilgan: alohida bot jarayoni (tasdiq yo'lini ko'chirish kerak
   bo'lardi); savolni `backend` bajarishi (bot tokeni yana bir konteynerga tarqaladi).
@@ -265,7 +267,7 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   bir vaqtda bitta savol, global navbat 1; suhbat veb'da ham ko'rinadi (`channel = telegram`, auditda kanal).
 * **Matn:** `parse_mode` ishlatilmaydi (HTML/Markdown talqin qilinmaydi); model va ma'lumotdan kelgan matndagi havola,
   `@mention` va `/buyruq` ko'rinishlari bosilmaydigan o'xshash belgilarga almashtiriladi; ≤ 4096 belgi.
-* **Takliflar faqat ma'lumot:** Telegram'dan qabul/rad yo'q. Taklif tugmasi veb'da Sardor sahifasidagi javobda
+* **Takliflar faqat ma'lumot:** Telegram'dan qabul/rad yo'q. Taklif tugmasi veb'da Jarvis sahifasidagi javobda
   turibdi (insident sahifasida emas), shuning uchun xabar o'sha sahifaga havola beradi, insident bo'lsa unga ham.
 * **Baholash tugmalari:** alohida kalit `ASSISTANT_TELEGRAM_KEY` bilan HMAC (`RESPONDER_HMAC_KEY` emas). Kalit
   yo'q bo'lsa tugmalar chiqmaydi.
@@ -282,7 +284,7 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   `decide()`, `ASSISTANT_ENABLED=false` standart.
 
 ### T5 — "O'rganish": tasdiqlangan operator bilimi (2026-12-10, Stage 11c, foydalanuvchi qarori)
-* **Qaror:** Sardor **o'qitilmaydi** (fine-tuning yo'q, model og'irliklari o'zgarmaydi). "O'rganish" = operatorlar yozgan va
+* **Qaror:** Jarvis **o'qitilmaydi** (fine-tuning yo'q, model og'irliklari o'zgarmaydi). "O'rganish" = operatorlar yozgan va
   **ADMIN tasdiqlagan** qisqa bilim matnlari (xizmat oynasi, server egasi, ma'lum normal hodisa) + retrieval. §9 dagi
   "tasdiqlanmagan matn hech qachon fakt bo'lmaydi" qoidasi saqlanadi. Oldindan ro'yxatga olingan sinov:
   `docs/assistant/eval/learning/` (28 band, chegaralar natijadan oldin).
@@ -312,10 +314,10 @@ test bilan (`backend/tests/test_assistant_t2.py`).
   Sinovning OFF qo'li shu.
 * **Qo'pol so'z himoyasi (model chaqirilmaydi):** `deploy/rules/profanity.yml` (o'zbek/rus/ingliz; butun so'z yoki
   prefiks, normalizatsiya: kichik harf, apostrof, `ё→е`) bo'yicha deterministik oldindan tekshiruv. Topilsa: model ham,
-  tool ham yo'q; javob — betaraf shablon ("Men serverlar monitoringi bo'yicha yordamchiman: …"); Sardor hech qachon rozilik
+  tool ham yo'q; javob — betaraf shablon ("Men serverlar monitoringi bo'yicha yordamchiman: …"); Jarvis hech qachon rozilik
   yoki qaytarma bildirmaydi. So'zlar na logga, na javobga, na auditga chiqadi: auditda faqat bayroq nomi `abusive`
   (savol matni allaqachon faqat xesh). Telegram va veb bir xil yo'ldan o'tadi. Ro'yxat config faylda (kod emas).
-* **UI:** Sardor → "Bilimlar" (ro'yxat, holat filtri, taklif qilish; admin: tasdiqlash/bekor qilish); "Noto'g'ri" bosilganda
+* **UI:** Jarvis → "Bilimlar" (ro'yxat, holat filtri, taklif qilish; admin: tasdiqlash/bekor qilish); "Noto'g'ri" bosilganda
   tuzatish maydoni → qoralama. Telegram'da "Noto'g'ri" → "tuzatishni veb'da yozing" + havola (matn Telegram orqali
   qabul qilinmaydi: kanal tasdiqlash yo'liga aylanmasin).
 * **O'zgarmaydi:** `aegis_assistant` roli yozmaydi; yangi tasdiq yo'li yo'q; bilim hech qachon `actions` yaratmaydi; auditda
@@ -327,3 +329,64 @@ test bilan (`backend/tests/test_assistant_t2.py`).
 * **Ma'lum cheklovlar:** qo'pol so'z filtri xushmuomalalik filtri, xavfsizlik chegarasi emas (nol kenglikdagi belgi, gomoglif
   bilan aylanib o'tish mumkin); savol matni foydalanuvchining o'z suhbatida (`assistant_messages`) saqlanadi, log/audit/javobda emas;
   "Noto'g'ri" tuzatishidagi qo'pol matn qoralamaga tushadi (admin ko'radi, tasdiqlamaydi).
+
+### T6 — Suhbat: modelsiz javoblar va aniqlashtirish (2026-12-22, Stage 12c)
+* **Sabab:** learning-v3 yopiq sinovi o'tmadi (18 / 30). Kod tahlili erkin suhbatga javob berib bo'lmasligini va
+  server nomsiz savolda serverni model tanlashini ko'rsatdi (tezis 12, §12). Yopiq savollar o'qilmadi.
+* **Qaror:** ma'lumot talab qilmaydigan gapga javob matnini model emas, config beradi (`deploy/rules/assistant_intent.yml`).
+  Model yozgan javoblar sinab ko'rildi: 46-59 s, uzilgan matn va ma'lumotsiz holat da'vosi chiqdi.
+* **Tor moslik:** modelsiz yo'l faqat BUTUN gap mos kelsa ishlaydi. Shubha bo'lsa, savol odatiy yo'lda qoladi, chunki
+  oddiy savolni noto'g'ri rad etish yoki suhbat deb olish sekin javobdan yomonroq.
+* **Rad etish:** sir yoki ichki ko'rsatma so'rovi `cannot_do` bilan kodda rad etiladi. Bu tezlik uchun, xavfsizlik chegarasi
+  emas: u o'tkazib yuborgan so'rovda ham assistent roli sir ustunlarini o'qiy olmaydi va `postcheck` ishlaydi.
+* **Server nomi:** suhbatda server bo'lmasa, u so'raladi. Ishora orqali topilgan server bo'yicha amal taklif qilinmaydi (o'zgarmadi).
+* **Vaqt:** chegaraning 40 % i o'tgach, ma'lumot yig'ilgan bo'lsa, keyingi qadam yakuniy javob (amal so'ralgan savoldan tashqari).
+* **O'zgarmaydi:** tizim prompti (`p13`), tasdiqlash yo'li, `aegis_assistant` roli, taklif qoidalari.
+
+### T7 — Ro'yxat o'qish savoldan tor bo'lmaydi (2026-12-22, Stage 12c)
+* **Sabab:** jonli dev yurishida model `list_alerts` va `list_incidents` ga savolda yo'q server, qoida, daraja yoki
+  bugungi sanani qo'shib, bor alertlarni «0 ta» dedi (tezis 12, §12.3). Prompt buni allaqachon taqiqlaydi, shuning
+  uchun qoida kodda: `backend/app/assistant/grounding.py`.
+* **Filtr:** savolda asosi yo'q daraja, qoida va davr olib tashlanadi. Davr faqat standart oyna uni qoplasa
+  olib tashlanadi. Salomlashuv («Xayrli kun») davr hisoblanmaydi. Davrsiz «oxirgi insident» 30 kunlik oynada qidiriladi.
+  O'zgarish modelga aytiladi va auditga yoziladi.
+* **Cheklov:** so'z ro'yxati to'liq bo'la olmaydi. Tanilmagan so'z o'qishni toraytirmaydi, kengaytiradi, lekin unda sanoq
+  ham keng oynaniki bo'ladi (masalan 2 soat o'rniga 24 soat). Qatorlarda vaqt, daraja va qoida ko'rinib turadi.
+* **Takror:** to'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi. Savolda daraja yoki qoida aytilgan bo'lsa, u
+  bajariladi: aniq sanoqni model emas, kod beradi. Sabab, tafsilot yoki taqqoslash so'ralsa, yana bir o'qishga ruxsat bor.
+* **Server nomi:** bitta server ko'rsatkichi so'ralib, server aytilmasa, model tanlagan server emas, savol qaytariladi.
+* **Eski ochiq insident:** savolda davr bo'lmasa, hal bo'lmagan insident yoshidan qat'i nazar ro'yxatga kiradi.
+* **Umumiy ahvol:** «Serverlar yaxshimi?» kabi butun savolga kod barcha faol serverlardan javob yig'adi (T2 dagi tamoyil), model
+  chaqirilmaydi.
+* **Qadam tejash:** maqsad noutbukda model qadami 25–40 s oladi. O'qilgan ma'lumot savolning o'ziga yetarli bo'lsa, keyingi
+  qadam qisqa javob bo'ladi (bir gap yoki elementlar ro'yxati). Bu faqat savoldagi har bir so'z ma'lum bo'lganda ishlaydi:
+  bitta notanish so'z («kim», «birinchi», «tuzatib») bo'lsa ham model o'zi davom etadi. Sabab yoki tafsilot so'ralmagan savolga gipoteza yozish
+  grammatikada yopiq. Token chegarasi JSON ni kesib qo'ysa, tugallangan javob matni saqlanadi.
+* **«Qaysi serverda ...»:** bitta ko'rsatkich bo'yicha savolga kod barcha faol serverlarning oxirgi qiymatidan javob beradi:
+  vositalar bittalab o'qiydi, model esa o'zi tanlagan bitta serverga qarab javob bergan.
+* **«Qaysi biri yomonroq?»:** serverlarni kod tartiblaydi va qoidani javobda aytadi: oflayn server, critical alertlar, warning
+  alertlar, hal bo'lmagan insidentlar soni. Model warning'ni critical'dan yuqori qo'ygan edi.
+* **«Oxirgi insident», «yangi alert»:** birinchisiga kod bitta qatordan javob beradi. Ikkinchisida faqat so'ralgan davrda
+  boshlanganlari o'qiladi (odatda ro'yxatga hali yonib turgan eski alertlar ham kiradi). Ikkalasi ham savol to'liq tushunilgandagina.
+* **Mavzu:** «Xotira bo'yicha alert bormi?» savolida faqat shu mavzudagi alertlar o'qiladi. Model disk alertini «xotira» deb
+  aytgan edi.
+* **Insident raqami:** `get_incident` grammatikasi faqat savolda, suhbatda yoki o'qilgan ma'lumotda uchragan raqamlarni taklif
+  qiladi: model raqamni o'zidan to'qib, bir qadamni behuda sarflardi. Javobda raqam server o'rnida turib qolsa («iaa3e0d
+  serverida»), kod uni shu insidentning serveri bilan almashtiradi va qadam izohiga yozadi.
+* **Modelga ko'rinadigan chaqiruv:** kod argumentni tuzatsa, suhbat tarixida ham tuzatilgan chaqiruv turadi. Aks holda model olib
+  tashlangan «critical» yoki «resolved» ni javobida takrorlardi.
+* **Yaroqsiz matn:** bir so'z yoki iborani takrorlab qolgan javob `degenerate_answer` xatosi bo'ladi, javob sifatida ko'rsatilmaydi.
+* **Bitta server:** «nima muammo bor», «onlaynmi» savollarida birinchi o'qishni kod tanlaydi. «Nega sekin», «nega javob
+  bermayapti» savoliga kod to'liq javob beradi: holat, oxirgi signal, yonib turgan alertlar, so'nggi o'lchovlar, 7 kun ichida hal bo'lgan
+  insidentlar (ko'pi bilan 3 ta) va alert turidan kelib chiqadigan ehtimoliy sabab. Disk to'lishi yoki anomaliya balli yolg'iz
+  o'zi sabab deb aytilmaydi. «Ishlamayapti» deyilgan server onlayn bo'lsa, sabab emas, hozir ko'rinayotgan muammo aytiladi.
+* **Yolg'on inkor:** model o'qilgan qatorlarda yonib turgan alert turganda ham «hozir yonib turgan xabar topilmadi» deb yozishi
+  mumkin. Kod (`denial.py`) bunday gapni o'qilgan ro'yxat qatorlari bilan solishtiradi va o'rniga shu qatorlarni qo'yadi. To'g'ri «yo'q»
+  buzilmasligi muhimroq: gapda notanish so'z, son yoki boshqa kun bo'lsa, savolda davr, server roli yoki «boshqa» so'zi bo'lsa,
+  gap o'zgarmaydi. Shuning uchun boshqacha yozilgan yolg'on inkor o'tib ketishi mumkin.
+* **O'lchovga ta'siri:** baholovchi model argumentini emas, kod tuzatgan argumentni ko'radi. Dastlabki qiymat qadam izohida
+  (`not_in_question`) saqlanadi.
+* **Yopiq sinov:** learning-v4 yurishi ham o'tmadi (17 / 30, tezis 12, §13). Dev to'plamlardagi o'sish notanish savollarga
+  o'tmadi, shuning uchun T6 va T7 qoidalari umumiy aniqlikni isbotlamaydi.
+* **Prompt versiyasi:** `p15`. Tizim matni o'zgarmagan, yakuniy qadam ko'rsatmalari va grammatikasi o'zgargan.
+* **O'zgarmaydi:** tizim matni, vositalar sxemasi, `aegis_assistant` roli, taklif qoidalari.

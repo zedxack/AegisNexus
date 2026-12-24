@@ -77,7 +77,12 @@ id="$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
 tmp="$DIR/.tmp-aegis-$id"
 final="$DIR/aegis-$id"
 made_pid=0; made_tmp=0
-# Removes only what this run created (set before anything exists: no window without cleanup).
+for f in "$tmp" "$tmp.pid"; do
+  if [ -e "$f" ] || [ -L "$f" ]; then fail "$f exists already" 1; fi
+done
+# Removes only what this run created. Each flag is raised BEFORE its path is created, because a signal
+# can arrive between the creation and the next line; a refused creation lowers it again, so a path
+# that is not ours stays. The names are free (checked above) and random, and we hold the lock.
 cleanup_tmp() {
   if [ "$made_tmp" = 1 ]; then rm -rf -- "$tmp"; fi
   if [ "$made_pid" = 1 ]; then rm -f -- "$tmp.pid"; fi
@@ -86,10 +91,10 @@ trap cleanup_tmp EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 # Beside the set, not in it: lets backup-status tell "running" from "interrupted" until the rename.
-(set -C; echo "$$" > "$tmp.pid") 2>/dev/null || fail "$tmp.pid exists already" 1
 made_pid=1
-mkdir -- "$tmp" || fail "$tmp exists already" 1
+(set -C; echo "$$" > "$tmp.pid") 2>/dev/null || { made_pid=0; fail "cannot create $tmp.pid" 1; }
 made_tmp=1
+mkdir -- "$tmp" || { made_tmp=0; fail "cannot create $tmp" 1; }
 work="$tmp/.work"; mkdir -- "$work"
 
 dump="$tmp/aegis-$id.dump"

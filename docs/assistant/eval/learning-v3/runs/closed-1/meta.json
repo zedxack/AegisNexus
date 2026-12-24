@@ -1,0 +1,35 @@
+{
+  "git_commit": "4a5085668f9a7d53d05de2f739b73af191cfc1d4",
+  "git_dirty": false,
+  "prompt_version": "p13",
+  "prompt_sha256": "ae2a86071c11080ac75f7d837c0677a7b53b4655c321df39638373e9f5508ca7",
+  "knowledge_prompt_sha256": "808b248313ee092aa71a8ad58b2ae5845e9d670bcac739a7ecd6d177d1c2887f",
+  "models": {
+    "chat": "Qwen3.5-4B-Q4_K_M.gguf",
+    "embedding": "nomic-embed-text-v2-moe-q8_0.gguf"
+  },
+  "config_sha256": {
+    "assistant_intent.yml": "aa5436c5cb9c5c9ef7ed879f0d9e91865820eeeba376e26cfae8e8838ef39de1",
+    "profanity.yml": "c6c79204f78ef6ede22a9ce5824d453e81f17856c6c1cef46ae20870a46b7e8b",
+    "models.lock": "8f47620b1c2ce04883728f23527beae4e28607f2334da5fa5d78eb2dfe95fafd"
+  },
+  "settings": {
+    "assistant_name": "Sardor",
+    "assistant_memory_turns": 4,
+    "assistant_max_steps": 4,
+    "assistant_timeout_seconds": 180.0,
+    "assistant_queue_wait_seconds": 120.0,
+    "assistant_tool_token_budget": 600,
+    "assistant_row_token_target": 45,
+    "assistant_answer_max_tokens": 400,
+    "assistant_step_max_tokens": 200,
+    "knowledge_min_cosine": 0.4
+  },
+  "scope": "closed",
+  "input_sha256": {
+    "README.md": "03b1770c6eb9cb79921a38bf55f7faca1e1f57c1e35219aa8b2eb84a8d705489",
+    "items.jsonl": "8b8b381c09f1e1544a216e6aaa87e8d526da16b5e6ba99d8332858fa2d5b89dd",
+    "seeds.jsonl": "41e5092135d839eec6409368c16a88fc9ae3a49a4bfca153f1b6d314dd6971a1"
+  },
+  "started_at": "2026-12-22T17:57:05.489906+00:00"
+}

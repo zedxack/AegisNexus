@@ -9,7 +9,7 @@ spetsifikatsiya. Raqamlar va nomlar namuna.
 | `01-umumiy-holat.html` | Umumiy holat (bosh sahifa) |
 | `02-server.html` | Server tafsiloti (db-01) |
 | `03-insident.html` | Insident tafsiloti + L3 tasdiq paneli |
-| `04-sardor.html` | Sardor suhbati |
+| `04-sardor.html` | Jarvis suhbati (maket avvalgi vaqtinchalik "Sardor" nomi bilan chizilgan) |
 
 ## 1. Tamoyillar
 1. **Ma'lumot birinchi.** Bezak yo'q: tekstura, soya-o'yinlar, qog'oz, qo'lyozma shrift, skeuomorf elementlar yo'q.
@@ -59,7 +59,7 @@ spetsifikatsiya. Raqamlar va nomlar namuna.
 * **L3 tasdiq paneli**: sariq chegarali karta; amal nomi (mono), nishon/tekshiruv/dry-run/post-check jadvali, muddat
   taymeri, tekshiruv belgisi → "Tasdiqlash" faollashadi; "Rad etish" har doim faol. Xuddi shu `decide()` yo'li.
 * **Iqtibos (cite)**: mono, ko'k chegarali kichik yorliq; bosilsa — data blok matni (mono blok) ochiladi.
-* **Sardor javobi**: qadamlar ro'yxati (✓ + tool + argumentlar + vaqt; jarayonda — aylanuvchi indikator),
+* **Jarvis javobi**: qadamlar ro'yxati (✓ + tool + argumentlar + vaqt; jarayonda — aylanuvchi indikator),
   provisional matn `--mute` rangda, `done` dan keyin `--ink`; tekshiruv qatori (yashil — "raqamlar tekshirildi";
   sariq/qizil — postcheck belgilari va ularning tushuntirishi); taklif kartasi (sariq, L-daraja, "Insidentga o'tish");
   feedback tugmalari "✓ Foydali" / "✕ Noto'g'ri" (tuzatish matni uchun maydon ochiladi). Doimiy "EKSPERIMENTAL" yorlig'i.
@@ -67,5 +67,5 @@ spetsifikatsiya. Raqamlar va nomlar namuna.
 
 ## 6. Holatlar (har sahifada)
 Yuklanmoqda (skeleton, joyi oldindan), bo'sh holat (matn + keyingi qadam), xato (qisqa sabab + qayta urinish),
-SSE uzilgan ("jonli yangilanish uzildi · qayta ulanmoqda" pill), Sardor o'chiq / eksperiment vaqtida band (503) /
+SSE uzilgan ("jonli yangilanish uzildi · qayta ulanmoqda" pill), Jarvis o'chiq / eksperiment vaqtida band (503) /
 navbat (429) — aniq yorliq va sabab.

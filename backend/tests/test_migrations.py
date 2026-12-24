@@ -4,7 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from alembic import command
-from tests.conftest import alembic_config
+from tests.conftest import alembic_config, ensure_test_partitions
 
 EXPECTED_TABLES = {
     "users",
@@ -61,3 +61,6 @@ async def test_upgrade_downgrade_upgrade_round_trip(engine: AsyncEngine) -> None
             text("SELECT count(*) FROM pg_inherits WHERE inhparent = 'metric_samples'::regclass")
         )
     assert n == 4  # today .. today+3
+    # The rebuilt schema starts today: without this, later tests that write "a few minutes ago"
+    # fail just after 00:00 UTC (seen in CI on 2026-12-23).
+    await ensure_test_partitions()

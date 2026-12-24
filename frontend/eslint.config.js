@@ -21,5 +21,6 @@ export default tseslint.config(
       "jsx-a11y/no-noninteractive-tabindex": ["error", { roles: ["tabpanel", "region"] }],
     },
   },
+  { files: ["public/*-worklet.js"], languageOptions: { globals: { ...globals.audioWorklet } } },
   { files: ["*.config.{js,ts}"], languageOptions: { globals: { ...globals.node } } },
 );

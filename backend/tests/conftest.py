@@ -23,6 +23,7 @@ os.environ["POSTGRES_DB"] = TEST_DB
 os.environ["MAINTENANCE_ENABLED"] = "false"  # tests start the loop explicitly
 # the default under test, whatever the developer's .env says (tests that need it on switch it on)
 os.environ["ASSISTANT_ENABLED"] = "false"
+os.environ["ASSISTANT_VOICE_ENABLED"] = "false"
 get_settings.cache_clear()
 assert get_settings().postgres_db == TEST_DB
 
@@ -81,7 +82,7 @@ async def _ensure_test_database() -> None:
         await conn.close()
 
 
-async def _ensure_yesterday_partition() -> None:
+async def ensure_test_partitions() -> None:
     """The migration creates partitions from TODAY on, the maintenance loop also keeps yesterday
     (days_back=1). Tests write samples up to a few minutes into the past, which fell into the
     missing yesterday partition during the first minutes after 00:00 UTC (flaky CheckViolation).
@@ -105,7 +106,7 @@ def migrated_database() -> Iterator[None]:
     cfg = alembic_config()
     command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
-    asyncio.run(_ensure_yesterday_partition())
+    asyncio.run(ensure_test_partitions())
     yield
     command.downgrade(cfg, "base")
 

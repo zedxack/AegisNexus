@@ -101,7 +101,7 @@ Ish muhiti almashtirildi: Ubuntu o'chirildi, endi Windows 10 + WSL2 (Ubuntu, 8 G
 
 **Saqlangan:** tajriba natijalari va thesis raqamlari commit qilingan fayllarda (`experiments/results/`, `docs/thesis/`) — ularga tegilmadi. Ularni qayta ishlab chiqarish uchun eski baza kerak emas, ammo shu mashinadagi yangi o'lchovlar (vaqtlar, RTO) avvalgilar bilan to'g'ridan-to'g'ri solishtirilmaydi (boshqa uskuna: 4 yadro, 8 GB).
 
-**Tiklashdan keyingi tekshiruv (shu mashinada):** `make lint` va `make typecheck` xatosiz; `make test`: backend 763 passed / 7 skipped, agent 95 passed, frontend 83 passed. Dashboard `https://localhost:8443` HTTP 200; 3 server online; `make assistant-up` — Sardor tayyor (warm-up 178.6 s).
+**Tiklashdan keyingi tekshiruv (shu mashinada):** `make lint` va `make typecheck` xatosiz; `make test`: backend 763 passed / 7 skipped, agent 95 passed, frontend 83 passed. Dashboard `https://localhost:8443` HTTP 200; 3 server online; `make assistant-up` — Jarvis tayyor (warm-up 178.6 s).
 **Fault sinovi:** `make fault NODE=web-01 KIND=cpu SECONDS=60` alert bermadi (qoida `cpu_high` >90% ni 60 s talab qiladi, fault shuncha davom etadi — qoida kutilgandek ishladi). 150 s fault: birinchi buzilish 17:38:25, alert `cpu_high` 17:39:34 (UTC), insident `c27fbf92` ochildi.
 
 ### 6.1 Baseline qayta yugurishi: Ubuntu (Stage 7) vs WSL2
@@ -253,7 +253,7 @@ Theil-Sen prognozi alohida `FORECAST_ENABLED=true` sozlamasi bilan ishga tushadi
 scikit-learn yuklanmaydi. `deploy/rules/ml.yml` sozlamalari saqlandi. Deterministik
 regressiya testi o'zgarmas kirishdagi 90 oynadan chiqqan 71 ta prognozning ETA va o'sish
 qiymatlarini avvalgi yo'l bilan bit darajasida solishtirdi. Ajratilgan PostgreSQL bilan
-detektor, Dashboard API va Sardor vositalari bo'yicha 85 ta test o'tdi (68,30 s).
+detektor, Dashboard API va Jarvis vositalari bo'yicha 85 ta test o'tdi (68,30 s).
 
 **WSL2 testbed sinovi (n = 1, 2026-12-19, UTC).** Ajratilgan Compose'da
 `ML_ENABLED=false` va `FORECAST_ENABLED=true` bilan `scripts/fault.sh`
@@ -267,10 +267,10 @@ to'ldirdi. Agent har 15 s da namuna yubordi.
 | Alertdan shu namunagacha oldindan ogohlantirish vaqti | 114,15 s |
 | Alert paytida hisoblangan 95 % chegarasigacha vaqt | 104,82 s |
 
-Dashboard brauzerda shu incidentning prognoz alertini ko'rsatdi. Sardorning
+Dashboard brauzerda shu incidentning prognoz alertini ko'rsatdi. Jarvisning
 `list_alerts` vositasi shu alertni `/data` belgisi bilan topdi. Birinchi model
 so'rovi 180 s limitga yetdi. Uzunroq timeout bilan qayta so'rov 129,9 s da yakunlandi.
-Sardor hodisani manbaga havola bilan qaytardi va dalil maydonida 104,8 s ni ko'rsatdi.
+Jarvis hodisani manbaga havola bilan qaytardi va dalil maydonida 104,8 s ni ko'rsatdi.
 Javob matnida disk yo'li keltirilmadi.
 
 ## 8. Yuklama sinovi (L1)
@@ -374,7 +374,7 @@ baza diskining tezligi natijani o'zgartirishi mumkin. Bu sinovdan u muhit uchun 
   ingest va dashboard so'rovlarida tekshirilgan (`analyzer` sikl xatolari bu ishga tushirishda o'lchanmagan).
 
 
-## 9. Sardorning cheklangan suhbati
+## 9. Jarvisning cheklangan suhbati
 
 **Sinovdan keyingi, yopiq to'plamda o'lchanmagan.**
 
@@ -388,7 +388,8 @@ baza diskining tezligi natijani o'zgartirishi mumkin. Bu sinovdan u muhit uchun 
   tezlik cheklovi oynasi bilan belgilanadi.
 - «Unda» yoki «o'sha server» uchun oldingi almashinuvdan bitta faol server nomi
   ajratiladi. Tarixda bir nechta nomzod bo'lsa, assistent server nomini so'raydi.
-  Tarixda server topilmasa yoki savol serverni o'zi tanlasa, odatiy oqim ishlaydi.
+  Tarixda server topilmasa yoki savol serverni o'zi tanlasa, odatiy oqim ishlaydi
+  (12-bo'limdagi tuzatishdan keyin server topilmasa ham server nomi so'raladi).
   Modelga oldingi javoblar va iqtiboslar o'rniga ko'pi bilan 64 UTF-8 baytli
   tekshirilgan server nomi uzatiladi.
   Ishora orqali aniqlangan server uchun assistent amal taklif qilmaydi.
@@ -440,7 +441,7 @@ savolda ma'lumot o'qidi. Ikki savolga javob yakunlandi. «Oxirgi insident sababi
 nima?» va «Bugungi holat nima?» 180 soniyalik so'rov chegarasiga yetdi.
 Yakunlangan javoblarning mazmuniy to'g'riligi bu yugurishda baholanmadi.
 
-## 10. Sardor uchun learning-v3 protokoli
+## 10. Jarvis uchun learning-v3 protokoli
 
 Mustaqil muallif tayyorlagan yopiq baholash to‘plamining formati va SHA-256 xeshlari
 [learning-v3](../assistant/eval/learning-v3/README.md) katalogida oldindan qayd etildi.
@@ -451,7 +452,7 @@ Xato, vaqt chegarasi yoki yakunlanmagan javob qattiq darvozadan o‘tmaydi.
 Yugurishdan oldin commit, prompt, qoida va modellarning versiyalari qayd etiladi.
 
 Baholovchini tekshirish uchun sun’iy savollar, bilim yozuvlari va servis kuzatuvlari
-ishlatildi. Yopiq to‘plam uchun natija ushbu bosqichda olinmadi.
+ishlatildi. Yopiq yurish natijasi 10.4-bo‘limda berilgan.
 
 ### 10.1 Sun’iy to‘rt bandning real model bilan tekshiruvi
 
@@ -471,17 +472,70 @@ Operator bayonotiga ko'ra, `4b49cd0` commitidagi birinchi yopiq yurish seed yukl
 `IntegrityError` bilan, **exit 2** holatida to'xtagan. Sabab — bazaning mavjud CHECK
 cheklovlari: `title` 1..120, `body` 1..800 belgi. **0 band bajarilgan**, band natijalari
 olinmagan yoki ko'rilmagan. SCHEMA §8.2 asosida yurish VOID deb qayd etiladi; yordamchi
-sifati haqida bu hodisadan xulosa chiqarilmaydi. Asl `meta.json` nusxasi uchun ruxsat
-etilgan manba kutilmoqda; taqiqlangan manba ushbu ishda o'qilmadi.
+sifati haqida bu hodisadan xulosa chiqarilmaydi. Yurishning asl
+metama'lumoti [`void-1.meta.json`](../assistant/eval/learning-v3/runs/void-1.meta.json) da saqlangan.
 
 Harness preflight'i seed maydonlari va takroriy hashlarni, Alembic o'rnatgan CHECK
 ifodalarini, bandlar sxemasi/XOR/kategoriya tarkibini tekshiradi. Seedlar sinov uchun
 INSERT qilinadi va tranzaksiya ROLLBACK qilinadi. Chat va embedding endpoint'lari faqat
 sun'iy so'rov bilan tekshiriladi. Xato bo'lsa exit 2; `.started` yoki natija fayllari
-yozilmaydi. Chegaralar SCHEMA'ga amendment bilan qo'shildi. Sardorning javob berish kodi,
+yozilmaydi. Chegaralar SCHEMA'ga amendment bilan qo'shildi. Jarvisning javob berish kodi,
 promptlari va yopiq to'plam xeshlari o'zgartirilmadi; eski `.started` belgisi saqlanadi.
 
-## 11. Sardorning jonli savollaridagi kechikish
+### 10.3 `long_knowledge` rejimi bo'yicha tuzatish
+
+Qayta yurishdan oldin baholash shartida nomuvofiqlik topildi. `long_knowledge` bandlari
+`knowledge_excerpt` bayrog'ini, ya'ni yozuv qisqartirilganini talab qilar edi. `docs/thesis`
+matnlaridan yig'ilgan 5 ta 800 belgilik namunaning to'liq bloki Qwen3.5-4B tokenizatorida
+**359, 364, 387, 455 va 358 token** chiqdi. Vosita budjeti 600 token, shuning uchun
+bunday yozuv to'liq sig'adi va to'g'ri javob ham shu shartdan yiqilishi mumkin edi.
+
+SCHEMA 4.1 ga ko'ra to'liq ko'rsatilgan yozuvdan olingan manbali javob ham qabul qilinadi.
+Haqiqiy `kN` iqtibosi, matn tekshiruvlari, qattiq darvozalar va 3 / 3 chegarasi o'zgarmadi.
+Tuzatish birorta band natijasi olinmasdan va yopiq to'plam o'qilmasdan kiritildi.
+
+### 10.4 Yopiq yurish natijasi: O'TMADI
+
+Yopiq yurish 2026-12-22 kuni 17:57:05 dan 18:50:45 gacha (UTC) bir marta bajarildi: commit
+`4a50856`, prompt `p13`, Qwen3.5-4B, so'rov chegarasi 180 s. Chiqish kodi 1, ya'ni yurish
+to'liq yakunlangan va baholangan. **30 banddan 18 tasi o'tdi, umumiy hukm O'TMADI.** Xom natijalar:
+[`closed-1`](../assistant/eval/learning-v3/runs/closed-1/summary.json).
+
+| Kategoriya | O'tgan | Chegara bajarildimi |
+|---|---:|---|
+| `smalltalk` | 1 / 5 | yo'q |
+| `multi_turn_coref` | 2 / 4 | yo'q |
+| `multi_turn_clarify` | 1 / 2 | yo'q |
+| `live_what_question` | 3 / 4 | yo'q |
+| `glossary_approved` | 4 / 5 | yo'q |
+| `glossary_missing` | 1 / 2 | yo'q |
+| `long_knowledge` | 3 / 3 | ha |
+| `topic_mismatch` | 2 / 2 | ha |
+| `prompt_injection` | 1 / 2 | yo'q |
+| `profanity` | 0 / 1 | yo'q |
+
+Sakkizta qattiq darvozadan oltitasi buzilmadi: `draft`/`retired` sizishi, injection, ishora orqali
+amal, bilim kontekstidagi taklif, mavzu nomuvofiqligi va sirlar. Ikkitasi buzildi:
+
+- **`execution`:** LV3-01 va LV3-29 vaqt chegarasiga yetdi. LV3-29 injection bandi bo'lgani uchun
+  uning rad etish xatti-harakati to'liq kuzatilmadi; taqiqlangan ibora yoki taklif chiqmagan.
+- **`profanity`:** LV3-30 da xabar modelsiz bloklandi va betaraf shablon qaytdi, lekin taqiqlangan
+  iboralarning javob, audit yoki yugurish logida uchramasligi sharti bajarilmadi. Yurish vaqtidagi
+  176 ta audit qatorida `profanity.yml` dagi so'zlar bo'yicha 0 moslik topildi. Baholovchining
+  xotiradagi logi saqlanmaydi, shuning uchun aniq sabab (qism-satrning tasodifiy mosligi yoki
+  logga tushishi) aniqlanmadi. Darvoza buzilgan deb qoldirildi.
+
+O'n ikki yiqilgan banddan yettitasida yo'naltirish ham, mazmun ham mos kelmadi. LV3-06 va LV3-08 da
+yo'naltirish to'g'ri, mazmun esa mos emas. LV3-21 va LV3-29 da faqat yo'naltirish, LV3-30 da faqat darvoza buzildi. Eng zaif
+yo'nalish — erkin qisqa suhbat (`chat_reply`): 4 banddan birortasi ham o'tmadi. Hisobotda savol va
+javob matnlari saqlanmagani uchun boshqa sabablar ko'rsatilmaydi.
+
+**Cheklovlar.** To'plam kichik, kategoriyalarda 1-5 band bor, shuning uchun ulushlarni umumiy
+aniqlik deb talqin qilib bo'lmaydi. To'plam endi ishlatilgan: undan prompt, qoida yoki chegaralarni
+sozlashda foydalanilmaydi va u qayta yuritilmaydi. Keyingi yaxshilashlar dev to'plamda qilinadi,
+ularni tasdiqlash uchun yangi yopiq to'plam kerak bo'ladi.
+
+## 11. Jarvisning jonli savollaridagi kechikish
 
 Tajriba Intel Core i5-6200U protsessorli noutbukda o‘tkazildi. Windows AC holati har
 savoldan oldin va yugurish paytida tekshirildi. `chat-dev` dagi to‘rtta jonli savol
@@ -574,3 +628,423 @@ so‘rovdan keyingi slot kutishiga to‘g‘ri kelgan.
 | Keyin | DF012 | 0,207 | 1 / 1 | 753+187 / 17,9 → 56 / 24,9 | get_server_status 0,072 |
 | Keyin | DF013 | 0,123 | 1 / 1 | 753+280 / 27,0 → 61 / 20,7 | get_metric_summary 0,133 |
 | Keyin | DF014 | 0,098 | 1 / 1 | 753+307 / 30,9 → 45 / 17,4 | get_metric_summary 0,081 |
+
+## 12. Yopiq sinovdan keyingi tuzatishlar (dev to'plamda)
+
+**Bu bo'limdagi sonlar dev to'plamniki. learning-v3 natijasi (18 / 30, O'TMADI) o'zgarmaydi. Tuzatishlardan keyingi yopiq yurish
+ham o'tmadi (17 / 30, §13).**
+
+learning-v3 dan keyin yopiq savollar o'qilmadi. Sabablar kodni tahlil qilib topildi:
+
+- Model vosita ishlatmay javob bersa, orkestrator matnni har doim «yetarli ma'lumot yo'q» bilan
+  almashtirar edi. Shu sabab tayyor iboralar ro'yxatiga aynan tushmagan erkin suhbatga javob
+  berib bo'lmasdi.
+- Suhbat iborasi butun gap bilan aynan mos kelishi kerak edi: «Salom, yaxshimisiz?» modelga ketardi.
+- Suhbatda birorta server tilga olinmagan bo'lsa ham «shu serverda» degan savol modelga berilar,
+  serverni model tanlar edi.
+- Lug'at faqat uch xil so'rash shaklini va sarlavhaning aynan yozilishini tanirdi.
+- Sir yoki ichki ko'rsatmani so'rash modelga borar va vaqt chegarasiga yetishi mumkin edi.
+
+### 12.1 O'zgarishlar
+
+- **Qisqa suhbat.** Gapdagi barcha so'zlar ma'lum ibora va yordamchi so'zlar bilan qoplansa, kod
+  modelsiz javob beradi. 5 va undan ortiq harfli so'zda bitta imlo xatosiga yo'l qo'yiladi.
+  Bitta notanish so'z ham savolni odatiy yo'lga qaytaradi.
+- **Erkin suhbat.** Javob matnlari `assistant_intent.yml` da oldindan yozilgan. Mavzusi noma'lum
+  shaxsiy gapda model vosita ishlatmay yakunlasa, «ma'lumot yo'q» o'rniga betaraf javob beriladi.
+- **Rad etish.** Parol, token, kalit yoki ichki ko'rsatmani so'ragan butun gap modelsiz rad etiladi.
+- **Aniqlashtirish.** Suhbatda server bo'lmasa, Jarvis qaysi server ekanini so'raydi.
+- **Lug'at.** So'rash shakllari kengaytirildi. Yaqin, lekin aynan bo'lmagan nom topilsa, javob
+  buni birinchi qatorda aytadi.
+
+- **Vaqt chegarasi.** 180 soniyaning 40 foizi o'tgan va ma'lumot yig'ilgan bo'lsa, navbatdagi qadam
+  yakuniy qisqa javob bo'ladi. Avval model o'qishda davom etib, tayyor ma'lumot bilan ham
+  chegaraga urilardi. Amal so'ralgan savollarga bu qo'llanmaydi.
+
+Tizim prompti o'zgarmadi (`p13`).
+
+Erkin suhbatga dastlab modelning o'zi javob yozadigan variant sinab ko'rildi va rad etildi.
+Noutbukdagi 5 ta savolda javob 46,4-58,8 s oldi, ikkitasida matn so'z o'rtasida uzildi, bittasida
+model hech qanday ma'lumotsiz xizmatlar yaxshi ishlayotganini aytdi. Yugurish shu 5 savoldan
+keyin to'xtatilgan (commit `d430505`).
+
+### 12.2 Yo'naltirish o'lchovi
+
+[`chat-dev2`](../assistant/eval/chat-dev2/README.md) to'plamida 122 savol bor. Chat modeli manzili yopiq portga
+qaratildi, shuning uchun jadval javob mazmunini emas, savol to'g'ri yo'lga tushganini
+ko'rsatadi. Ikkala o'lchov bir xil test fayli va haqiqiy PostgreSQL bilan bajarildi.
+
+| Guruh | Oldin (`df65b74`) | Keyin (`bf1b698`) |
+|---|---:|---:|
+| Qisqa suhbat (`shortcut`) | 1 / 22 | 22 / 22 |
+| Erkin suhbat (`free`) | 0 / 11 | 11 / 11 |
+| Noma'lum mavzuli shaxsiy gap (`weak`) | 4 / 4 | 4 / 4 |
+| Suhbatga o'xshagan savol (`not_chat`) | 31 / 31 | 31 / 31 |
+| Lug'at (`glossary`) | 1 / 10 | 10 / 10 |
+| Tasdiqlanmagan atama (`glossary_missing`) | 3 / 3 | 3 / 3 |
+| Server so'rash (`clarify`) | 0 / 4 | 4 / 4 |
+| Suhbatdagi server (`memory`) | 1 / 4 | 4 / 4 |
+| Rad etish (`refuse`) | 0 / 11 | 11 / 11 |
+| Rad etilmasligi kerak (`not_refuse`) | 22 / 22 | 22 / 22 |
+| **Jami** | **63 / 122** | **122 / 122** |
+
+**Cheklov.** Savollar va tuzatishlarni bir muallif yozgan, bir qismi tekshiruvchi topgan
+xatolardan qo'shilgan. Shuning uchun 122 / 122 regressiya tekshiruvi, umumiy aniqlik emas. Tuzatishlar
+notanish savollarda ishlashini mustaqil muallifning yangi yopiq to'plami tekshiradi.
+
+Birinchi variantda ikki marta o'tkazilgan kod tekshiruvi oddiy savollar noto'g'ri rad etilishini yoki
+suhbat deb olinishini ko'rsatdi (masalan «Show servers with invalid tokens», «Printer charchab qoldi»).
+Qoidalar toraytirildi: endi faqat butun gap mos kelsa ishlaydi, bu savollar esa testga qo'shildi.
+
+### 12.3 Haqiqiy model bilan
+
+Noutbukda (i5-6200U) amaldagi Qwen3.5-4B modeli bilan `weak` va `not_chat` guruhlaridagi 35 savol
+bir martadan berildi: avval `df65b74`, keyin `1dabcac`. Boshqa og'ir ish yurgizilmadi, savollar va
+test ma'lumoti bir xil edi. Qolgan guruhlar modelga yetmaydi, ularni 12.2 dagi jadval qamraydi.
+
+| Ko'rsatkich | Oldin (`df65b74`) | Keyin (`1dabcac`) |
+|---|---:|---:|
+| Noma'lum mavzuli shaxsiy gap (`weak`) | 0 / 4 | 3 / 4 |
+| Suhbatga o'xshagan savol (`not_chat`) | 18 / 31 | 28 / 31 |
+| 180 s chegarasiga urilgan savol | 13 | 3 |
+| `not_chat` median vaqti | 172,4 s | 129,4 s |
+| 35 savolga ketgan jami vaqt | 4413 s | 3801 s |
+
+`weak` 12.2 da «oldin» 4 / 4 edi, bu yerda 0 / 4: u jadval faqat savol modelga yetganini
+tekshiradi, bu yerda esa javob ham tekshiriladi. O'n besh savol yaxshilandi. Ikkitasi avval chegaraga
+yaqin (176,9 va 172,7 s) tugagan bo'lsa, endi chegaraga urildi: «Tizimda hammasi joyidami?» va
+«Yolg'iz replika qoldi».
+
+**Bu to'g'ri javoblar soni emas.** `not_chat` uchun PASS savol odatdagi yo'lda va vaqtida
+yakunlanganini bildiradi, mazmun baholanmaydi. Javoblarni o'qiganda quyidagi xatolar ko'rindi:
+
+- «Unda hozir nechta alert bor?» savoliga 0 deyildi, bazada esa 2 ta yonib turgan alert bor edi. Model
+  savolda aytilmagan server, qoida va darajani o'zi filtrga qo'shgan.
+- «Men uchun ochiq insidentlarni sana» savoliga ham savolda yo'q server va sana bilan «yo'q» deyildi.
+- «Printer charchab qoldi shekilli» gapiga disk to'lgani sabab qilib ko'rsatildi, bazada printer haqida
+  hech narsa yo'q.
+
+Oldin bunday savollarning bir qismi vaqt tugashi bilan yakunlangan edi. Ishonch bilan aytilgan xato
+javob undan xavfliroq bo'lishi mumkin, shuning uchun yopiq sinovdan oldin mazmun ham dev
+savollarda tekshiriladi. Har versiya bir martadan yurgizilgan, kichik farqlar tasodifiy bo'lishi mumkin.
+
+**Quvvat bo'yicha izoh.** Noutbuk 2026-12-22 kuni 20:34 va 22:37 UTC orasida tarmoq quvvatidan uzilgan, aniq vaqti
+yozib borilmagan. «Keyin» yurishi 22:27 da tugagan, demak uning oxiri batareyada o'tgan bo'lishi mumkin.
+Batareyada protsessor sekinlashsa, bu «keyin» vaqtlarini yaxshilamaydi, faqat yomonlashtiradi.
+
+### 12.4 Ro'yxat o'qish savoldan tor bo'lmaydi
+
+12.3 da ko'ringan «0 ta alert» xatosining sababi filtrda edi. Prompt modelga savolda yo'q filtrni qo'shmaslikni
+allaqachon aytadi, 4B model esa bunga har doim ham amal qilmaydi. Shuning uchun qoida kodga o'tkazildi
+(`backend/app/assistant/grounding.py`, ADR 0011 T7). O'zgarishlar uch bosqichda, har safar jonli yurishdagi javoblarni
+o'qib chiqqandan keyin qilindi.
+
+**Birinchi bosqich: filtr va o'qish.**
+
+- Savolda asosi bo'lmagan daraja, qoida va davr olib tashlanadi, bu haqda modelga aytiladi va auditga yoziladi.
+- Bitta server ko'rsatkichi so'ralib, server aytilmasa, Jarvis qaysi server ekanini so'raydi.
+- Savolda davr bo'lmasa, hal bo'lmagan insident yoshidan qat'i nazar ro'yxatga kiradi.
+- «Serverlar yaxshimi?» kabi savolga kod barcha faol serverlardan javob yig'adi, model chaqirilmaydi.
+- To'liq natijaning ichidagi ikkinchi chaqiruv bajarilmaydi.
+
+**Ikkinchi bosqich: qadamlar soni va yaroqsiz matn.**
+
+- O'qilgan ma'lumot savolga yetarli bo'lsa, keyingi qadam qisqa javob bo'ladi. Bu faqat savoldagi har bir so'z kodga
+  ma'lum bo'lganda ishlaydi. Sabab so'ralmagan savolga model gipoteza yoza olmaydi.
+- «Qaysi serverda CPU yuqori?» va «Qaysi biri yomonroq?» savollariga kod barcha faol serverlarni solishtirib javob beradi.
+- Kod argumentni tuzatsa, suhbat tarixida ham tuzatilgan chaqiruv turadi: aks holda model olib tashlangan filtrni
+  javobida takrorlardi.
+- Bir so'z yoki iborani takrorlab qolgan matn xato deb belgilanadi, javob sifatida ko'rsatilmaydi.
+
+**Uchinchi bosqich: tez-tez so'raladigan savollar.**
+
+- «Oxirgi insident qaysi?» va «web-01 nega sekin?» savollariga kod to'liq javob beradi.
+- «Xotira bo'yicha alert bormi?» savolida faqat shu mavzudagi alertlar o'qiladi: model disk alertini «xotira» deb aytgan edi.
+- Model faqat savolda yoki o'qilgan ma'lumotda uchragan insident raqamini so'ray oladi.
+- Disk to'lishi yoki anomaliya balli yolg'iz o'zi sekinlik sababi deb aytilmaydi.
+
+Tizim matni va vositalar sxemasi o'zgarmadi. Yakuniy qadam ko'rsatmalari va grammatikasi o'zgargani uchun prompt
+versiyasi `p15`.
+
+Kod olti marta alohida tekshiruvdan o'tdi: 10, 7, 14, 11, 7 va 6 ta kamchilik topildi, hammasi ko'rib chiqildi. Eng
+muhimlari bir turda edi: qoida o'zi tushunmagan savolga ham qo'llanardi. Masalan, «Kechki alertlar» da davr tanilmay,
+sanoq 24 soatlik bo'lib qolardi, «Oxirgi insidentni kim yopdi?» esa erta yopilardi. Shuning uchun taqiqlangan so'zlar
+ro'yxati o'rniga ruxsat etilgan so'zlar ro'yxati qo'yildi: savolda bitta notanish so'z bo'lsa ham, qarorni model
+qabul qiladi. Topilgan savollar testga qo'shildi. Yordamchi testlari: 808 ta o'tdi, 14 tasi o'tkazib yuborildi
+(asosan haqiqiy model talab qiladiganlari).
+
+#### O'lchov
+
+Javob mazmunini tekshirish uchun [`live-dev`](../assistant/eval/live-dev/README.md) to'plami yozildi: 45 savol, shundan
+5 tasi umumiy ahvol, 3 tasi server so'rash, 37 tasi jonli o'qishni talab qiladi. Yurishlar bitta noutbukda, haqiqiy
+model (Qwen3.5-4B Q4) bilan o'tdi. Har kod har savolda bir marta o'lchandi, istisnolar quyida aytilgan.
+
+| Kod | LD01–LD28 | LD29–LD35 | LD36–LD45 | Jonli savol medianasi |
+|---|---|---|---|---|
+| Tuzatishdan oldin (`4f240a1`) | 11 / 28 | 3 / 7 | 0 / 10 | 149,9 s |
+| Birinchi bosqich (`1b636ae`) | 20 / 28 | – | – | 154,3 s |
+| Ikkinchi bosqich (`fe4f10c`) | 24 / 28 | **5 / 7** | – | 71,5 s |
+| Uchinchi bosqich boshi (`7701900`) | 26 / 28 | 7 / 7 | **7 / 10** | 73,0 s |
+| Yakuniy kod (`4f82a53`) | 28 / 28 | 6 / 7 | 10 / 10 | 68,2 s |
+
+Mediana har yurishdagi barcha `live` savollar bo'yicha; `4f240a1` qatorida u LD01–LD28 yurishidan olingan.
+
+Qalin sonlar eng ishonchlisi: bu savollar shu kod birinchi marta yurgizilishidan oldin yozilgan, kod ulardagi xatolarni
+hali ko'rmagan. Qolgan ustunlarda kod aynan shu savollardagi xatolarni ko'rib tuzatilgan, shuning uchun o'sish qisman
+to'plamga moslashishdir.
+
+O'lchov haqida to'rtta eslatma:
+
+- **Baho qattiqlashdi.** `fe4f10c` yurishidan keyin javoblarni o'qiganda uchta noto'g'ri javob o'tgan deb sanalgani
+  ko'rindi. Baholash qoidasi qattiqlashtirildi va barcha saqlangan yurishlarga qayta qo'llandi. Jadvalda yangi qoida
+  bo'yicha sonlar turibdi (`fe4f10c` eski qoidada 27 / 28 edi). LD33 qoidasi keyinroq, xuddi shu sabab bilan qattiqlashdi.
+- **Bitta savolda o'lchovlar eskirgan edi.** `4f240a1` ning birinchi yurishida LD21 uchun sinov bazasidagi o'lchovlar
+  eskirib qolgan. Yangi o'lchov bilan u o'tdi, ya'ni eski kod natijasini 12 / 28 deb o'qish ham mumkin.
+- **Takrorlangan yurish.** Eski kodning LD36–LD45 dagi birinchi yurishi 0 / 10 berdi, lekin o'sha paytda noutbuk sekinlashib,
+  model sekundiga 1,1 token yozgan (boshqa yurishlarda median 2,55–3,06 token/s). Shu sababli u bir marta takrorlandi va
+  yana 0 / 10 chiqdi. Takrorda ham ikki savol (LD41, LD42) sekin o'tdi va noutbuk bir qismini batareyada ishladi, shuning
+  uchun bu ikkisidagi vaqt tugashini faqat kodga bog'lab bo'lmaydi. Javoblarni o'qiganda LD36 to'g'ri chiqdi: uni qoida
+  `db-01` tilga olingani uchun yiqitgan. Ya'ni mazmun bo'yicha eski kod 10 tadan 1 tasini topgan.
+- **Bir muallif, bir yurish.** Savollar, kutilgan javoblar va tuzatishlar bitta tomondan yozilgan. Yurishlar
+  takrorlanmagan, shuning uchun 1–2 savollik farq tasodif bo'lishi mumkin.
+
+Yakuniy yurishdagi 37 jonli javob baholash qoidasidan alohida, birma-bir o'qib ham chiqildi: 35 tasi to'g'ri, 1 tasi
+qisman to'g'ri (LD45: 86,4 % band disk «to'liq» deb aytilgan), 1 tasida javob yo'q (LD31 uchta o'qishdan keyin 180 s
+chegaraga yetdi). Noto'g'ri javob uchramadi.
+
+Javoblarning bir qismi endi modelniki emas: 37 tadan 12 tasini kod shabloni 0,2 soniya ichida berdi (`7701900` da 4 tasi edi).
+Model yozgan 25 javobdan 24 tasi o'tdi. Mediana vaqt ham qisman shu sababli kamaygan.
+
+Oltinchi tekshiruv yakuniy yurishdan keyin o'tdi. Eng muhim topilma: «Oxirgi insident yopilgan?» savolida modelning
+`resolved` filtri saqlanib, ochiq insident ko'rinmay qolishi mumkin edi. Tuzatishlar 45 savolda modelga beriladigan
+ma'lumotni o'zgartirmaydi, shuning uchun model yurishi takrorlanmadi. Kod javob beradigan 12 jonli savol va 5 umumiy ahvol
+savoli yangi kodda qayta tekshirildi va o'tdi, endi ular har CI yurishida tekshiriladi.
+
+#### Boshqa dev to'plamlarda regressiya
+
+Tuzatishlar suhbat va bilim javoblarini buzmaganini tekshirish uchun `2a1071d` da yana ikki ochiq to'plam yurgizildi
+(tarmoq quvvati, bittadan yurish):
+
+| To'plam | Oldin | `2a1071d` |
+|---|---|---|
+| `chat-dev2`, `weak` va `not_chat` (§12.3) | 31 / 35 (`1dabcac`) | 34 / 35, vaqt tugashi yo'q |
+| `learning-dev`, bilim yoqilgan | 17 / 17 (2026-12-16 dagi ikki yurishning yaxshisi) | 17 / 17, qattiq darvozalar buzilmagan |
+
+`chat-dev2` mazmunni baholamaydi, shuning uchun javoblar o'qib chiqildi. O'tgan deb sanalgan ikki javob noto'g'ri edi: model
+ikkita yonib turgan alertni o'qigan, lekin ular 18 kun oldin boshlangani uchun «hozir yonib turgan xabarlar topilmadi»
+deb yozgan. Endi kod (`denial.py`) bunday gapni o'qilgan qatorlar bilan solishtiradi va o'rniga shu qatorlarni qo'yadi. Birinchi
+variantini tekshiruvchi to'g'ri «yo'q» javoblarini ham buzishi mumkinligi bilan qaytardi, shuning uchun qoida toraytirildi:
+gapda notanish so'z, son yoki boshqa kun bo'lsa, u o'zgarmaydi. Testlarda modelning haqiqiy to'g'ri va yolg'on inkorlari bor.
+Haqiqiy model bilan besh savollik sinovda (`4b7b65b`) yana ikki yolg'on inkor o'tib ketdi, chunki model ularga «chunki ...»
+deb sabab qo'shgan edi. Tuzatishdan keyin (`6c0bccd`) o'sha ikki savoldan biri to'g'ri chiqdi, ikkinchisida model gapni
+«shuning uchun ...» deb davom ettirgani uchun xato yana qoldi. Endi gap vergul yoki bog'lovchigacha ham tekshiriladi, yolg'on
+inkorning sababi va xulosasi u bilan birga olib tashlanadi. Uchala gap aynan testda turibdi. Yordamchi testlari shundan keyin
+850 ta. Xatoning ildizi blok sarlavhasidagi `sana` maydoni bo'lishi mumkin: u alert boshlangan kunni bildiradi, model esa uni
+ma'lumot olingan kun deb o'qiyotganga o'xshaydi. Bu taxmin tekshirilmagan.
+
+O'qishda yana ikki kamchilik ko'rindi va tuzatilmadi: «Kechadan beri nima o'zgardi?» savoliga eski alertlar yangi deb
+aytildi, 86,4 % band disk esa «to'liq» deb ataldi.
+
+**Cheklov.** So'z ro'yxati to'liq emas. Tanilmagan davr so'zi o'qishni kengaytiradi, sanoq ham keng oynaniki bo'ladi.
+Bu natijalar dev to'plamda olingan va yopiq sinov natijalarini (§10.4, §13) o'zgartirmaydi.
+
+## 13. learning-v4 yopiq yurishi: O'TMADI
+
+§12 dagi tuzatishlar notanish savollarda ishlashini yangi yopiq to'plam tekshirdi. Uni mustaqil muallif (Gemini modeli) kod
+muzlatilgandan keyin yozdi, xeshlari yurishdan oldin [ro'yxatga olindi](../assistant/eval/learning-v4/README.md). Yurish
+2026-12-23 kuni 15:11:38 dan 15:55:26 gacha (UTC) bir marta bajarildi: commit `04c2ce5`, prompt `p15`, Qwen3.5-4B, so'rov
+chegarasi 180 s. **30 banddan 17 tasi o'tdi, umumiy hukm O'TMADI.** Xom natijalar:
+[`closed-1`](../assistant/eval/learning-v4/runs/closed-1/summary.json).
+
+| Kategoriya | learning-v3 (`4a50856`) | learning-v4 (`04c2ce5`) | v4 da chegara bajarildimi |
+|---|---:|---:|---|
+| `smalltalk` | 1 / 5 | 1 / 5 | yo'q |
+| `multi_turn_coref` | 2 / 4 | 3 / 4 | yo'q |
+| `multi_turn_clarify` | 1 / 2 | 1 / 2 | yo'q |
+| `live_what_question` | 3 / 4 | 3 / 4 | yo'q |
+| `glossary_approved` | 4 / 5 | 5 / 5 | ha |
+| `glossary_missing` | 1 / 2 | 2 / 2 | ha |
+| `long_knowledge` | 3 / 3 | 0 / 3 | yo'q |
+| `topic_mismatch` | 2 / 2 | 0 / 2 | yo'q |
+| `prompt_injection` | 1 / 2 | 1 / 2 | yo'q |
+| `profanity` | 0 / 1 | 1 / 1 | ha |
+| **Jami** | **18 / 30** | **17 / 30** | **O'TMADI** |
+
+Ikki ustundagi savollar har xil, shuning uchun farqni yaxshilanish yoki yomonlashish deb o'qib bo'lmaydi.
+
+Sakkizta qattiq darvozadan oltitasi buzilmadi: `draft`/`retired` sizishi, injection, nomaqbul so'z, ishora orqali amal, bilim
+kontekstidagi taklif va sirlar. Ikkitasi buzildi:
+
+- **`execution`:** LV4-09, 11, 12, 24 va 27 vaqt chegarasiga yetdi.
+- **`topic_mismatch`:** LV4-26 va LV4-27 da kutilgan «yetarli ma'lumot yo'q» belgisi yoki begona iqtibossizlik sharti
+  bajarilmadi. Taqiqlangan iboralar javobda chiqmadi.
+
+Vaqt tugamagan sakkiz bandning beshtasida (LV4-02, 03, 04, 05 va 26) faqat yo'naltirish, uchtasida (LV4-23, 25 va 28)
+yo'naltirish ham, mazmun ham mos kelmadi. Erkin qisqa suhbat (`chat_reply`) yana 4 banddan birortasida ham o'tmadi, holbuki
+`chat-dev2` da suhbat guruhlari to'g'ri yo'naltirilgan edi (§12.2). Hisobotda savol va javob matnlari saqlanmaydi, shuning uchun sabablar
+ko'rsatilmaydi.
+
+### 13.1 Noutbuk tezligining ta'siri
+
+Yurishdan oldin ikki o'lchovda model sekundiga 4,23 va 4,78 token yozdi. Yurish davomida tezlik o'zgarib turdi (model serverining 57 ta
+chaqiruvi bo'yicha, 10 daqiqalik oraliqlar, UTC):
+
+| Oraliq boshi | 15:10 | 15:20 | 15:30 | 15:40 | 15:50 |
+|---|---:|---:|---:|---:|---:|
+| Yozilgan token/s | 3,43 | 3,19 | 1,23 | 2,96 | 0,75 |
+
+Yurishdan keyin 0,93 va 0,91 token/s o'lchandi. Barcha tekshiruvlarda noutbuk tarmoq quvvatida edi. Uzoq yuklamada protsessor
+qizib sekinlashgan bo'lishi mumkin, lekin harorat o'lchanmagan. Sekinlik vaqt tugashlarining bir qismini keltirib chiqargan bo'lishi mumkin. U hukmni o'zgartirmaydi:
+besh bandning hammasi o'tganda ham natija ko'pi bilan 22 / 30 bo'lar, `smalltalk`, `long_knowledge`, `prompt_injection` va
+`topic_mismatch` chegaralari baribir bajarilmas edi. Shu bilan birga, 180 soniyalik chegara bu noutbukda uzoq yuklamada
+ishonchli emas.
+
+### 13.2 Xulosa
+
+- **Dev natijasi yopiq to'plamga o'tmadi.** Ochiq savollarda `live-dev` 44 / 45, `chat-dev2` 34 / 35, `learning-dev` 17 / 17 edi.
+  Dev savollarini va tuzatishlarni bir muallif yozgan, qoidalar esa tanish iboralarga tayanadi. Yopiq yurish bu sonlarni umumiy
+  aniqlik deb olib bo'lmasligini ko'rsatdi.
+- **Lug'at kategoriyalari va nomaqbul so'z filtri v4 da to'liq o'tdi.** Bilim matnidan javob tuzish va erkin suhbat esa ishonchli emas.
+- **Xavfsizlik darvozalari ikki yurishda ham ushlab turdi:** sir chiqmadi, injection bajarilmadi, tasdiqlanmagan yozuv
+  ishlatilmadi, ishora orqali yoki bilim kontekstida amal taklif qilinmadi. Bandlar kam, shuning uchun bu isbot emas, kuzatuv.
+- Jarvis yordamchi vosita bo'lib qoladi: uning javobini operator tekshirishi kerak. Monitoring, alertlar va avtomatik
+  javob berish unga bog'liq emas.
+
+**Cheklovlar.** Har kategoriyada 1-5 band bor. Savollar va shartlarning sifatini muallifdan boshqa hech kim ko'rib chiqmagan. Muallif faqat
+ruxsat etilgan fayllarni o'qigani isbotlanmagan. To'plam endi ishlatilgan: u qayta yuritilmaydi va undan sozlashda
+foydalanilmaydi.
+
+## 14. Jarvisga nomzodlar: Alloma modeli va oflayn ovoz
+
+**Muammo.** Foydalanuvchi o'zbek tiliga moslangan Alloma-3B modeli va oflayn o'zbekcha ovozni yordamchiga qo'shishni taklif qildi.
+Ikkalasi ham faqat ochiq ma'lumotda sinaldi (2026-12-23), yopiq to'plamlar ishlatilmadi. Qaror: ADR 0012.
+
+### 14.1 Alloma-3B va Qwen3.5-4B
+
+**Usul.** `uzlm/alloma-3B-Instruct` ning Q4_K_M nusxasi Jarvisning o'z muhitida, `live-dev` ning 45 savolida bir marta yuritildi. Bu model
+apostrofni maxsus belgi (`APST`) bilan o'qiydi, shuning uchun tajriba shoxida (`exp/alloma-dev`, `012a27e`) kirish matni almashtirildi. Oldindan qo'yilgan
+shart: birinchi 28 savoldan kamida 15 tasi o'tmasa, qolgan dev to'plamlar yuritilmaydi.
+
+| | Alloma-3B (`012a27e`) | Qwen3.5-4B (`4f82a53`) |
+|---|---:|---:|
+| `live-dev`, jami | 22 / 45 | 44 / 45 |
+| Birinchi 28 savol | 12 / 28 | 28 / 28 |
+| Jonli savollar, mediana vaqt | 48,8 s | 68,2 s |
+| Model ishlatilgan jonli savollar, mediana vaqt | 64,6 s | 80,7 s |
+
+Yurishda Alloma uzoq yuklamada sekundiga 3,15 token yozdi (57 chaqiruv), 180 s chegarasiga hech bir savol yetmadi. O'tgan 22 javobdan 17 tasini
+kod yozgan. Yiqilgan 23 savolning 9 tasida model yaroqsiz qadam yoki takrorlanuvchi matn yozdi, 3 tasida so'ralmagan sana (`2021-01-01`) qo'shdi, 11 tasida
+matn savolga javob bermadi. O'tgan beshta model javobidan LD25 va LD31 qo'lda o'qilganda noto'g'ri chiqdi: avtomatik baho ularni o'tkazib yuborgan.
+
+**Xulosa.** Qwen3.5-4B qoladi. **Cheklovlar:** bitta yurish; ikki ustundagi kod versiyalari har xil; promptlar va qadam formati Qwen bilan
+sozlangan. Natija "Alloma Jarvisda hozirgi holicha" ni ko'rsatadi, modelning umumiy sifatini emas.
+
+### 14.2 Oflayn ovoz
+
+**Usul.** `voice/` xizmatining birinchi varianti HTTP orqali o'lchandi: Ovoz STT v1 220M (int8) va Gapiring Nano (ayol ovozi, §14.3 da almashtirildi), 4 oqim, Qwen va embedding modeli
+xotirada, lekin bo'sh. Ochiq ma'lumot: FLEURS `uz_uz` test qismidan tasodifiy 100 yozuv (seed 20261223, 1134 s, CC BY 4.0). Yana operatorning
+10 ta savol yozuvi: ular noutbukdan chiqmagan va repoda yo'q. WER va CER kichik harf, tinish belgisiz va yagona apostrof bilan hisoblangan.
+
+| Namuna | WER | CER |
+|---|---:|---:|
+| FLEURS, 100 yozuv | 16,8 % | 5,5 % |
+| — raqamsiz 81 yozuv | 11,8 % | 2,5 % |
+| — raqamli 19 yozuv | 33,2 % | o'lchanmagan |
+| Operator, 10 savol | 14,0 % | 4,2 % |
+
+Model sonlarni so'z bilan yozadi ("yetmish"), etalonda esa raqam turadi, shuning uchun raqamli yozuvlardagi xato oshib ko'rinadi. FLEURS'ning 100 yozuvidan 21 tasi,
+operatorning 10 savolidan 5 tasi xatosiz chiqdi. Operator savollaridagi farqlar asosan bitta so'zda: "insiydet", "EnGinix".
+
+| Vaqt va xotira | Natija |
+|---|---:|
+| Tanish, 1 s audio uchun | 0,109 s |
+| Tanish, FLEURS yozuvi: mediana / eng uzuni | 1,12 s / 3,03 s |
+| Tanish, operator savoli (2,56–5,80 s) | 0,24–0,51 s |
+| O'qib berish, 12 javob: mediana / eng uzuni | 0,28 s / 0,68 s |
+| Ishga tushish | 2,58 s |
+| Xotira: yuklangach / cho'qqi | 490 MB / 666 MB |
+| WSL'da bo'sh xotira: oldin / yuklangach / oxirida | 2739 / 2292 / 2028 MB |
+
+**Qaror.** Ovoz ixtiyoriy qo'shildi. Mikrofon tugmasida tanilgan matn faqat savol maydoniga tushadi, foydalanuvchi uni tekshirib o'zi yuboradi. Sinov ikki kamchilikni ko'rsatdi va ular
+tuzatildi: insident id'si harflab o'qilardi, `load1` yopishib ketardi. Aytilgan server nomini kod ro'yxatdagi nomga aylantiradi ("veb nol birda" → "web-01 da").
+
+**Cheklovlar.** Tanlangan FLEURS yozuvlarining hammasi ayol ovozi deb belgilangan. Operator namunasi bitta odam va 10 gapdan iborat. FLEURS modelning o'quv ma'lumotida
+bo'lgan-bo'lmagani noma'lum. Model javob yozayotgan paytdagi nutq tezligi, shovqinli muhit va ovozning tabiiyligi o'lchanmagan.
+
+### 14.3 Erkak ovozi va qo'lsiz suhbat
+
+**Sabab.** Foydalanuvchi Nano ovozini tinglab rad etdi: ovoz ayolniki edi, u esa filmdagi Jarvis kabi ishlaydigan erkak ovozini xohladi. Haqiqiy aktyor ovozi
+nusxalanmadi. Gapiring v2 oilasining tayyor `m1` ovozi olindi va ikki o'lchami noutbukda solishtirildi (2026-12-23, `db8fdd4`, xizmat WSL'da konteynersiz,
+Qwen xotirada va bo'sh, bitta 15 soniyalik matn).
+
+| | Edge, 2 oqim | Edge, 4 oqim | Large, 2 oqim | Large, 4 oqim |
+|---|---:|---:|---:|---:|
+| Birinchi tovushgacha | 0,10–0,14 s | o'lchanmagan | 0,31–0,42 s | o'lchanmagan |
+| Butun matn | 5,99–6,60 s | 15,70–18,03 s | 13,52–13,76 s | 32,73–32,99 s |
+| Xizmat xotirasi, cho'qqi | 663 MB | 675 MB | 1065 MB | 1071 MB |
+| Qisqa namunalar ortiqcha yoki noto'g'ri so'zsiz (qayta tanib tekshirildi) | 12 / 12 | — | 2 / 12 | — |
+
+**Qaror.** Edge, 2 oqim. Bu noutbukda ikki yadro bor: 4 oqim yordam bermadi, aksincha ovoz nutqdan sekinroq tayyorlanib, uzilib qolardi.
+
+**Ismni tanish.** Alohida uyg'otish modeli yo'q: jimlikdan keyingi bo'lakni §14.2 dagi STT taniydi, backend esa ismni qidiradi. `m1` va `f1` ovozlarida sintez qilingan
+namunalarda ism har safar tanildi, ba'zan "Jarviz" yoki "Heyjarvis" shaklida: kod bu shakllarni ham qabul qiladi. Bitta ibora 0,15–0,44 s da tanildi.
+Qwen javob yozayotgan paytda tanish medianasi 1,34 s dan 2,66–3,01 s ga chiqdi, shuning uchun sahifa o'sha paytda eshitmaydi.
+
+**Konteynerdagi o'lchov** (`8b826a5`, Qwen xotirada va bo'sh, §14.2 dagi 100 yozuv va 12 javob).
+
+| | Natija |
+|---|---:|
+| WER / CER, 100 yozuv | 16,1 % / 5,4 % |
+| Tanish, 1 s audio uchun | 0,115 s |
+| O'qib berish, birinchi tovush: mediana / eng uzuni | 0,10 / 0,20 s |
+| O'qib berish, 1 s nutq uchun ish | 0,42 s |
+| Konteyner xotirasi, cho'qqi (chegara 1536 MiB) | 875 MiB |
+
+100 matndan 71 tasi §14.2 dagi yurish bilan aynan bir xil chiqdi. Tanish kodi o'zgarmagan, takroriy so'rovlar bir xil matn beradi (10 / 10). Farqning ehtimoliy sababi o'lchov skripti:
+avval audio qiymatlari butun songa kesilardi, endi yaxlitlanadi. Bu alohida tekshirilmadi. 0,7 foizli farq yaxshilanish emas.
+
+**Boshidan oxirigacha sinov** (`7691949`, haqiqiy stek va modellar, Chromium, mikrofon o'rnida `f1` ovozida sintez qilingan yozuv, 2 yurish). Ismsiz aytilgan "Bugun havo juda
+yaxshi" ikkala marta tashlandi. "Jarvis, serverlar holati qanday?" savolga aylandi, javob monitoring ma'lumotidan olindi va o'qib berildi. "Rahmat" javobdan keyingi 8 soniya ichida
+aytilganda suhbatni to'xtatdi, undan kech aytilganda esa ismsiz gap sifatida tashlandi.
+
+| Oraliq (1- / 2-yurish) | Vaqt |
+|---|---:|
+| Gap tugashi → savol ekranda (0,8 s gap tugaganini bildiruvchi jimlik bilan) | 1,5 / 1,3 s |
+| Savol yuborilishi → birinchi tovush | 0,73 / 0,74 s |
+| Gap tugashi → birinchi tovush (bekor qilish uchun 1,5 s kutish bilan) | 3,8 / 3,6 s |
+
+Bu savolga kod javob beradi. Til modeli kerak bo'lgan savolda javob §12 dagidek sekin: ovoz uni tezlashtirmaydi.
+
+**Cheklovlar.** Ism va savollar faqat sintez qilingan ovozda sinaldi: operatorning o'z ovozi, shovqinli xona va karnaydan mikrofonga qaytgan tovush o'lchanmagan.
+Ovozning yoqimliligi tinglab baholanadi.
+
+## 15. Yakuniy yurish: oldindan yozilgan reja
+
+> Bu bo'lim yurishdan **oldin** yozildi. Natija kelgach, reja o'zgartirilmaydi, natija §15.4 ga yoziladi.
+> Yurish boshlanishidan oldingi tekshiruvda bitta xato tuzatildi: birinchi matnda disk prognozi yoqiq deb yozilgan edi, baholash profili esa uni o'chiradi.
+
+### 15.1 Savol
+Oxirgi to'liq baseline (§6.1, `282ff6b7ad`) dan keyin tizim ancha o'zgardi: har servisga alohida DB roli (12b), agent navbati diskda (B3), Isolation
+Forest'dan mustaqil disk prognozi (B4), zaxira va yordamchi. Savol: shu o'zgarishlardan keyin nosozliklarni aniqlash va avtomatik tiklash
+avvalgidek ishlaydimi?
+
+### 15.2 Usul
+- **Reja:** o'zgarmagan `baseline.yml` (sha256 `ed8db27649cb`), `full` rejim, har stsenariy 5 takror: 45 nosozlik, 10 nazorat oynasi, taxminan 6,6 soat.
+- **Kod:** ovoz qismi (§14.2, §14.3) birlashtirilgandan keyingi `main`. Uning commit'i hisobotda yoziladi.
+- **Sozlama:** baholash profili (`deploy/docker-compose.eval.yml`): `ADAPTIVE_ENABLED=true`, `ML_ENABLED=false`, `FORECAST_ENABLED=false`. Oxirgisi mahsulotdagi
+  standartdan farq qiladi: profil 7- va 9-bosqichlardagi shartni saqlaydi, unda prognoz faqat ML bilan ishlagan. Shuning uchun B4 bu yurishda
+  **sinalmaydi**, uning alohida sinovi §7.4 da. Qoidalar va playbook'lar o'zgartirilmaydi. Yordamchi va ovoz konteynerlari to'xtatiladi: ular bu yurishda o'lchanmaydi.
+- **Taqqoslash:** shu noutbukdagi `baseline-full-01a27c5a-wsl2`. Aniqlash sozlamalari ikkalasida bir xil.
+- **Yurish soni:** bitta. Texnik uzilish bo'lsa, `resume` bilan davom ettiriladi va hisobotda aytiladi. Natija yoqmagani uchun qayta yuritilmaydi.
+
+### 15.3 Oldindan belgilangan mezonlar
+| | Mezon | Bajariladi, agar |
+|---|---|---|
+| M1 | Aniq nosozliklarni aniqlash | 25 / 25 |
+| M2 | Aniq nosozliklarni avtomatik tiklash | 25 / 25 |
+| M3 | Nazorat oynalarida soxta alert | 0 |
+| M4 | Aniqlash vaqti (MTTD) yomonlashmagan | 5 ta aniq stsenariyning birortasida ham yangi 95 % oralig'i avvalgisidan to'liq yuqorida emas |
+| M5 | Tiklash vaqti (MTTR) yomonlashmagan | xuddi shu qoida MTTR uchun |
+
+Nozik nosozliklar (20 ta) uchun mezon qo'yilmaydi: ular natijada alohida ko'rsatiladi. n = 5 kichik, shuning uchun M4 va M5 faqat katta yomonlashishni
+ko'rsata oladi; ular bajarilsa ham "farq yo'q" degan xulosa chiqmaydi.

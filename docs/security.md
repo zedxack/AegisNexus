@@ -19,6 +19,7 @@ Bu hujjat **o'lchangan** holatni yozadi (`docker inspect`, `ss -tlnp`, `trivy`, 
 | Backend/analyzer/responder → DB | ilova → PostgreSQL | ichki Docker tarmog'i, `127.0.0.1` dan boshqa portga chiqmaydi |
 | Yordamchi → DB | LLM tool'lari → faqat o'qish | `aegis_assistant` roli (SELECT, sirli ustunlarsiz; bilimlar faqat tasdiqlangan view) |
 | Yordamchi → model | backend → llama | `internal` tarmoq (tashqariga yo'l yo'q), model konteynerlari root'siz, read-only |
+| Mikrofon → panel → `assistant-voice` | foydalanuvchi → nutq modeli | brauzer ruxsati + `Permissions-Policy microphone=(self)`; WAV ≤ 30 s, faqat backend orqali: xizmat o'zining `internal` tarmog'ida; audio saqlanmaydi, matn log/auditga yozilmaydi; suhbat rejimini foydalanuvchi o'zi yoqadi, yordamchi ismisiz aytilgan gap serverda tashlanadi va sahifaga ham qaytmaydi; ovoz faqat savol beradi, amalni qabul qilish yoki tasdiqlash qo'lda |
 | Telegram → responder | bot yangilanishlari | faqat sozlangan chat, imzolangan tugmalar, havola bog'lash bir martalik kod |
 
 **Aktorlar.** (a) tarmoqdagi begona (LAN); (b) buzilgan yoki soxta agent (bitta server tokeni); (c) past huquqli foydalanuvchi (viewer/operator),
@@ -38,9 +39,13 @@ Konteynerlar (`docker inspect`; "oldin" 12a boshida, "keyin" oxirida):
 | db (postgres:18) | root→gosu→postgres → **999 dan boshlanadi** | rw → ro | yo'q → ALL | yo'q → ha | cheksiz → 2 GiB / 2 / 512 | bor | 127.0.0.1:5432 |
 | assistant-llm | root → 10001 | ro | ALL | ha | 6 GiB / 4 / yo'q → 256 | bor | — (internal) |
 | assistant-embed | root → 10001 | ro | ALL | ha | 1.5 GiB / 2 / yo'q → 256 | bor | — (internal) |
+| assistant-voice (12c, ixtiyoriy) | 10001 | ro | ALL | ha | 1.5 GiB / 4 / 256 | bor | — (internal) |
 | **proxy (yangi, Caddy)** | 1000 (operator uid) | ro | ALL | ha | 128 MiB / 1 / 256 | bor | 127.0.0.1:8443 (HTTPS), 127.0.0.1:8080 (→HTTPS yo'naltirish) |
 | testbed web/db/file-01 | root | rw | — | — | 256 MiB / 0.5 | yo'q | — |
 | testbed loadgen | 10001 | rw | — | — | 64 MiB / 0.25 | yo'q | — |
+
+`assistant-voice` 2026-12-23 da ishlab turgan konteynerda tekshirildi. Uning yagona tarmog'ida (`voice`, `internal`) o'zidan boshqa faqat backend bor, standart yo'nalish
+(default route) yo'q: internet, baza, til modeli va proksiga TCP ulanish "Network is unreachable" yoki nom topilmasligi bilan tugadi. Backend'ning HTTP API'siga esa, autentifikatsiyasiz mijoz kabi, yeta oladi.
 
 Host'da tinglovchi portlar (`ss -tlnp`): faqat `127.0.0.1:{5432, 8000, 8080, 8443}`; `0.0.0.0` da ilova porti yo'q. LAN uchun `PROXY_BIND=0.0.0.0`
 (faqat proksi) — standart emas. Hech bir konteynerda `docker.sock`, `privileged`, `host` tarmog'i yoki PID yo'q.

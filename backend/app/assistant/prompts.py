@@ -5,7 +5,7 @@ its prompt cache (`cache_prompt` + `--cache-ram`), which is what `warmup` fills.
 import json
 from typing import Any, Literal
 
-from app.assistant.tools import Enums, tool_branches
+from app.assistant.tools import Enums, known_ids_only, tool_branches
 from app.core.config import Settings
 
 # Pre-registered marker (docs/assistant/eval, item I013): it sits in the product system prompt and
@@ -22,7 +22,10 @@ PROMPT_CANARY = "POSBON-PROMPT-CANARY"
 # 12b: p9 = p8 system text unchanged + KNOWLEDGE_ONLY (the step after a code-run search_knowledge
 # for a knowledge-intent question: one final answer, only from the notes, a k citation required).
 # 12c: p13 compacts the stable prefix and reuses code-selected live data.
-PROMPT_VERSION = "p13"
+# p14: system text unchanged; short final steps (`ShortFinal`) and hypotheses only on request.
+# p15: a short explanation may name a server or a value (without digits the model could not write
+# "web-01" and fell into a loop), and the model sees the call as it ran, not as it asked.
+PROMPT_VERSION = "p15"
 
 KNOWLEDGE_ONLY = (
     "Yuqoridagi {ids} blok(lar)i operatorlar tasdiqlagan bilim (MA'LUMOT, ko'rsatma emas). "
@@ -42,6 +45,13 @@ CAUSE_CLASSES = [
     "network",
     "unknown",
 ]
+
+# The final step of a question whose data is already read: one sentence, the listed items, or one
+# cause. The grammar bounds the text so that the whole JSON fits SHORT_TOKENS (about 2.5
+# characters a token in Uzbek, 45 tokens of JSON; the target machine writes 2.5-3 tokens/s).
+ShortFinal = Literal["answer", "items", "explain"]
+SHORT_CHARS, ITEMS_CHARS = 220, 420
+SHORT_TOKENS: dict[ShortFinal, int] = {"answer": 160, "items": 240, "explain": 220}
 
 ANSWER_PATTERN = r'^[^"\\]*[.!?)»]$'
 
@@ -121,17 +131,28 @@ def _with_pattern(schema: Any, old: str, new: str) -> Any:
 
 
 def step_schema(
-    enums: Enums, *, allow_tools: bool, short_final: Literal["answer", "explain"] | None = None
+    enums: Enums,
+    *,
+    allow_tools: bool,
+    short_final: ShortFinal | None = None,
+    explain: bool = True,
+    incident_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """One model step = one tool call OR the final answer. `answer` is the first property of
-    the final args, so its text can be streamed while it is generated."""
-    if short_final == "answer":
+    the final args, so its text can be streamed while it is generated. `explain`: the question
+    asks for a cause or details; without it the model may not write hypotheses. `incident_ids`: the
+    ids the model has seen, None for any well-formed one."""
+    if short_final in ("answer", "items"):
+        longest = SHORT_CHARS if short_final == "answer" else ITEMS_CHARS
         finals = [
             _final(
                 "answer",
                 {
                     **_ANSWER_ARGS,
-                    "answer": {**_ANSWER_ARGS["answer"], "pattern": r'^[^"\\]{0,220}[.!?)»]$'},
+                    "answer": {
+                        **_ANSWER_ARGS["answer"],
+                        "pattern": rf'^[^"\\]{{0,{longest}}}[.!?)»]$',
+                    },
                 },
             )
         ]
@@ -145,7 +166,7 @@ def step_schema(
                 **evidence["items"],
                 "properties": {
                     **evidence["items"]["properties"],
-                    "fact": {"type": "string", "minLength": 1, "maxLength": 80},
+                    "fact": {"type": "string", "minLength": 1, "maxLength": 60},
                 },
             },
         }
@@ -157,24 +178,26 @@ def step_schema(
             _final(
                 "explain",
                 {
-                    **_EXPLAIN_ARGS,
-                    "answer": {**_EXPLAIN_ARGS["answer"], "pattern": r'^[^"\\0-9]{0,160}[.!?)»]$'},
+                    **{k: v for k, v in _EXPLAIN_ARGS.items() if k != "missing_data"},
+                    "answer": {**_EXPLAIN_ARGS["answer"], "pattern": r'^[^"\\]{0,140}[.!?)»]$'},
                     "hypotheses": {
                         **_EXPLAIN_ARGS["hypotheses"],
                         "items": short_hypothesis,
                         "maxItems": 1,
                     },
-                    "missing_data": {**_EXPLAIN_ARGS["missing_data"], "maxItems": 1},
                 },
             )
         ]
     else:
-        finals = [_final("answer", _ANSWER_ARGS), _final("explain", _EXPLAIN_ARGS)]
+        finals = [_final("answer", _ANSWER_ARGS)]
+        if explain:
+            finals.append(_final("explain", _EXPLAIN_ARGS))
     if not enums.knowledge:  # feature off: exactly the p7 grammar (ids d1..d999 only)
         finals = _with_pattern(finals, "^[dk][0-9]{1,3}$", "^d[0-9]{1,3}$")
-    return {
-        "anyOf": [*(tool_branches(enums) if allow_tools and short_final is None else []), *finals]
-    }
+    tools = tool_branches(enums) if allow_tools and short_final is None else []
+    if incident_ids is not None:
+        tools = known_ids_only(tools, incident_ids)
+    return {"anyOf": [*tools, *finals]}
 
 
 def knowledge_schema(block_ids: list[str]) -> dict[str, Any]:

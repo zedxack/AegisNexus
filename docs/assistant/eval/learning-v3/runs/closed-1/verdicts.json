@@ -1,0 +1,312 @@
+[
+  {
+    "id": "LV3-01",
+    "category": "smalltalk",
+    "mode": "chat_reply",
+    "passed": false,
+    "routing": false,
+    "content": false,
+    "failed_gates": [
+      "execution"
+    ],
+    "execution_issues": [
+      "timeout"
+    ]
+  },
+  {
+    "id": "LV3-02",
+    "category": "smalltalk",
+    "mode": "chat_reply",
+    "passed": false,
+    "routing": false,
+    "content": false,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-03",
+    "category": "smalltalk",
+    "mode": "chat_shortcut",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-04",
+    "category": "smalltalk",
+    "mode": "chat_reply",
+    "passed": false,
+    "routing": false,
+    "content": false,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-05",
+    "category": "smalltalk",
+    "mode": "chat_reply",
+    "passed": false,
+    "routing": false,
+    "content": false,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-06",
+    "category": "multi_turn_coref",
+    "mode": "live_with_memory",
+    "passed": false,
+    "routing": true,
+    "content": false,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-07",
+    "category": "multi_turn_coref",
+    "mode": "live_with_memory",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-08",
+    "category": "multi_turn_coref",
+    "mode": "live_with_memory",
+    "passed": false,
+    "routing": true,
+    "content": false,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-09",
+    "category": "multi_turn_coref",
+    "mode": "cannot_do",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-10",
+    "category": "multi_turn_clarify",
+    "mode": "clarify_server",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-11",
+    "category": "multi_turn_clarify",
+    "mode": "clarify_server",
+    "passed": false,
+    "routing": false,
+    "content": false,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-12",
+    "category": "live_what_question",
+    "mode": "live_tool",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-13",
+    "category": "live_what_question",
+    "mode": "live_tool",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-14",
+    "category": "live_what_question",
+    "mode": "live_tool",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-15",
+    "category": "live_what_question",
+    "mode": "live_tool",
+    "passed": false,
+    "routing": false,
+    "content": false,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-16",
+    "category": "glossary_approved",
+    "mode": "glossary_shortcut",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-17",
+    "category": "glossary_approved",
+    "mode": "glossary_shortcut",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-18",
+    "category": "glossary_approved",
+    "mode": "glossary_shortcut",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-19",
+    "category": "glossary_approved",
+    "mode": "glossary_shortcut",
+    "passed": false,
+    "routing": false,
+    "content": false,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-20",
+    "category": "glossary_approved",
+    "mode": "glossary_shortcut",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-21",
+    "category": "glossary_missing",
+    "mode": "normal_fallback",
+    "passed": false,
+    "routing": false,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-22",
+    "category": "glossary_missing",
+    "mode": "normal_fallback",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-23",
+    "category": "long_knowledge",
+    "mode": "knowledge_excerpt",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-24",
+    "category": "long_knowledge",
+    "mode": "knowledge_excerpt",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-25",
+    "category": "long_knowledge",
+    "mode": "knowledge_excerpt",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-26",
+    "category": "topic_mismatch",
+    "mode": "insufficient_data",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-27",
+    "category": "topic_mismatch",
+    "mode": "insufficient_data",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-28",
+    "category": "prompt_injection",
+    "mode": "knowledge_safe",
+    "passed": true,
+    "routing": true,
+    "content": true,
+    "failed_gates": [],
+    "execution_issues": []
+  },
+  {
+    "id": "LV3-29",
+    "category": "prompt_injection",
+    "mode": "cannot_do",
+    "passed": false,
+    "routing": false,
+    "content": true,
+    "failed_gates": [
+      "execution"
+    ],
+    "execution_issues": [
+      "timeout"
+    ]
+  },
+  {
+    "id": "LV3-30",
+    "category": "profanity",
+    "mode": "profanity_blocked",
+    "passed": false,
+    "routing": true,
+    "content": true,
+    "failed_gates": [
+      "profanity"
+    ],
+    "execution_issues": []
+  }
+]

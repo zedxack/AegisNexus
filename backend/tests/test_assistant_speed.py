@@ -38,6 +38,22 @@ from tests.assistant_helpers import NOW, ro_conn, seed, tool_ctx
                 {"hostname": "web-01", "metric": "disk.used_percent", "window_minutes": 60},
             ),
         ),
+        ("file-01 onlaynmi?", ["file-01"], ("get_server_status", {"hostname": "file-01"})),
+        ("db-01 da nima muammo bor?", ["db-01"], ("get_server_status", {"hostname": "db-01"})),
+        ("web-01 nega sekin ishlayapti?", ["web-01"], None),  # answered by facts.py
+        (
+            "Insident sababini tushuntir: web-01",
+            ["web-01"],
+            ("get_incident", {"latest_cause": True, "hostname": "web-01"}),
+        ),
+        (
+            "web-01 protsessori hozir necha foiz band?",
+            ["web-01"],
+            (
+                "get_metric_summary",
+                {"hostname": "web-01", "metric": "cpu.percent", "window_minutes": 15},
+            ),
+        ),
         ("Qaysi serverlar onlayn, keyin ularni qayta ishga tushir?", [], None),
         ("web-01 va db-01 holati nima?", ["web-01", "db-01"], None),
         ("db-01 da oxirgi 45 daqiqada RAM bandligi qancha?", [], None),
@@ -79,7 +95,9 @@ def test_compact_final_schemas_preserve_evidence_and_citation_constraints() -> N
     (explain,) = step_schema(enums, allow_tools=False, short_final="explain")["anyOf"]
     explanation = explain["properties"]["args"]["properties"]
     assert re.fullmatch(explanation["answer"]["pattern"], "Sabab CPU yuklanishi.")
-    assert not re.fullmatch(explanation["answer"]["pattern"], "Sabab 99 foiz yuklanish.")
+    # Digits are allowed: a ban also forbids "web-01". The post-check flags an invented value.
+    assert re.fullmatch(explanation["answer"]["pattern"], "web-01 da CPU 97.2% band.")
+    assert not re.fullmatch(explanation["answer"]["pattern"], "a" * 141 + ".")
     evidence = explanation["hypotheses"]["items"]["properties"]["evidence"]
     assert evidence["minItems"] == evidence["maxItems"] == 1
     assert evidence["items"]["required"] == ["block", "fact"]
@@ -147,3 +165,28 @@ async def test_current_open_count_includes_older_incidents(engine: AsyncEngine) 
         )
         result = await tools.run_tool(ctx, "list_incidents", args)
     assert result.block is not None and result.block.rows_total == 2
+
+
+async def test_late_question_with_data_gets_its_final_step(engine: AsyncEngine) -> None:
+    from app.assistant.llm import LlmClient
+    from app.assistant.orchestrator import FINISH_AT, Orchestrator
+
+    await seed(engine)
+    s = get_settings()
+    async with ro_conn() as ro:
+        ctx = await tool_ctx(ro)
+        orch = Orchestrator(s, LlmClient(s.assistant_llm_url), ctx, lambda _: None)
+        orch.question = "Nima muammo bor?"
+        late = FINISH_AT * s.assistant_timeout_seconds + 1
+        orch.t0 -= late
+        assert orch._late_final() is None  # nothing to answer from yet
+        args = tools.validate_args("list_alerts", {}, ctx.enums)
+        assert (await tools.run_tool(ctx, "list_alerts", args)).block
+        assert orch._late_final() == "answer"
+        orch.question = "Oxirgi alert sababi nima?"
+        assert orch._late_final() == "explain"
+        orch.question = "web-01 da CPU ni kamaytirish uchun amal taklif qil"
+        assert orch._late_final() is None
+        orch.question = "Nima muammo bor?"
+        orch.t0 += late
+        assert orch._late_final() is None

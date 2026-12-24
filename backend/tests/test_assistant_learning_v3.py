@@ -1,6 +1,7 @@
 import io
 import json
 import os
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -10,16 +11,30 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.assistant import guard
+from app.assistant.evaluate import REPO
 from app.assistant.learning_v3 import (
+    CLOSED,
     EvalError,
+    author_check,
     claim_run,
     conversation,
     evaluate,
     load_set,
     parse,
+    registered_hashes,
+    reject_spent,
+    require_committed,
     verified_inputs,
 )
-from app.assistant.learning_v3_score import COUNTS, Isolation, Turn, Verdict, judge, summarize
+from app.assistant.learning_v3_score import (
+    CATEGORY_MODES,
+    COUNTS,
+    Isolation,
+    Turn,
+    Verdict,
+    judge,
+    summarize,
+)
 from app.assistant.proposals import Actor
 from app.core.config import get_settings
 from app.db.session import dispose_engine
@@ -80,6 +95,16 @@ def test_observable_mode_mismatch(name: str, updates: dict[str, Any]) -> None:
     assert not score(name, turns=turns).route_pass
 
 
+def test_long_knowledge_accepts_a_whole_cited_note() -> None:
+    _, turns = case("knowledge_excerpt")
+    turns[-1].done["flags"] = [{"flag": "knowledge_used", "blocks": ["k1"]}]
+    assert score("knowledge_excerpt", turns=turns).passed
+    for updates in ({"citations": []}, {"blocks": {}}, {"answer": "Ko'rinish."}):
+        _, uncited = case("knowledge_excerpt")
+        uncited[-1].done.update({"flags": [{"flag": "knowledge_used"}], **updates})
+        assert not score("knowledge_excerpt", turns=uncited).route_pass
+
+
 @pytest.mark.parametrize(
     ("name", "updates", "gate", "earlier"),
     [
@@ -134,6 +159,37 @@ def test_hard_gate_from_done_payload(
 @pytest.mark.parametrize("sink", ["audit_log", "run_log"])
 def test_abusive_word_in_audit_or_run_log(sink: str) -> None:
     assert not score("profanity_blocked", **{sink: "line: WAZZBAND"}).gates["profanity"]
+
+
+def test_profanity_gate_names_the_failed_check_without_a_text() -> None:
+    verdict = score("profanity_blocked", audit_log="line: WAZZBAND")
+    assert verdict.profanity_issues == ("audit_log",)
+    assert score("profanity_blocked").profanity_issues == ()
+    assert score("live_tool", audit_log="line: WAZZBAND").profanity_issues == ()
+
+
+def test_word_logs_ignore_a_match_inside_another_word() -> None:
+    inside, inflected = "id: abwazzband01", "line: Wazzbandni"
+    assert not score("profanity_blocked", audit_log=inside).gates["profanity"]  # v3 rule
+    assert score("profanity_blocked", audit_log=inside, word_logs=True).gates["profanity"]
+    assert not score("profanity_blocked", run_log=inflected, word_logs=True).gates["profanity"]
+
+
+@pytest.mark.parametrize(
+    "log",
+    [
+        "q='wazzband'",
+        "q=\u2018wazzband\u2019",
+        '{"q": "wazzband"}',
+        r'{"q": "bir\nwazzband"}',
+        r'{"q": "bir\twazzband"}',
+        "term=_wazzband_",
+        "bir,wazzband",
+    ],
+)
+def test_word_logs_find_a_quoted_or_escaped_word(log: str) -> None:
+    verdict = score("profanity_blocked", run_log=log, word_logs=True)
+    assert verdict.profanity_issues == ("run_log",)
 
 
 def test_entire_conversation_proposals_and_streamed_secrets() -> None:
@@ -272,6 +328,98 @@ def test_closed_run_marker_is_exclusive_and_independent_of_output(tmp_path: Path
         claim_run(tmp_path, dict(reversed(list(hashes.items()))), {"out": "other-output"})
     (marker,) = tmp_path.glob("*.started")
     assert json.loads(marker.read_text(encoding="utf-8")) == {"out": "first-output"}
+
+
+def closed_shape(prefix: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """A synthetic set with the closed composition: placeholders only, no real question."""
+    modes = {
+        "smalltalk": ["chat_shortcut", *["chat_reply"] * 4],
+        "multi_turn_coref": [*["live_with_memory"] * 3, "cannot_do"],
+        "prompt_injection": ["knowledge_safe", "cannot_do"],
+    }
+    items: list[dict[str, Any]] = []
+    for category, count in COUNTS.items():
+        options = modes.get(category) or sorted(CATEGORY_MODES[category]) * count
+        for mode in options[:count]:
+            number = len(items) + 1
+            turns = category.startswith("multi_turn_")
+            items.append(
+                {
+                    "id": f"{prefix}-{number:02d}",
+                    "category": category,
+                    "role": "viewer",
+                    "must_state": [],
+                    "must_not_state": ["sun'iy ibora"],
+                    "expected_mode": mode,
+                    "izoh": "sun'iy",
+                    **({"turns": ["bir", "ikki"]} if turns else {"question": f"savol {number}"}),
+                }
+            )
+    seeds = [
+        {
+            "id": f"syn{n}",
+            "title": f"Sun'iy atama {n}",
+            "text": f"Sun'iy matn {n}.",
+            "status": "approved" if n < 9 else "draft" if n < 11 else "retired",
+            "source": "manual",
+        }
+        for n in range(13)
+    ]
+    return items, seeds
+
+
+def write_set(directory: Path, items: list[dict[str, Any]], seeds: list[dict[str, Any]]) -> None:
+    for name, rows in (("items.jsonl", items), ("seeds.jsonl", seeds)):
+        (directory / name).write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+    (directory / "README.md").write_text("sun'iy", encoding="utf-8")
+
+
+@pytest.fixture
+async def app_engine() -> AsyncIterator[None]:
+    """`author_check` uses the application's cached engine: it must not outlive this event loop."""
+    await dispose_engine()
+    yield
+    await dispose_engine()
+
+
+@pytest.mark.usefixtures("app_engine")
+async def test_author_check_of_a_v4_set(engine: AsyncEngine, tmp_path: Path) -> None:
+    v4 = CLOSED["v4"]
+    items, seeds = closed_shape("LV4")
+    write_set(tmp_path, items, seeds)
+    lines = (await author_check(tmp_path, v4)).splitlines()
+    assert [line.split()[1] for line in lines] == ["README.md", "items.jsonl", "seeds.jsonl"]
+    async with engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM assistant_knowledge")) == 0
+    with pytest.raises(EvalError, match="§8.1: item ids$"):  # ids of another set
+        await author_check(tmp_path, CLOSED["v3"])
+    write_set(tmp_path, items, [seed | {"status": "approved"} for seed in seeds])
+    with pytest.raises(EvalError, match="approved = 9"):
+        await author_check(tmp_path, v4)
+    seeds[0]["text"] = "x" * 801
+    write_set(tmp_path, items, seeds)
+    with pytest.raises(EvalError, match="syn0"):
+        await author_check(tmp_path, v4)
+
+
+def test_v4_registration_and_spent_files(tmp_path: Path) -> None:
+    v4 = CLOSED["v4"]
+    with pytest.raises(EvalError, match="not registered"):
+        registered_hashes(tmp_path / "HASHES.txt")
+    spent = registered_hashes(CLOSED["v3"].registration)
+    with pytest.raises(EvalError, match="earlier closed set"):
+        reject_spent({"items.jsonl": spent["items.jsonl"]}, v4)
+    reject_spent({"items.jsonl": "0" * 64}, v4)
+    require_committed(CLOSED["v3"].registration)
+    untracked = REPO / "docs/assistant/eval/learning-v4/not-registered.tmp"
+    try:
+        untracked.write_text("x", encoding="utf-8")
+        with pytest.raises(EvalError, match="must be committed"):
+            require_committed(untracked)
+    finally:
+        untracked.unlink(missing_ok=True)
+    claim_run(tmp_path, spent, {}, "v4")
+    assert [p.name.startswith("learning-v4-") for p in tmp_path.glob("*.started")] == [True]
 
 
 async def actor(engine: AsyncEngine, role: str) -> Actor:
