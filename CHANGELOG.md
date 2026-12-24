@@ -8,7 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follo
 
 ## [0.12.0] - 2026-12-24
 
-**Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`. The dashboard is now at `https://localhost:8443` with a certificate of a local CA (`make up` creates it on the first start).
+**Upgrade note:** add `BACKEND_DB_PASSWORD`, `ANALYZER_DB_PASSWORD`, `RESPONDER_DB_PASSWORD` to `.env` (see `.env.example`), then `make up`. The dashboard is now at `https://localhost:8443` with a certificate of a local CA (`make up` creates it on the first start). If `.env` still sets `DASHBOARD_URL=http://localhost:8000`, change it to that address: Telegram messages link to it.
 
 ### Added
 - Final `full` baseline run of Stage 12, preregistered (thesis 12 §15): 45 / 45 faults detected, 25 / 25 obvious faults repaired automatically, all five criteria met, 1 false alert in 6.72 h (0 in the older run).
