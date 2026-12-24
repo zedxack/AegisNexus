@@ -1,6 +1,6 @@
 [project]
 name = "aegisnexus-backend"
-version = "0.1.0"
+version = "0.12.0"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",

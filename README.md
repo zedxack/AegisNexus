@@ -10,7 +10,7 @@ playbook asosida avtomatik javob choralarini ko'radi.
 Mahalliy yordamchi **Jarvis** monitoring ma'lumoti haqidagi savollarga o'zbekcha matn va ovoz bilan javob beradi. U internetsiz
 ishlaydi, faqat o'qiydi: xavfli amalni har doim odam tasdiqlaydi.
 
-> Joriy holat: **Stage 12** (mustahkamlash, yakuniy eksperimentlar, himoya demosi). Qarang: [docs/roadmap.md](docs/roadmap.md).
+> Joriy holat: **v0.12.0**, Stage 12 (mustahkamlash, yakuniy eksperimentlar, himoya demosi) yakunlangan. Qarang: [docs/roadmap.md](docs/roadmap.md).
 
 ## Talablar
 

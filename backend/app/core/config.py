@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=_ENV_FILE, extra="ignore")
 
     app_name: str = "AegisNexus"
-    app_version: str = "0.1.0"
+    app_version: str = "0.12.0"
 
     # Background maintenance loop (all intervals in seconds; tests use short ones).
     maintenance_enabled: bool = True
