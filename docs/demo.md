@@ -21,10 +21,10 @@ Keyin **Jarvis** sahifasida suhbatni bir marta yoqib, salomlashishini eshiting v
 (thesis 12 §14.3), keyingilari darhol aytiladi. Shu bilan mikrofon va karnay ham tekshiriladi.
 
 `FIX` qatori sababni va buyruqni aytadi. Eng ko'p uchraydigani: mashqdan keyin playbook cooldown'da yoki soatlik limiti tugagan
-(`kill_cpu_hog`: 10 daqiqa, soatiga 2 marta; `restart_failed_service`: 2 daqiqa, soatiga 3 marta). Shuning uchun **oxirgi mashq himoyadan kamida bir soat oldin** tugasin.
+(`kill_cpu_hog`: 10 daqiqa, soatiga 2 marta; `restart_failed_service`: 2 daqiqa, soatiga 3 marta). Shuning uchun **oxirgi mashq himoyadan kamida bir soat oldin** tugasin. Diagnostika playbook'ining limiti (soatiga 6 marta) ham bitta to'liq mashqda ko'p sarflanadi.
 
 Ekranda: brauzer `https://localhost:8443` (demo bilan kirilgan) va loyiha papkasida terminal. `make fault` ko'rsatilgan vaqt tugaguncha terminalni band qiladi:
-birinchi buyruq 2:45 da tugaydi, ikkinchisi 3:00 da kiritiladi.
+birinchi buyruq 3:15 da tugaydi, ikkinchisi 3:20 da kiritiladi.
 
 ## 3. Ssenariy
 Kutish vaqtlari yakuniy eksperiment (`baseline-full-01a2a468-wsl2`, thesis 12 §15.4) o'rtachalari (shu noutbuk, har biri 5 marta). O'sha eksperimentda L3 tasdig'i avtomatik, 60 soniyadan keyin berilgan.
@@ -32,16 +32,19 @@ Kutish vaqtlari yakuniy eksperiment (`baseline-full-01a2a468-wsl2`, thesis 12 §
 | Vaqt | Qilinadi | Ko'rinadi | Aytiladi |
 |---|---|---|---|
 | 0:00 | **Umumiy holat** sahifasi | 3 server, faol insident yo'q | Har serverda agent bor, u 15 soniyada bir marta HTTPS orqali o'lchov yuboradi. |
-| 0:45 | Terminal: `make fault NODE=web-01 KIND=stop-service SECONDS=120` | nginx to'xtadi | Bu haqiqiy nosozlik: veb-server jarayoni o'chirildi. |
-| 1:00 | **Jarvis** sahifasi, "Jarvis bilan gaplashish", "Jarvis, serverlar holati qanday?" | Javob ekranda va ovozda | Javobdagi har bir son bazadan olinadi va manbasi ko'rsatiladi. Internet ishlatilmaydi. Javobdan keyin "Suhbatni tugatish" tugmasini bosing. |
-| 1:30 | **Insidentlar**, yangi insident | Alert o'rtacha **44 s** da, tiklanish o'rtacha **92 s** da | L1 daraja: xavfsiz amal, odam kutilmaydi. Playbook servisni qayta ishga tushirdi va natijani o'zi tekshirdi. |
-| 3:00 | Terminal: `make fault NODE=web-01 KIND=cpu SECONDS=420` | CPU 100 % ga chiqadi (server sahifasi) | Endi xavfliroq holat: bitta jarayon protsessorni band qildi. |
-| 3:15 | **Playbook'lar**, keyin **Himoyalar** | Darajalar, cooldown, kill switch, circuit breaker | Avtomatika cheklangan: agent faqat ruxsat etilgan amal turlarini bajaradi, ixtiyoriy buyruq yo'q. |
-| 4:30 | **Insidentlar**, tasdiq kartasi | Alert o'rtacha **82 s** da; dry-run nishon jarayonni ko'rsatadi | L3 daraja: jarayonni to'xtatish xavfli, shuning uchun tizim odamdan so'raydi. |
-| 5:00 | Belgini qo'yib, **Tasdiqlash** | Amal bajariladi, CPU tushadi, alert yopiladi (tasdiqdan keyin taxminan 2 daqiqa) | Buyruq faqat dry-run ko'rsatgan jarayonga tegishli: pid va nomi mos kelmasa, bajarilmaydi. |
-| 5:45 | Insidentning vaqt chizig'i | Kim, qachon, nima qildi | Har bir qadam o'chirilmaydigan audit jurnalida. |
+| 0:30 | **Jarvis** sahifasi, "Jarvis bilan gaplashish", "Jarvis, serverlar holati qanday?" | Javob ekranda va ovozda (taxminan 30 soniya) | Javobdagi har bir son bazadan olinadi va manbasi ko'rsatiladi. Internet ishlatilmaydi. Javobdan keyin "Suhbatni tugatish" tugmasini bosing. |
+| 1:15 | Terminal: `make fault NODE=web-01 KIND=stop-service SECONDS=120` | nginx to'xtadi | Bu haqiqiy nosozlik: veb-server jarayoni o'chirildi. |
+| 1:30 | **Insidentlar**, "Faol" ostidagi yangi insident | Alert o'rtacha **44 s** da, tiklanish o'rtacha **92 s** da (mashqda 43 va 103 s) | L1 daraja: xavfsiz amal, odam kutilmaydi. Playbook servisni qayta ishga tushirdi va natijani o'zi tekshirdi. |
+| 3:20 | Terminal: `make fault NODE=web-01 KIND=cpu SECONDS=420` | Bitta jarayon protsessorni band qiladi | Endi xavfliroq holat: qaysi jarayonni to'xtatishni mashina o'zicha hal qilmasligi kerak. |
+| 3:35 | **Playbook'lar**, keyin **Himoyalar** | Darajalar, cooldown, kill switch, circuit breaker | Avtomatika cheklangan: agent faqat ruxsat etilgan amal turlarini bajaradi, ixtiyoriy buyruq yo'q. |
+| 4:55 | **Insidentlar**, o'sha insident ("tasdiq kutilmoqda") | Alert o'rtacha **82 s** da, tasdiq kartasi yana 10 soniyada; "Nima bo'ladi" qatorida jarayon nomi va pid | L3 daraja: jarayonni to'xtatish xavfli, shuning uchun tizim avval dry-run qiladi, keyin odamdan so'raydi. |
+| 5:20 | Belgini qo'yib, **Tasdiqlash** | Jarayon bir necha soniyada to'xtaydi, CPU alerti taxminan 1,5 daqiqada yopiladi | Buyruq faqat dry-run ko'rsatgan jarayonga tegishli: pid va nomi mos kelmasa, bajarilmaydi. |
+| 5:45 | Shu sahifadagi **Xronologiya** | Kim, qachon, nima qildi | Har bir qadam o'chirilmaydigan audit jurnalida. |
 | 7:00 | **Eksperimentlar** | Oxirgi yurish natijalari | Oxirgi yurish: 45 nosozlikning hammasi topildi, avtomatik tuzatiladigan 25 tasining hammasi tuzatildi, 6,7 soatda 1 ta soxta alert. |
 | 8:15 | Yakun | | Cheklovlarni o'zingiz ayting (§4). |
+
+**Bilib turing.** Ikkala nosozlik **bitta insidentga** tushadi, chunki insident oxirgi alertdan 5 daqiqa keyin yopiladi. Shuning uchun ikkinchi nosozlikda yangi insident qidirmang, u demo oxirigacha
+"ochiq" bo'lib turadi: alertlar yopilgan, tizim yana takrorlanmasligini kutyapti. Jarvis savoli nosozlikdan **oldin** beriladi: alert chiqquncha u "hammasi joyida" deydi.
 
 ## 4. Kutiladigan savollar
 | Savol | Qisqa javob | Qayerda |

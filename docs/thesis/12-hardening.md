@@ -1085,3 +1085,20 @@ saqlanmaydi, shuning uchun bu isbotlanmagan. Shu yurish bo'yicha chegara **o'zga
 
 **Xulosa.** 12-bosqichdagi o'zgarishlardan keyin aniq nosozliklarni topish va tuzatish avvalgidek ishlaydi, sezilarli sekinlashish ko'rinmadi. Bu "farq yo'q" degani emas: n = 5
 da oraliqlar keng. Natija shu testbed, shu nosozlik turlari va simulyatsiya qilingan operator uchun. Disk prognozi va ML bu yurishda o'chiq edi.
+
+## 16. Himoya demosining mashqi
+
+Ssenariy (`docs/demo.md`) 2026-12-24 da noutbukda haqiqiy stek va modellar bilan ikki marta o'tkazildi (kod `d5586537c5`, Chromium, mikrofon o'rnida yozuv). Birinchi urinish tasdiq bosqichida
+to'xtadi: boshqaruvchi skript ro'yxatdagi eski insidentni ochgan, tasdiq so'rovi esa muddati o'tib yopilgan. Ikkinchisi oxirigacha o'tdi.
+
+| Voqea (2-urinish) | Vaqt |
+|---|---:|
+| nginx to'xtatildi → alert | 43 s |
+| nginx to'xtatildi → alert yopildi (odamsiz) | 103 s |
+| CPU yuklamasi → alert | 90 s |
+| CPU yuklamasi → tasdiq so'rovi (dry-run tugadi) | 98 s |
+| Tasdiqlash → jarayon to'xtadi | 6 s |
+| Tasdiqlash → `cpu_high` alerti yopildi | 89 s |
+
+Mashq interfeysda ikki kamchilikni ko'rsatdi, ikkalasi tuzatildi. Tasdiq kartasi "dry-run natijasini tekshirdim" degan belgini so'rar, lekin to'xtatiladigan jarayonni ko'rsatmas edi (u faqat Telegram
+xabarida va xronologiyada bor edi). Tasdiq kutilmayotganda karta tuzatuvchi amal o'rniga o'tkazib yuborilgan diagnostikani ko'rsatishi mumkin edi. Ssenariyda ham o'zgarish bo'ldi: Jarvisga savol nosozlikdan oldin beriladi.

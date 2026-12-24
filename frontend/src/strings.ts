@@ -289,6 +289,7 @@ export const s = {
     dryOk: "Muvaffaqiyatli",
     dryFail: "Muvaffaqiyatsiz",
     dryNone: "Hali bajarilmagan",
+    effect: "Nima boʻladi",
     steps: "Qadamlar",
     postCheck: "Keyin tekshiruv",
     postCheckText: (d: string) => `${d} ichida`,

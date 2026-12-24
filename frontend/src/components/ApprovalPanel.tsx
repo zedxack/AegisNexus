@@ -26,7 +26,8 @@ export function ApprovalPanel({ detail }: { detail: IncidentDetail }) {
 
   const actions = detail.actions;
   const pending: ActionRow | undefined = actions.find((a) => a.status === "pending_approval");
-  const shown: ActionRow | undefined = pending ?? actions.find((a) => last && a.id === last.id) ?? actions.find((a) => a.risk_level === "L3") ?? actions[0];
+  const shown: ActionRow | undefined = pending ?? actions.find((a) => last && a.id === last.id) ?? actions.find((a) => a.risk_level === "L3")
+    ?? actions.find((a) => a.steps?.some((st) => st.type !== "diagnostics.collect")) ?? actions[0]; // a repair before a snapshot
   const full = useAction(shown?.id);
 
   if (!shown) {
@@ -40,6 +41,10 @@ export function ApprovalPanel({ detail }: { detail: IncidentDetail }) {
   // An empty plan is "unknown", never "failed": the panel states only what the API returned.
   const planOk = full.data && full.data.plan.length > 0 ? full.data.plan.every((e) => e.status === "succeeded" || e.exit_code === 0) : null;
   const dry = pending ? (pending.phase === "dry_run" ? s.approval.dryNone : planOk === null ? s.none : planOk ? s.approval.dryOk : s.approval.dryFail) : null;
+
+  // what exactly would happen, e.g. the process and its pid: the same lines as in the Telegram request
+  const asked = pending && detail.timeline.find((e) => e.action === "action.awaiting_approval" && e.entity_id === pending.id)?.details?.plan;
+  const effect = Array.isArray(asked) ? asked.map(String).join("; ") : null;
 
   const decidedHere = pending !== undefined && last?.id === pending.id;
   const busy = mut.isPending || decidedHere;
@@ -80,6 +85,7 @@ export function ApprovalPanel({ detail }: { detail: IncidentDetail }) {
         <div><span>{s.approval.risk}</span><span>{s.approval.riskText(shown.risk_level)}</span></div>
         <div><span>{s.approval.steps}</span><span className="mono">{(shown.steps ?? []).map(stepText).join("; ") || s.none}</span></div>
         {dry && <div><span>{s.approval.dryRun}</span><span><Chip tone={planOk ? "ok" : planOk === false ? "crit" : ""}>{dry}</Chip></span></div>}
+        {effect && <div><span>{s.approval.effect}</span><b>{effect}</b></div>}
         <div><span>{s.approval.postCheck}</span><span>{pb?.definition.post_check?.within_seconds ? s.approval.postCheckText(duration(pb.definition.post_check.within_seconds)) : s.none}</span></div>
       </div>
 

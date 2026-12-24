@@ -70,6 +70,10 @@ SELECT 'wait:' || p.key, ceil(extract(epoch FROM max(x.requested_at) - now()) / 
    AND x.status NOT IN ('skipped', 'rejected', 'expired')
  GROUP BY p.key, p.definition
 HAVING max(x.requested_at) > now() - make_interval(secs => (p.definition->>'cooldown_seconds')::int);
+SELECT 'diag', count(*)
+  FROM actions x JOIN playbooks p ON p.id = x.playbook_id JOIN servers s ON s.id = x.server_id
+ WHERE p.key = 'collect_diagnostics' AND s.hostname = 'web-01'
+   AND x.status NOT IN ('skipped', 'rejected', 'expired') AND x.requested_at > now() - interval '1 hour';
 SELECT 'full:' || p.key, count(*)
   FROM actions x JOIN playbooks p ON p.id = x.playbook_id JOIN servers s ON s.id = x.server_id
  WHERE p.key IN ('restart_failed_service', 'kill_cpu_hog') AND s.hostname = 'web-01'
@@ -91,6 +95,7 @@ if [[ -n $facts ]]; then
     bad "alerts firing: $(fact firing), incidents open: $(fact open)" "wait for them to resolve; a clean start makes the demo readable"
   fi
   if [[ $(fact busy) == 0 ]]; then ok "no action is waiting or running"; else bad "actions waiting or running: $(fact busy)" "decide them on the page Amallar"; fi
+  if (($(fact diag) > 2)); then note "a rehearsal within the last hour ($(fact diag) snapshots of web-01): the hourly limit may skip the next ones"; fi
   env_switch=$(docker exec aegisnexus-responder-1 printenv AUTOREMEDIATION_ENABLED 2>/dev/null || true)
   if [[ ${env_switch,,} != false && $(fact switch) == 0 ]]; then ok "automatic response is switched on"; else bad "automatic response is switched off" "page Himoyalar, or AUTOREMEDIATION_ENABLED in .env"; fi
   while IFS='|' read -r what n; do

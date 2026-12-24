@@ -46,6 +46,28 @@ describe("two-step L3 approval", () => {
     await waitFor(() => expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual(["/actions/act-1/reject"]));
   });
 
+  it("names the process that would be stopped, for the pending action only", async () => {
+    const asked = (id: number, entity_id: string, line: string) => ({
+      id, ts: "2026-12-04T09:01:00Z", actor_type: "system", actor_id: "responder", action: "action.awaiting_approval", entity_type: "action", entity_id, details: { timeout_seconds: 600, plan: [line] },
+    });
+    const { show } = setup("operator", {});
+    show(<ApprovalPanel detail={{ ...detail(), timeline: [asked(1, "act-0", "nginx (pid 7) to'xtatiladi"), asked(2, "act-1", "sh (pid 1672), CPU 46.5% to'xtatiladi")] }} />);
+    await screen.findByText("sh (pid 1672), CPU 46.5% to'xtatiladi");
+    expect(screen.queryByText(/pid 7/)).toBeNull();
+  });
+
+  it("without an approval shows the repair, not the skipped snapshot", async () => {
+    const d = detail();
+    const done = { ...d.actions[0]!, status: "succeeded", phase: "done", risk_level: "L1" as const, approval_expires_at: null };
+    const { show } = setup("operator", {});
+    show(<ApprovalPanel detail={{ ...d, actions: [
+      { ...done, id: "act-2", status: "skipped", reason: "rate_limit", playbook_key: "collect_diagnostics", steps: [{ type: "diagnostics.collect", params: {} }] },
+      { ...done, playbook_key: "restart_failed_service", steps: [{ type: "service.restart", params: { service: "nginx" } }] },
+    ] }} />);
+    await screen.findByText("restart_failed_service");
+    expect(screen.queryByText("collect_diagnostics")).toBeNull();
+  });
+
   it("offers a viewer nothing to press", async () => {
     const { show } = setup("viewer", {});
     show(<ApprovalPanel detail={detail()} />);
